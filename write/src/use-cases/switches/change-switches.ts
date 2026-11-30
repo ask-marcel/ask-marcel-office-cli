@@ -55,9 +55,10 @@ const namesAfter = (set: SwitchSet, fileNames: ReadonlyArray<string>, change: Sw
   const disable = optionNames('disable', change.disable, set);
   if (!disable.ok) return disable;
   const before = change.reset === true ? [] : fileNames;
-  const wanted = new Set([...before, ...enable.value].filter((name) => !disable.value.includes(name)));
+  const wanted = [...before, ...enable.value].filter((name) => !disable.value.includes(name));
   const known = set.switches.map((item) => item.name);
-  return ok([...known.filter((name) => wanted.has(name)), ...before.filter((name) => !known.includes(name))]);
+  // The commands of this version in the order of the list, then each other name that stays.
+  return ok([...known.filter((name) => wanted.includes(name)), ...wanted.filter((name) => !known.includes(name))]);
 };
 
 const replacedWarning = (fileProblem: string | undefined): string | undefined =>
