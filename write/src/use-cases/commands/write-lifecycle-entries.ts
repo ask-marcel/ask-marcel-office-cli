@@ -44,7 +44,7 @@ export const WRITE_LIFECYCLE_ENTRIES: ReadonlyArray<CommandManifestEntry> = [
   {
     name: 'mcp',
     summary:
-      'Start the Model Context Protocol server of the write package over stdio. It gives an MCP client (Claude Code, Claude Desktop, Cursor and others) the write commands through three gateway tools (list-commands, get-command-docs, run-write-command), and the undo tools undo and undo-apply. It runs in the foreground until the client disconnects. It is a server entry point, not a one-shot command, so an agent never calls it directly. Register it with `claude mcp add --transport stdio --scope user {bin} -- {bin} mcp`.',
+      'Start the Model Context Protocol server of the write package over stdio. It gives an MCP client (Claude Code, Claude Desktop, Cursor and others) the write commands through three gateway tools (list-commands, get-command-docs, run-write-command), the tool config that shows and changes which commands are on, and the undo tools undo and undo-apply. It runs in the foreground until the client disconnects. It is a server entry point, not a one-shot command, so an agent never calls it directly. Register it with `claude mcp add --transport stdio --scope user {bin} -- {bin} mcp`.',
     category: 'lifecycle',
     graphMethod: 'GET',
     graphPathTemplate: '(lifecycle) serves the write commands over MCP stdio; not a Graph endpoint',
@@ -52,6 +52,29 @@ export const WRITE_LIFECYCLE_ENTRIES: ReadonlyArray<CommandManifestEntry> = [
     options: [],
     example: '{bin} mcp',
     responseShape: 'None: a long-lived stdio server that writes JSON-RPC frames until the client disconnects (never a JSON envelope).',
+  },
+  {
+    name: 'config',
+    summary:
+      'Show or change which write commands are on. Each command that changes Microsoft 365 is off until you turn it on: the choice is in the file `~/.ask-marcel/write-commands.json`. `--list` prints each command with its group, its effect, its state and where the state comes from. `--enable` and `--disable` take command names, group names (mail-drafts, mail-state, todo, planner, calendar) or `all`, with a comma between them, and `--reset` turns each command off. Each change prints the new state. With no option on a terminal, the command shows a numbered list that you change and save; with no terminal it prints the list and asks nothing. The PDF conversions are always on and are not in the list. An agent runs a change only when the user asks for it in the chat. Over MCP, the tool is `config` (actions list, enable, disable).',
+    category: 'lifecycle',
+    graphMethod: 'GET',
+    graphPathTemplate: '(lifecycle) reads and writes the file ~/.ask-marcel/write-commands.json; not a Graph endpoint',
+    graphDocsUrl: 'https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0006-write-commands-off-by-default.md',
+    options: [
+      {
+        name: 'list',
+        key: 'list',
+        required: false,
+        description: 'Print each command with its group, its effect, its state (on or off) and where the state comes from (file, environment or default). It changes nothing.',
+      },
+      { name: 'enable', key: 'enable', required: false, description: 'Turn commands on: command names, group names or `all`, with a comma between them.' },
+      { name: 'disable', key: 'disable', required: false, description: 'Turn commands off: the same values as --enable. With --enable in the same call, --enable is done first.' },
+      { name: 'reset', key: 'reset', required: false, description: 'Turn each command off. With --enable in the same call, only the names of --enable are on after it.' },
+    ],
+    example: 'config --enable mail-drafts,create-todo-task',
+    responseShape:
+      '`{ file, on, off, commands: [{ name, group, effect, state, source }], warning?, saved? }`. `state` is `on` or `off`. `source` is `file`, `environment` (the variable ASKMARCEL_WRITE_COMMANDS) or `default`. `saved` is there after the numbered list of a terminal. A refusal has the error code `write_commands_value_invalid` (a name that is not a command with a switch, a group or `all`) or `switch_file_failed` (the file cannot be written).',
   },
   {
     name: 'undo',

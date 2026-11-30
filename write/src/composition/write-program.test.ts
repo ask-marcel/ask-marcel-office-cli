@@ -90,7 +90,7 @@ describe('the CLI of the write package', () => {
   it('lists the 47 commands and docs, help-json and mcp in help-json, under the write package', async () => {
     const manifest = JSON.parse(await run(['help-json'])) as Manifest;
     expect(manifest.package).toBe('@ask-marcel/office-write');
-    expect(manifest.commands).toHaveLength(51);
+    expect(manifest.commands).toHaveLength(52);
     expect(manifest.commands.map((command) => command.name).filter((name) => ['docs', 'help-json', 'mcp'].includes(name))).toEqual(['docs', 'help-json', 'mcp']);
   });
 

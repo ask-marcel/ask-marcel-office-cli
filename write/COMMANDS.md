@@ -2,7 +2,7 @@
 
 This page lists the commands of the `ask-marcel-office-write` bin of `@ask-marcel/office-write`.
 
-The 47 commands are in 3 categories. `help-json` lists 51 entries: the 47 commands and the 4 lifecycle commands below.
+The 47 commands are in 3 categories. `help-json` lists 52 entries: the 47 commands and the 5 lifecycle commands below.
 
 `help-json` adds `docs`, `help-json`, `mcp` and `undo` to the commands. A mail draft is never sent: you send it from Outlook. The read commands are in the `ask-marcel-office-read` bin of `@ask-marcel/office-read`. The sign-in commands are in the `ask-marcel-office-auth` bin of `@ask-marcel/office-auth`.
 
@@ -18,6 +18,7 @@ The 47 commands are in 3 categories. `help-json` lists 51 entries: the 47 comman
 
 | Command | What it does |
 |:--|:--|
+| `ask-marcel-office-write config` | Show or change which write commands are on. |
 | `ask-marcel-office-write docs` | Print Markdown docs for one command of the write package. |
 | `ask-marcel-office-write help-json` | Print the machine-readable command manifest of the write package as JSON, with every option, example and response shape. |
 | `ask-marcel-office-write mcp` | Start the Model Context Protocol server of the write package over stdio. |
