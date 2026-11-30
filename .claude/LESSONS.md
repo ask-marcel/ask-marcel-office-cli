@@ -6,6 +6,21 @@ Each entry is one of `[mistake]`, `[decision]`, or `[gotcha]`. Newest first.
 
 ---
 
+## [gotcha] 2026-12-01 | `--help` given to `parseAsync` in a test can end the test process
+
+A test of the `config` command gave `config --help` to `parseAsync` of the write program. The `bun test` process ended at that line with no failure in its output, and the tests after it did not run. The cause was not found: the CLI shell sets `exitOverride`, so the usual `process.exit` of commander does not explain it.
+Rule for next time: in a test, read the help with the `help` command of the program (`run('help')`), not with `--help`. If a run shows fewer tests than the file has, look first for a `--help` or a `--version` argument.
+
+## [gotcha] 2026-12-01 | the bin-placeholder guard reads a template variable named `bin` as the placeholder `{bin}`
+
+`bin-placeholders-write.test.ts` looks in the source of the package for `{bin}` before a word. The text `${bin} config` in a template literal has the same characters, so the guard reported `config` as a command that `{bin}` cannot name.
+Rule for next time: do not name a variable `bin` in the source of a package. Use `binName`, as `SwitchDeps` does.
+
+## [gotcha] 2026-12-01 | each text of a lifecycle entry is one mutant, and you can prove a kill by hand on Windows
+
+The new `config` entry in `write-lifecycle-entries.ts` gave 23 of the 41 survivors of one CI run (score 86.82). Stryker empties each text of the entry (summary, endpoint note, docs link, example, response shape, and the name, key and description of each option), and no test read them. The two entries of 2026-11-20 give the rules for a registry command, and a lifecycle entry needs the same tests. On Windows `mutate:changed` gives no valid result. A small script can apply each survivor of the CI log as a text replacement, run the tests of the folder, and expect a failure: that run showed 30 kills of 31, and the last survivor was redundant code.
+Rule for next time: with a new lifecycle entry, add a test that compares its options with `toStrictEqual` and asserts each text through `buildManifest` and `renderSingleCommand`. Before the push of a mutation fix, prove each kill from the CI log by hand.
+
 ## [gotcha] 2026-11-24 | a write into `node_modules` can change the Bun install cache
 
 Bun can hard-link an installed file to its install cache. The control step of `scripts/check-packed-package.ts` wrote a new `index.d.ts` into the installed package, and the write went through the link: the cached copy of that tarball got the control text, and the next run with the same build failed ("expected 4:TS2322, not reported"). CI did not show it, because each job starts with an empty cache. The same day showed two more Windows faults of that script: an absolute `C:` path given to a GNU `tar`, and a `tar` list split on `\n` only.
