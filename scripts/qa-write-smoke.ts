@@ -12,7 +12,8 @@
 // the read cli> (get-mail-message, get-current-user, list-mail-messages; default
 // read/dist/cli.js, so run it from the repository root after `bun run build` in
 // read/) and SMOKE_WRITE_BIN=<path to the write cli> (the 4 draft commands;
-// default ask-marcel-office-write). From a checkout:
+// default ask-marcel-office-write). The script sets ASKMARCEL_WRITE_COMMANDS
+// for the 4 draft commands, because they are off by default. From a checkout:
 //
 //   SMOKE_WRITE_BIN=write/dist/cli.js bun scripts/qa-write-smoke.ts --yes-create-drafts
 //
@@ -27,11 +28,15 @@ const READ_BIN = process.env.SMOKE_READ_BIN ?? 'read/dist/cli.js';
 const WRITE_BIN = process.env.SMOKE_WRITE_BIN ?? 'ask-marcel-office-write';
 const binOf = (command: string): string => (commandRole(command) === 'write' ? WRITE_BIN : READ_BIN);
 const TO = process.env.SMOKE_TO ?? '';
+// The write commands are off by default (ADR 0006). This script turns on the 4
+// draft commands that it runs, for its own child processes only: the switch
+// file of the user does not change.
+const WRITES_ON = { ASKMARCEL_WRITE_COMMANDS: 'create-mail-draft,create-reply-draft,create-forward-draft,update-mail-draft' };
 
 type Envelope = { ok: boolean; data?: unknown; error?: string };
 
 const run = (args: ReadonlyArray<string>): Envelope => {
-  const p = Bun.spawnSync([binOf(args[0] ?? ''), ...args, '--output', 'json'], { stdout: 'pipe', stderr: 'pipe' });
+  const p = Bun.spawnSync([binOf(args[0] ?? ''), ...args, '--output', 'json'], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, ...WRITES_ON } });
   const out = p.stdout.toString();
   const parsed = ((): unknown => {
     try {
