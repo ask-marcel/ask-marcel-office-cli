@@ -7,7 +7,7 @@ import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.t
 import type { GraphId } from '../../domain/graph-id.ts';
 import { graphIdSchema, isGraphId } from '../../domain/graph-id.ts';
 import type { TodoTask } from './todo-reader.ts';
-import { readTask, taskPath, unreadable } from './todo-reader.ts';
+import { readTask, readZoneDates, taskPath, unreadable } from './todo-reader.ts';
 
 /*
  * The copy of a To Do task: its fields, its steps, its linked resources and its
@@ -104,7 +104,7 @@ const readFile = async (reads: GraphReads, task: TodoTask, id: GraphId): Promise
   return file.success ? ok(file.data) : err(unreadable('an attachment of a To Do task'));
 };
 
-/** The full copy of the task, the bytes of its attachments too. */
+/** The full copy of the task, the bytes of its attachments too. Its dates are in the time zone of the mailbox, as a write must send them. */
 export const readCopy = async (reads: GraphReads, task: TodoTask): Promise<Result<TaskCopy, GraphError>> => {
   const children = await readChildren(reads, task);
   if (!children.ok) return children;
@@ -114,7 +114,9 @@ export const readCopy = async (reads: GraphReads, task: TodoTask): Promise<Resul
     if (!file.ok) return file;
     files.push(file.value);
   }
-  return ok({ ...children.value.copy, files });
+  const dates = await readZoneDates(reads, task);
+  if (!dates.ok) return dates;
+  return ok({ ...children.value.copy, fields: { ...children.value.copy.fields, ...dates.value }, files });
 };
 
 const createdSchema = z.object({ id: graphIdSchema });
