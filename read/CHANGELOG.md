@@ -29,6 +29,27 @@ error names `cause session_ended`, and the hint tells you to run a plain
 `ask-marcel-office-auth login`. The error codes stay `not_authenticated` and
 `secondary_token_unavailable`.
 
+### Fixed: a workbook that declares a range much larger than its data
+
+A workbook (`.xlsx`, `.xlsm`, `.xls`) can declare a used range that is much
+larger than its data, for example the full grid `A1:XFD1048576` after a format
+on full columns. The markdown conversion walked each cell of that range: one
+workbook of 1.6 MB took 1,603 seconds.
+
+- The conversion now reads only the cells that have data. Its time is in
+  proportion to the size of the file, not to the declared range. A test
+  workbook with two rows of data and the range `A1:XFD1048576` converts in
+  5 ms.
+- The `--max-cells` cap now applies before the CSV step. A sheet with more
+  cells (rows with data × columns) than the cap gets its hint immediately, and
+  no conversion of that sheet starts.
+- One change in the output: a table has no empty columns to the right of the
+  last column with data. Before, a sheet got one empty column for each column
+  of its declared range. The rows, the empty columns between data and the hint
+  text do not change.
+- This applies to each command that converts a workbook: a drive item, a mail,
+  calendar or group post attachment, a zip entry, a local file and the diffs.
+
 ### Changed since ask-marcel-office-cli 2.8.0
 
 If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
