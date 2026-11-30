@@ -21,7 +21,8 @@ import { setDateZone } from '../use-cases/commands/date-zone.ts';
 import { commandSuggestion, unknownCommandMessage } from '../use-cases/commands/unknown-command.ts';
 import { isValidTimeZone } from '../domain/iso-datetime.ts';
 import { resolveDateZone } from './date-zone.ts';
-import { buildRenderContext, describeOutputPathError, runRegistryCommand } from './run-registry-command.ts';
+import { buildRenderContext, describeOutputPathError, optionalRunDeps, runRegistryCommand } from './run-registry-command.ts';
+import type { CommandGate } from './run-registry-command.ts';
 import type { FileSystem } from '../use-cases/ports/filesystem.ts';
 import type { Logger } from '../use-cases/ports/logger.ts';
 
@@ -67,6 +68,8 @@ type CliShellDeps<G = ReadGraph & WriteGraph> = LifecycleCliDeps<RegistryCommand
   readonly runs?: RunRecorder;
   /** The reader of a local file that a param of a write command names (run-registry-command.ts). */
   readonly files?: LocalFileReader;
+  /** The gate of the package: it decides before a command runs (run-registry-command.ts). */
+  readonly gate?: CommandGate;
 };
 
 // What the registry commands share with the CLI that holds them.
@@ -477,8 +480,10 @@ const DRY_RUN_HELP = 'Show each change that the command would make (the target a
 // The Graph commands of the registry, one group per category.
 const addRegistryCommands = <G>(parts: ShellParts, deps: CliShellDeps<G>): void => {
   const { program, fill, renderOut, fail, onCommanderError, globalFlags } = parts;
-  const { commandPackage, graph, fs, runs, files } = deps;
+  const { commandPackage, graph, fs } = deps;
   const { registry } = commandPackage;
+  // What every run needs; the run journal, the file reader and the gate only when the package has one.
+  const runDeps = { graph, fs, commandPackage, ...optionalRunDeps(deps) };
   for (const category of CATEGORY_ORDER) {
     const entries = Object.entries(registry).filter(([, c]) => c.meta.category === category);
     if (entries.length === 0) continue;
@@ -516,10 +521,8 @@ const addRegistryCommands = <G>(parts: ShellParts, deps: CliShellDeps<G>): void 
       commandDef.action(async (opts: Record<string, string> & { readonly dryRun?: true }) => {
         const { dryRun, ...params } = opts;
         const globals = program.opts<{ outputPath?: string; outputDir?: string }>();
-        const result = await runRegistryCommand(
-          { graph, fs, commandPackage, ...(runs === undefined ? {} : { runs }), ...(files === undefined ? {} : { files }) },
-          { name, command: cmd, params, outputPath: globals.outputPath, outputDir: globals.outputDir, surface: 'cli', dryRun: dryRun === true }
-        );
+        const request = { name, command: cmd, params, outputPath: globals.outputPath, outputDir: globals.outputDir, surface: 'cli' as const, dryRun: dryRun === true };
+        const result = await runRegistryCommand(runDeps, request);
         if (result.ok) {
           renderOut(result.value, buildRenderContext(name, cmd, 'cli', params));
           return;
