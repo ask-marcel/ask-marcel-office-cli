@@ -9,7 +9,7 @@ import { parseGraphId } from '../../domain/graph-id.ts';
 import { CALENDAR_DRAFT_RESPONSE, DRAFT_BODY_FILE, EVENT_ID_OPTION } from './calendar-draft-texts.ts';
 import { updateDraftOp } from './calendar-draft-ops.ts';
 import type { DraftParams } from './calendar-draft-options.ts';
-import { DRAFT_FIELD_OPTIONS, draftFieldShape, plainFieldsOf, plannedParam, timeFieldsOf } from './calendar-draft-options.ts';
+import { checkPlanned, DRAFT_FIELD_OPTIONS, draftFieldShape, plainFieldsOf, plannedParam, timeFieldsOf } from './calendar-draft-options.ts';
 import type { CalendarDraft } from './calendar-draft-reader.ts';
 import { readDraft, readHtmlBody } from './calendar-draft-reader.ts';
 import { createBodyFilePlan } from './draft-body-file.ts';
@@ -71,6 +71,8 @@ const plan: PlanWrite = createBodyFilePlan(async (reads, params) => {
   if (!parsed.ok) return parsed;
   const id = parseGraphId(parsed.value.eventId, '--event-id');
   if (!id.ok) return id;
+  const attendees = checkPlanned(parsed.value);
+  if (!attendees.ok) return attendees;
   const zone = await readTimeZone(reads);
   if (!zone.ok) return zone;
   const draft = await readDraft(reads, id.value, zone.value);

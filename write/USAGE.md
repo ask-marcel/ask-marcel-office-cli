@@ -42,6 +42,14 @@ ask-marcel-office-write create-mail-draft --subject "Q3 Report" --body-content "
 The draft goes to the Drafts folder, or to the folder of `--mail-folder-id`.
 Recipients are email addresses, separated by commas.
 
+Each address of `--to-recipients`, `--cc-recipients` and `--bcc-recipients`
+must have the form of a mail address: one `@`, no space, and a dot in the part
+after the `@`. Graph does not check the address of a draft, so
+`create-mail-draft`, `update-mail-draft` and `create-forward-draft` refuse a
+different text with `invalid_recipient` before any Graph call. The error names
+the option and the position of the address in the list, for example
+`--to-recipients: address 2 is not a mail address`.
+
 ### create-reply-draft
 
 The draft is on the thread of the message. It has the `RE:` subject, the
@@ -292,7 +300,9 @@ ask-marcel-office-write delete-calendar-draft --event-id "AAMkAD..." --dry-run
 3. `--planned-attendees` takes mail addresses separated by `;` or `,`. They go
    into the body as text only, on a line of their own: "Planned attendees (NOT
    invited): a@example.com; b@example.com". No option gives the event
-   attendees.
+   attendees. Each one must have the form of a mail address (one `@`, no
+   space, a dot in the part after the `@`): a different text is refused with
+   `invalid_recipient` before any Graph call.
 4. `--teams true` adds a Teams link. Exchange adds the join block to the body a
    few seconds after the create, and sets the location to the Teams meeting
    when you give none.

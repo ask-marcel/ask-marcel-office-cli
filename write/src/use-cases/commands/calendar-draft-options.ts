@@ -7,6 +7,7 @@ import { draftSubject, plannedOf } from '../../domain/calendar-draft-body.ts';
 import { eventTimeOf, isEventTime, minuteOf } from '../../domain/calendar-draft-times.ts';
 import { BODY_FILE_FIELD, bodyFileOption } from './draft-body-file.ts';
 import { categoriesOf } from './set-mail-categories.ts';
+import { ADDRESS_RULE, refuseAddresses } from './parse-recipients.ts';
 import { NONE } from './todo-task-options.ts';
 
 /*
@@ -58,6 +59,12 @@ export const plainFieldsOf = (params: DraftParams): Record<string, unknown> => (
 
 /** The planned attendees of --planned-attendees, or undefined when it is not given. */
 export const plannedParam = (params: DraftParams): ReadonlyArray<string> | undefined => (params.plannedAttendees === undefined ? undefined : plannedOf(params.plannedAttendees));
+
+/** Refuses a planned attendee that is not a mail address. It runs before the first Graph read of a command; an empty value has none. */
+export const checkPlanned = (params: DraftParams): Result<undefined, GraphError> => {
+  const refusal = refuseAddresses('--planned-attendees', plannedParam(params) ?? []);
+  return refusal === undefined ? ok(undefined) : err(refusal);
+};
 
 const DAY_FORM = 'YYYY-MM-DD, for example 2026-11-20 (an all-day event)';
 const MINUTE_FORM = 'YYYY-MM-DDTHH:mm, for example 2026-11-20T14:00';
@@ -123,7 +130,7 @@ export const DRAFT_FIELD_OPTIONS: ReadonlyArray<CommandOptionMeta> = [
   option(
     'planned-attendees',
     'plannedAttendees',
-    'The mail addresses of the planned attendees, separated by ";" or ",". They go into the body as text only ("Planned attendees (NOT invited): ..."): the event gets no attendees, so nobody gets an invitation. An empty value removes the line.'
+    `The mail addresses of the planned attendees, separated by ";" or ",". They go into the body as text only ("Planned attendees (NOT invited): ..."): the event gets no attendees, so nobody gets an invitation. An empty value removes the line. ${ADDRESS_RULE}`
   ),
   option('show-as', 'showAs', 'How the time shows in your calendar.', { kind: 'magicValue', values: SHOW_AS }),
   option('categories', 'categories', 'The categories, separated by commas: they replace the categories of before. An empty value removes all categories.'),

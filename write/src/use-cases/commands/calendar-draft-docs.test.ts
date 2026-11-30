@@ -56,7 +56,7 @@ const FIELD_OPTIONS: ReadonlyArray<CommandOptionMeta> = [
     key: 'plannedAttendees',
     required: false,
     description:
-      'The mail addresses of the planned attendees, separated by ";" or ",". They go into the body as text only ("Planned attendees (NOT invited): ..."): the event gets no attendees, so nobody gets an invitation. An empty value removes the line.',
+      'The mail addresses of the planned attendees, separated by ";" or ",". They go into the body as text only ("Planned attendees (NOT invited): ..."): the event gets no attendees, so nobody gets an invitation. An empty value removes the line. Each address must have the form of a mail address (one "@", no space, a dot in the part after the "@"): a different text is refused with `invalid_recipient` before any write.',
   },
   {
     name: 'show-as',
