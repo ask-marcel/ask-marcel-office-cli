@@ -78,6 +78,8 @@ const MISUSES: Readonly<Record<string, Misuse>> = {
   ReadGraph: { use: "Parameters<ReadGraph['post']>[0]", fits: "'/search/query'", misuse: "'/me/sendMail'", code: 2322 },
   TokenSource: { use: "Parameters<TokenSource['graphToken']>[0]", fits: "'basic'", misuse: "'guest'", code: 2322 },
   Command: { use: "Command['meta']['effect']", fits: "'draft'", misuse: "'send'", code: 2322 },
+  // The names to turn on are text or a list of text (ADR 0006).
+  WriteCommandsOptions: { use: 'WriteCommandsOptions', fits: "{ enable: ['mail-drafts'] }", misuse: '{ enable: 1 }', code: 2322 },
 };
 
 // One wrong call per exported value name. The consumer imports every value of
@@ -87,6 +89,7 @@ const VALUE_MISUSES: Readonly<Record<string, ValueMisuse>> = {
   createWriteGraph: { misuse: "createWriteGraph('token')", code: 2345 },
   createEnvThenHelperTokenSource: { misuse: 'createEnvThenHelperTokenSource(1)', code: 2554 },
   createWriteClient: { misuse: "createWriteClient('x')", code: 2554 },
+  createWriteCommands: { misuse: 'createWriteCommands({ enable: 1 })', code: 2322 },
   createReadGraph: { misuse: "createReadGraph('token')", code: 2345 },
   createReadClient: { misuse: "createReadClient('x')", code: 2554 },
   // The same row for every package: the params of a command are strings.
