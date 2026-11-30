@@ -44,6 +44,7 @@ describe('the dry-run and the undo over MCP', () => {
       'get-command-docs': [true, undefined],
       'run-write-command': [false, false],
       'run-destructive-command': [false, true],
+      config: [false, false],
       undo: [true, undefined],
       'undo-apply': [false, true],
     });

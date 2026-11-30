@@ -6,7 +6,9 @@
  * the server adds `undo` (read-only) and `undo-apply` (destructive). The
  * switches (`switches`, write-switches.ts) are required: a command that changes
  * the tenant runs only when it is on (ADR 0006), and the undo tools are not
- * behind that gate. The bin imports this module dynamically, so a plain command
+ * behind that gate. The tool `config` shows and changes the switches, and
+ * list-commands ends with the count of the commands that are on
+ * (config-shells.ts). The bin imports this module dynamically, so a plain command
  * never loads the SDK.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -16,16 +18,20 @@ import { addUndoTools } from '@ask-marcel/office-core/composition/undo-shells.ts
 import type { WriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
 import { undoHandlers } from '../use-cases/commands/write-commands.ts';
 import type { SwitchDeps } from '../use-cases/switches/read-switches.ts';
+import { addConfigTool, switchNote } from './config-shells.ts';
 import { commandPackage } from './write-package.ts';
 import { createWriteGate } from './write-switches.ts';
 
-type BuildWriteMcpServerDeps = Omit<McpShellDeps<WriteGraph>, 'commandPackage' | 'addTools' | 'gate'> & { readonly switches: SwitchDeps };
+type BuildWriteMcpServerDeps = Omit<McpShellDeps<WriteGraph>, 'commandPackage' | 'addTools' | 'gate' | 'listNote'> & { readonly switches: SwitchDeps };
 
 const buildWriteMcpServer = (deps: BuildWriteMcpServerDeps): McpServer => {
   const { runs, graph, switches, ...shell } = deps;
-  const gated = { ...shell, graph, commandPackage, gate: createWriteGate(switches) };
-  if (runs === undefined) return buildMcpShell(gated);
-  return buildMcpShell({ ...gated, runs, addTools: (server) => addUndoTools(server, { runs, graph, handlers: undoHandlers }) });
+  const addTools = (server: McpServer): void => {
+    addConfigTool(server, switches);
+    if (runs !== undefined) addUndoTools(server, { runs, graph, handlers: undoHandlers });
+  };
+  const gated = { ...shell, graph, commandPackage, gate: createWriteGate(switches), listNote: async () => switchNote(switches), addTools };
+  return buildMcpShell(runs === undefined ? gated : { ...gated, runs });
 };
 
 export { buildWriteMcpServer };
