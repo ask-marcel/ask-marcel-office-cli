@@ -29,8 +29,18 @@ export type SwitchDeps = {
 /** A value of the variable or of the program that names something that is not a switch. */
 export type SwitchValueFailure = { readonly code: 'write_commands_value_invalid'; readonly source: 'validation'; readonly message: string };
 
-/** The state of each command; `fileProblem` says why the file turns no command on, when it cannot be read. */
-export type SwitchReport = { readonly states: ReadonlyArray<SwitchState>; readonly fileProblem?: string };
+/**
+ * The state of each command, the names that the file holds (a name that is not
+ * a command of this version included), and the names that the variable or the
+ * program turns on for this process. `fileProblem` says why the file turns no
+ * command on, when it cannot be read.
+ */
+export type SwitchReport = {
+  readonly states: ReadonlyArray<SwitchState>;
+  readonly fileNames: ReadonlyArray<string>;
+  readonly processNames: ReadonlyArray<string>;
+  readonly fileProblem?: string;
+};
 
 // The names that one place of the process turns on. A value with no text is a value that is not set.
 const namesFrom = (origin: string, value: string | undefined, set: SwitchSet): Result<ReadonlyArray<string>, SwitchValueFailure> => {
@@ -46,6 +56,8 @@ export const readSwitches = async (deps: SwitchDeps): Promise<Result<SwitchRepor
   if (!fromCode.ok) return fromCode;
   // A file that cannot be read turns no command on (fail closed); the report says why.
   const file = await deps.store.load();
-  const states = switchStates(deps.set, file.ok ? file.value : [], [...fromVariable.value, ...fromCode.value]);
-  return ok(file.ok ? { states } : { states, fileProblem: file.error.message });
+  const fileNames = file.ok ? file.value : [];
+  const processNames = [...fromVariable.value, ...fromCode.value];
+  const report = { states: switchStates(deps.set, fileNames, processNames), fileNames, processNames };
+  return ok(file.ok ? report : { ...report, fileProblem: file.error.message });
 };
