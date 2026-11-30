@@ -12,6 +12,9 @@ import { formatError } from '@ask-marcel/office-core/domain/utilities/format-err
  * - anything else is the CLI (the 7 write commands, docs and help-json), after
  *   the update notice of this package.
  *
+ * A command that changes the tenant runs only when it is on: both paths get the
+ * switches of the user (write-switches.ts, ADR 0006).
+ *
  * The write bin signs through the tier variables, else the token helper of
  * @ask-marcel/office-auth. It runs no token path and writes no locator: only
  * the auth bin writes it (LESSONS 2026-10-18). Every import that a path alone
@@ -38,11 +41,12 @@ const serveMcp = async (): Promise<void> => {
 };
 
 const runCli = async (): Promise<void> => {
-  const [{ default: updateNotifier }, { buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteCli }] = await Promise.all([
+  const [{ default: updateNotifier }, { buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteSwitches }, { buildWriteCli }] = await Promise.all([
     import('update-notifier'),
     import('./composition/build-write-deps.ts'),
     import('./composition/write-runs.ts'),
     import('./composition/write-files.ts'),
+    import('./composition/write-switches.ts'),
     import('./composition/write-program.ts'),
   ]);
   updateNotifier({ pkg: { name: pkg.name, version: pkg.version }, updateCheckInterval: ONE_WEEK_MS }).notify({ defer: false });
@@ -53,6 +57,7 @@ const runCli = async (): Promise<void> => {
     fs: deps.fs,
     runs: buildWriteRuns(),
     files: buildWriteFiles(),
+    switches: buildWriteSwitches(),
     version: pkg.version,
     onCommandError: () => {
       process.exitCode = 1;

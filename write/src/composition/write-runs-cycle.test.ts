@@ -6,6 +6,7 @@ import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-j
 import type { RunJournalFake } from '@ask-marcel/office-core/test-helpers/run-journal-fake.ts';
 import { createMailboxFake } from '../test-helpers/mailbox-fake.ts';
 import type { MailboxFake } from '../test-helpers/mailbox-fake.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteCli } from './write-program.ts';
 
 /*
@@ -42,7 +43,14 @@ const bench = (): Bench => {
   let suffix = 0;
   const runs: RunRecorder = { journal, now: () => NOW, randomSuffix: () => (++suffix).toString(16).padStart(8, '0') };
   const cli = async (...args: string[]): Promise<Envelope> => {
-    const program = buildWriteCli({ graph: mailbox.graph, logger: createLoggerFake(), fs: createFileSystemFake(), runs, onCommandError: () => undefined });
+    const program = buildWriteCli({
+      graph: mailbox.graph,
+      logger: createLoggerFake(),
+      fs: createFileSystemFake(),
+      switches: switchesAllOn(),
+      runs,
+      onCommandError: () => undefined,
+    });
     const out = await captureStdout(async () => program.parseAsync(['node', 'ask-marcel-office-write', '--output', 'json', ...args]).catch(() => undefined));
     return JSON.parse(out) as Envelope;
   };
@@ -117,7 +125,7 @@ describe('the cycle of a draft command: dry-run, run, undo', () => {
   });
 
   it('gives --dry-run to the four draft commands, add-mail-draft-attachment, remove-mail-draft-attachment, the seven mail state commands, the 14 To Do commands, the three calendar draft commands and the 14 Planner commands only', () => {
-    const program = buildWriteCli({ graph: createMailboxFake().graph, logger: createLoggerFake(), fs: createFileSystemFake() });
+    const program = buildWriteCli({ graph: createMailboxFake().graph, logger: createLoggerFake(), fs: createFileSystemFake(), switches: switchesAllOn() });
     const withDryRun = program.commands.filter((command) => command.options.some((option) => option.long === '--dry-run')).map((command) => command.name());
     expect(withDryRun.toSorted((a, b) => a.localeCompare(b))).toEqual([
       'add-mail-draft-attachment',

@@ -8,6 +8,7 @@ import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-j
 import type { StoredMessage } from '../test-helpers/mail-store-fake.ts';
 import { createMailStoreFake } from '../test-helpers/mail-store-fake.ts';
 import { RUN_ID, recorderOf } from '../test-helpers/run-write.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteCli } from './write-program.ts';
 import { buildWriteMcpServer } from './write-server.ts';
 
@@ -77,7 +78,14 @@ describe('the mail state commands over MCP', () => {
 
 describe('the mail state commands on the CLI', () => {
   const run = async (mailbox: ReturnType<typeof createMailStoreFake>, args: ReadonlyArray<string>): Promise<unknown> => {
-    const cli = buildWriteCli({ graph: mailbox.graph, logger: createLoggerFake(), fs: createFileSystemFake(), runs: recorderOf(createRunJournalFake()), files: FILES });
+    const cli = buildWriteCli({
+      graph: mailbox.graph,
+      logger: createLoggerFake(),
+      fs: createFileSystemFake(),
+      switches: switchesAllOn(),
+      runs: recorderOf(createRunJournalFake()),
+      files: FILES,
+    });
     const original = process.stdout.write.bind(process.stdout);
     let captured = '';
     process.stdout.write = (chunk: string | Uint8Array): boolean => {
@@ -102,7 +110,7 @@ describe('the mail state commands on the CLI', () => {
   });
 
   it('give --dry-run to each mail state command', () => {
-    const cli = buildWriteCli({ graph: createMailStoreFake().graph, logger: createLoggerFake(), fs: createFileSystemFake() });
+    const cli = buildWriteCli({ graph: createMailStoreFake().graph, logger: createLoggerFake(), fs: createFileSystemFake(), switches: switchesAllOn() });
     const names = ['delete-mail-draft', 'mark-mail-message', 'move-mail-message', 'move-mail-thread', 'set-mail-categories', 'set-mail-flag'];
     const flagged = cli.commands.filter((command) => names.includes(command.name()) && command.options.some((option) => option.long === '--dry-run'));
     expect(flagged.map((command) => command.name()).toSorted((a, b) => a.localeCompare(b))).toEqual(names);
