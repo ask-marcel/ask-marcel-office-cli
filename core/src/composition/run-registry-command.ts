@@ -170,7 +170,22 @@ export type RunRegistryCommandDeps<G = ReadGraph & WriteGraph> = {
    * (`--ids-file`). Without it, such a read is refused (read-local-file.ts).
    */
   readonly files?: LocalFileReader;
+  /**
+   * The gate of the package (ADR 0006). The write package gives one: a command
+   * that is off does not run. Without it (the read package), each command runs.
+   */
+  readonly gate?: CommandGate;
 };
+
+/** The dependencies of a run that only some packages have. */
+type OptionalRunDeps = Pick<RunRegistryCommandDeps, 'runs' | 'files' | 'gate'>;
+
+/** The run journal, the file reader and the gate of a package, each one present only when the package has it. */
+export const optionalRunDeps = ({ runs, files, gate }: OptionalRunDeps): OptionalRunDeps => ({
+  ...(runs === undefined ? {} : { runs }),
+  ...(files === undefined ? {} : { files }),
+  ...(gate === undefined ? {} : { gate }),
+});
 
 export type RunRegistryCommandRequest<G = ReadGraph & WriteGraph> = {
   /** Canonical registry name — drives the manifest-derived error messages. */
@@ -197,6 +212,17 @@ export type RunRegistryCommandFailure = {
   readonly source?: ErrorSource;
   readonly retryAfterSeconds?: number;
 };
+
+/** What a gate is asked: the canonical command name, the front end, and whether the run is a dry-run. */
+export type GateRequest = { readonly name: string; readonly surface: RenderSurface; readonly dryRun: boolean };
+
+/**
+ * Decides, before the command runs, before any token and any Graph call,
+ * whether it runs. A refusal is the failure that the caller sees. A pass with
+ * `offNote` is the dry-run of a command that is off: the answer carries the note.
+ */
+export type GatePass = { readonly offNote?: string };
+export type CommandGate = (request: GateRequest) => Promise<Result<GatePass, RunRegistryCommandFailure>>;
 
 // 2026-07-24: one name per flag. The alias normalizer that used to run here
 // (mapping alias keys onto canonical ones and rewriting error messages to the
@@ -237,10 +263,22 @@ const runCommand = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegist
   return command.executeLocal !== undefined ? command.executeLocal(deps.fs, params) : command.execute(deps.graph, params, deps.files);
 };
 
-export const runRegistryCommand = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>): Promise<Result<unknown, RunRegistryCommandFailure>> => {
-  const { command, name } = request;
+// The answer of a dry-run that the gate passed with a note: it says that the command is off.
+const withOffNote = (value: unknown, offNote: string | undefined): unknown =>
+  offNote === undefined || typeof value !== 'object' || value === null ? value : { ...value, commandOff: true, note: offNote };
+
+// The command behind the gate of its package, when the package has one.
+const runGated = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>): Promise<Result<unknown, RunRegistryCommandFailure>> => {
+  const gated = deps.gate === undefined ? ok<GatePass>({}) : await deps.gate({ name: request.name, surface: request.surface, dryRun: request.dryRun === true });
+  if (!gated.ok) return gated;
   const result = await runCommand(deps, request);
-  if (!result.ok) return err(toFailure(command, result.error));
+  return result.ok ? ok(withOffNote(result.value, gated.value.offNote)) : err(toFailure(request.command, result.error));
+};
+
+export const runRegistryCommand = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>): Promise<Result<unknown, RunRegistryCommandFailure>> => {
+  const { name } = request;
+  const result = await runGated(deps, request);
+  if (!result.ok) return result;
 
   // --output-dir is checked BEFORE --output-path: a media-producing command
   // paired with both should land the media array, not fall into the

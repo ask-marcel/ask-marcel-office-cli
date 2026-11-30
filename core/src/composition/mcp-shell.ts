@@ -45,7 +45,8 @@ import { resolveDateZone } from './date-zone.ts';
 import { unknownCommandMessage } from '../use-cases/commands/unknown-command.ts';
 import type { RunTool } from './mcp-run-tools.ts';
 import { deleteToolDescription, runToolNames, runToolOf, runToolsPhrase, writesElsewhere, writeToolDescription, wrongToolMessage } from './mcp-run-tools.ts';
-import { buildRenderContext, runRegistryCommand } from './run-registry-command.ts';
+import { buildRenderContext, optionalRunDeps, runRegistryCommand } from './run-registry-command.ts';
+import type { CommandGate } from './run-registry-command.ts';
 
 const MCP_REMEDY = 'Call list-commands to see every command.';
 
@@ -66,6 +67,8 @@ type McpShellDeps<G = ReadGraph & WriteGraph> = {
   readonly runs?: RunRecorder;
   /** The reader of a local file that a param of a write command names (run-registry-command.ts). */
   readonly files?: LocalFileReader;
+  /** The gate of the package: it decides before a command runs (run-registry-command.ts). */
+  readonly gate?: CommandGate;
 };
 
 // The SDK's own result type rather than a hand-rolled one — it requires a
@@ -99,7 +102,7 @@ const CATEGORY_LIST = CATEGORY_ORDER.join(', ');
 const buildMcpShell = <G>(deps: McpShellDeps<G>): McpServer => {
   // Same rule as the CLI: named days resolve in `ASKMARCEL_TZ`, else the machine's zone.
   setDateZone(resolveDateZone(undefined).zone);
-  const { commandPackage, graph, fs, runs, files } = deps;
+  const { commandPackage, graph, fs } = deps;
   const { registry } = commandPackage;
   const version = deps.version ?? '0.0.0';
   const server = new McpServer({ name: commandPackage.binName, version });
@@ -189,8 +192,8 @@ const buildMcpShell = <G>(deps: McpShellDeps<G>): McpServer => {
       .describe('For commands that return images (the extract-*-images commands, a zip converted with `include-images`): write each image here instead of inlining it.'),
   };
 
-  // What every run needs; the run journal only when the package has one.
-  const runDeps = { graph, fs, commandPackage, ...(runs === undefined ? {} : { runs }), ...(files === undefined ? {} : { files }) };
+  // What every run needs; the run journal, the file reader and the gate only when the package has one.
+  const runDeps = { graph, fs, commandPackage, ...optionalRunDeps(deps) };
 
   // The write tool also takes `dryRun`: a write with a plan then shows its changes and makes none.
   const writeToolInput = {
