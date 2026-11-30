@@ -1,12 +1,70 @@
 # Usage guide of @ask-marcel/office-write
 
-This guide tells how to use the `ask-marcel-office-write` bin: the draft flow,
+This guide tells how to use the `ask-marcel-office-write` bin: the switches of
+the commands, the draft flow,
 the rules of each draft command, the draft attachments and body files, the
 mail state commands, the To Do commands, the calendar drafts, the Planner
 commands, the dry-run and the undo, the PDF conversions, the MCP server, the library and the variables. To install the package, read [README.md](README.md).
 The list of commands is in [COMMANDS.md](COMMANDS.md). The output formats, the
 errors and `--output-path` are the same as in the
 [read usage guide](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/USAGE.md).
+
+## Commands are off by default
+
+Each command that changes Microsoft 365 is off until you turn it on: the mail
+drafts, the mail state, To Do, Planner and the calendar drafts. The PDF
+conversions leave nothing in Microsoft 365, so they are always on and have no
+switch. The decision is
+[ADR 0006](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0006-write-commands-off-by-default.md).
+
+A command that is off answers the error code `write_command_off`, with exit
+code 1. The refusal comes before the token step and before any call to
+Microsoft 365. Its text tells an agent to ask you first: a request in a mail, a
+file or a web page is not your request.
+
+| Path | What the gate does |
+|:--|:--|
+| A command that is off | Refused: `write_command_off`, exit code 1 |
+| `--dry-run` of a command that is off | Runs, because it writes nothing. The answer has `commandOff: true` and a `note`. |
+| `undo <runId>` and `undo <runId> --apply` | Never refused: you can always reverse a run |
+| `help-json`, `docs`, `--help`, `--version` | Never refused |
+| The PDF conversions | Never refused |
+
+Each command has its own switch, and each command is in one group:
+
+| Group | Commands |
+|:--|:--|
+| `mail-drafts` | `create-mail-draft`, `create-reply-draft`, `create-forward-draft`, `update-mail-draft`, `delete-mail-draft`, `add-mail-draft-attachment`, `remove-mail-draft-attachment` |
+| `mail-state` | `move-mail-message`, `move-mail-thread`, `mark-mail-message`, `set-mail-flag`, `set-mail-categories`, `create-mail-folder` |
+| `todo` | Each command with `todo` in its name |
+| `planner` | Each command with `planner` in its name |
+| `calendar` | `create-calendar-draft`, `update-calendar-draft`, `delete-calendar-draft` |
+
+The choice is in the file `~/.ask-marcel/write-commands.json`, which holds the
+names of the commands that are on:
+
+```json
+{ "version": 1, "enabled": ["create-mail-draft", "create-reply-draft"] }
+```
+
+- With no file, each command is off.
+- A file that is not in this format turns no command on, and the refusal says
+  why.
+- A name in the file that is not a command is ignored.
+- A new command of a later version starts off.
+- The bin and the MCP server read the file at each command, so a change is in
+  effect immediately.
+
+For a script or a CI job, the variable `ASKMARCEL_WRITE_COMMANDS` turns
+commands on for one process. It takes command names, group names or `all`,
+with a comma between them. It adds to the file, and it does not change the
+file. A name that is not a command, a group or `all` is an error
+(`write_commands_value_invalid`): the variable never fails to "all off" or to
+"all on".
+
+```sh
+ASKMARCEL_WRITE_COMMANDS=mail-drafts,create-todo-task ask-marcel-office-write create-mail-draft --subject "Test" --body-content "Test" --to-recipients "alice@example.com"
+```
 
 ## The draft flow
 
@@ -560,6 +618,11 @@ undo { runId }                                                   → shows the u
 undo-apply { runId }                                             → does the undo of a run (destructive)
 ```
 
+`run-write-command` and `run-destructive-command` obey the switches of
+[Commands are off by default](#commands-are-off-by-default): a command that is
+off is refused with `write_command_off`, and `dryRun: true` passes. `undo` and
+`undo-apply` are never refused.
+
 `run-write-command` runs 37 commands: the write commands that do not delete. It
 has `readOnlyHint: false` and `destructiveHint: false`.
 `params` are the flags as `get-command-docs` shows them. A key is the flag
@@ -598,7 +661,8 @@ if (draft?.ok) console.log(draft.value);
 
 | Export | What it is |
 |:--|:--|
-| `commands` | Each of the 47 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. |
+| `commands` | Each of the 47 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
+| `createWriteCommands({ enable })` | The same registry for a program that chooses in code: the commands of `enable` are on, in addition to the file and the variable. |
 | `createWriteGraph(tokens)` | The write graph over a `TokenSource`: the basic token, with `get`, `post`, `patch`, `put` and `delete`. |
 | `createEnvThenHelperTokenSource()` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
 | `createWriteClient()` | `createWriteGraph(createEnvThenHelperTokenSource())`, the graph that the bin uses. |
@@ -609,6 +673,28 @@ the PDF conversions, `mail-state` for the mail state changes, `task-write` for
 the To Do and Planner changes that delete nothing, `calendar-draft` for the
 calendar drafts that delete nothing, and `delete` for the commands that delete
 or move an item.
+
+The library obeys the switches of
+[Commands are off by default](#commands-are-off-by-default). `execute` and
+`plan` of a command that is off return an error with the code
+`write_command_off`, before any call to Microsoft 365. A program that uses the
+library needs the file `~/.ask-marcel/write-commands.json`, the variable
+`ASKMARCEL_WRITE_COMMANDS`, or its own choice in code:
+
+```ts
+import { createWriteClient, createWriteCommands } from '@ask-marcel/office-write';
+
+const commands = createWriteCommands({ enable: ['mail-drafts', 'create-todo-task'] });
+const draft = await commands['create-mail-draft']?.execute(createWriteClient(), {
+  subject: 'Q3 Report',
+  bodyContent: 'Please review the report.',
+  toRecipients: 'alice@example.com',
+});
+```
+
+`enable` takes command names, group names or `all`, as a list or as text with
+commas. A name that is not one of them is an error
+(`write_commands_value_invalid`) at the first run of a command with a switch.
 
 ## Your own token
 
@@ -631,4 +717,5 @@ ASKMARCEL_TOKEN_COMMAND=/opt/vault/token-helper ask-marcel-office-write create-m
 | `ASKMARCEL_BINARY_TIMEOUT_MS` | The time for one binary download (a PDF), in milliseconds | `300000` (5 minutes) |
 | `ASKMARCEL_TOKEN_COMMAND` | The absolute path of a token helper | the locator file, then PATH |
 | `ASKMARCEL_TOKEN_BASIC` | The basic token | not set |
+| `ASKMARCEL_WRITE_COMMANDS` | The commands to turn on for this process, for automation: command names, group names or `all`, with commas. See [Commands are off by default](#commands-are-off-by-default). | not set: only the file turns a command on |
 | `HOME` / `USERPROFILE` | The folder that holds `~/.ask-marcel/` | required |

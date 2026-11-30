@@ -14,10 +14,15 @@
  *   3. a missing required flag and an unknown flag each exit 1 with the
  *      commander code and no crash line, before any token request (the run has
  *      a bad tier token, so a token request would answer env_token_invalid);
- *   4. a full call with `ASKMARCEL_TOKEN_BASIC=bad` answers env_token_invalid,
- *      exit 1 (never a helper search: a stale auth/dist can be on PATH); the
- *      same call with `--dry-run` shows the draft, exit 0, with no token
- *      request; `undo` refuses a bad run id and an unknown run, exit 1;
+ *   4. a command that changes the tenant is off by default (ADR 0006): a full
+ *      call answers write_command_off, exit 1, with no token request, and its
+ *      `--dry-run` shows the draft with `commandOff`, exit 0. With
+ *      `ASKMARCEL_WRITE_COMMANDS=create-mail-draft` and
+ *      `ASKMARCEL_TOKEN_BASIC=bad`, the full call answers env_token_invalid,
+ *      exit 1 (never a helper search: a stale auth/dist can be on PATH), and
+ *      the `--dry-run` shows the draft with no `commandOff`. A bad value of the
+ *      variable answers write_commands_value_invalid. `undo` refuses a bad run
+ *      id and an unknown run, exit 1, with each command off;
  *   5. `list-drives` names @ask-marcel/office-read, exit 1;
  *   6. `dist/cli.js mcp` writes only JSON-RPC frames to stdout (a tolerant SDK
  *      client skips a stray line, so this reads the raw stdout) and has exactly
@@ -26,10 +31,11 @@
  *   7. no probe leaves a file under its HOME except the update-notifier
  *      configstore of this package and bun's own cache (the bin writes no token
  *      cache and no locator);
- *   8. the library loads by name.
+ *   8. the library loads by name, and its `commands` refuse a command that is
+ *      off (write_command_off) on an empty home.
  *
  * Each probe gets a new temporary HOME (and USERPROFILE) and no ASKMARCEL_*
- * variable except the bad tier token where it says so (.claude/LESSONS.md,
+ * variable except the bad tier token and the switch variable where it says so (.claude/LESSONS.md,
  * 2026-10-16). Offline: no probe reaches Graph.
  *
  * Run from write/ after the build: `bun run build && bun ../scripts/qa-write-bundle-smoke.ts`
@@ -103,6 +109,9 @@ const WRITE_COMMANDS = [
 ];
 const READ_MARKERS = ['unpdf', 'mammoth', 'jszip', 'turndown', 'playwright', 'createReadGraph', 'getElevated', 'teamsChatIc3'];
 const BAD_TOKEN = { ASKMARCEL_TOKEN_BASIC: 'bad' };
+// The draft command on for one process (ADR 0006), with the bad tier token.
+const DRAFT_ON = { ...BAD_TOKEN, ASKMARCEL_WRITE_COMMANDS: 'create-mail-draft' };
+const BIN = 'ask-marcel-office-write';
 const DRAFT_FLAGS = ['--subject', 'S', '--body-content', 'B', '--to-recipients', 'alice@example.com'];
 
 const HOMES = mkdtempSync(join(tmpdir(), 'write-smoke-'));
@@ -171,13 +180,17 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
   const docs = run(rt, ['docs', 'create-mail-draft']);
   const missing = run(rt, ['create-mail-draft', '--subject', 'S', '--output', 'json'], BAD_TOKEN);
   const unknown = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--subjet', 'x', '--output', 'json'], BAD_TOKEN);
-  const bad = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--output', 'json'], BAD_TOKEN);
+  // Off by default: the refusal comes before the token request (the bad token gives no env_token_invalid).
+  const off = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--output', 'json'], BAD_TOKEN);
+  const offDryRun = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--dry-run', '--output', 'json'], BAD_TOKEN);
+  const badSwitch = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--output', 'json'], { ...BAD_TOKEN, ASKMARCEL_WRITE_COMMANDS: 'create-mail-drafts' });
+  const bad = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--output', 'json'], DRAFT_ON);
   const readName = run(rt, ['list-drives']);
   // A dry-run of a new draft needs no read, so it runs with no token request.
-  const dryRun = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--dry-run', '--output', 'json'], BAD_TOKEN);
+  const dryRun = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--dry-run', '--output', 'json'], DRAFT_ON);
   const badRun = run(rt, ['undo', '../token-cache', '--output', 'json']);
   const unknownRun = run(rt, ['undo', '20261118T090507Z-00000000', '--output', 'json']);
-  const all = [version, help, helpJson, docs, missing, unknown, bad, readName, dryRun, badRun, unknownRun];
+  const all = [version, help, helpJson, docs, missing, unknown, off, offDryRun, badSwitch, bad, readName, dryRun, badRun, unknownRun];
   const stray = [...new Set(all.flatMap((r) => r.strayFiles))];
   return [
     ['--version answers the package version', exited(version.p, 0) && version.out.trim() === PACKAGE.version, `${exitNote(version.p)}, ${version.out.trim()}`],
@@ -202,9 +215,32 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
       exited(unknown.p, 1) && errorCode(unknown.out) === 'commander.unknownOption' && unknown.err === '',
       `${exitNote(unknown.p)}, ${errorCode(unknown.out)}`,
     ],
-    ['a bad tier token answers env_token_invalid', exited(bad.p, 1) && errorCode(bad.out) === 'env_token_invalid', `${exitNote(bad.p)}, ${errorCode(bad.out)}`],
+    [
+      'a command that is off answers write_command_off before any token request, and names config',
+      exited(off.p, 1) && errorCode(off.out) === 'write_command_off' && off.out.includes(`${BIN} config --enable create-mail-draft`) && off.err === '',
+      `${exitNote(off.p)}, ${errorCode(off.out)}`,
+    ],
+    [
+      '--dry-run of a command that is off shows the draft and says that the command is off',
+      exited(offDryRun.p, 0) && offDryRun.out.includes('"dryRun":true') && offDryRun.out.includes('"commandOff":true'),
+      exitNote(offDryRun.p),
+    ],
+    [
+      'a bad value of ASKMARCEL_WRITE_COMMANDS answers write_commands_value_invalid',
+      exited(badSwitch.p, 1) && errorCode(badSwitch.out) === 'write_commands_value_invalid',
+      `${exitNote(badSwitch.p)}, ${errorCode(badSwitch.out)}`,
+    ],
+    [
+      'with the command on, a bad tier token answers env_token_invalid',
+      exited(bad.p, 1) && errorCode(bad.out) === 'env_token_invalid',
+      `${exitNote(bad.p)}, ${errorCode(bad.out)}`,
+    ],
     ['list-drives names @ask-marcel/office-read', exited(readName.p, 1) && readName.out.includes('@ask-marcel/office-read'), exitNote(readName.p)],
-    ['--dry-run shows the draft with no token request', exited(dryRun.p, 0) && dryRun.out.includes('"dryRun":true'), exitNote(dryRun.p)],
+    [
+      'with the command on, --dry-run shows the draft with no token request and no off note',
+      exited(dryRun.p, 0) && dryRun.out.includes('"dryRun":true') && !dryRun.out.includes('commandOff'),
+      exitNote(dryRun.p),
+    ],
     ['undo refuses a bad run id', exited(badRun.p, 1) && errorCode(badRun.out) === 'invalid_run_id', `${exitNote(badRun.p)}, ${errorCode(badRun.out)}`],
     ['undo says that an unknown run is not in the journal', exited(unknownRun.p, 1) && errorCode(unknownRun.out) === 'run_not_found', `${exitNote(unknownRun.p)}, ${errorCode(unknownRun.out)}`],
     ['no file under HOME but the update-notifier configstore', stray.length === 0, stray.length === 0 ? 'clean' : stray.join(', ')],
@@ -262,7 +298,8 @@ const probeMcp = (rt: string): ReadonlyArray<Check> => {
 };
 
 const probeLibrary = (rt: string): ReadonlyArray<Check> => {
-  const script = `const m = await import('${PACKAGE.name}'); process.stdout.write(Object.keys(m).sort().join(',') + ' ' + Object.keys(m.commands).length);`;
+  // The names of the exports, the count of the commands, and the answer of a command that is off on an empty home.
+  const script = `const m = await import('${PACKAGE.name}'); const r = await m.commands['create-mail-draft'].execute({}, {}); process.stdout.write(Object.keys(m).sort().join(',') + ' ' + Object.keys(m.commands).length + ' ' + (r.ok ? 'ran' : r.error.code));`;
   const home = mkdtempSync(join(HOMES, 'home-'));
   const p = spawnSync(rt, rt === 'node' ? ['--input-type=module', '-e', script] : ['-e', script], {
     cwd: ROOT,
@@ -273,8 +310,8 @@ const probeLibrary = (rt: string): ReadonlyArray<Check> => {
   const out = p.stdout?.toString() ?? '';
   return [
     [
-      'the library loads by name with its exports and the 47 commands',
-      exited(p, 0) && out === 'commands,createEnvThenHelperTokenSource,createWriteClient,createWriteGraph 47',
+      'the library loads by name with its exports and the 47 commands, and refuses a command that is off',
+      exited(p, 0) && out === 'commands,createEnvThenHelperTokenSource,createWriteClient,createWriteCommands,createWriteGraph 47 write_command_off',
       out || (p.stderr?.toString().slice(0, 200) ?? exitNote(p)),
     ],
   ];
