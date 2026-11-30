@@ -115,7 +115,7 @@ Every document link must end with `web=1` so it opens in the browser instead of 
 KQL or free text. Keywords, not sentences (`Q3 budget 2025`, `from:alice subject:invoice`, `filetype:xlsx roadmap`).
 
 - **Exact phrases:** put double quotes inside `--query` when word order matters (`'"budget allocation"'`, `'subject:"project timeline"'`).
-- **Narrow broad `search-all-files` queries anyway.** It aggregates every hit into one response (thousands of items, no pagination); a broad query renders fine but buries you in output — add `filetype:` or a second keyword, and heed the `sizeHint` remedies printed on large responses.
+- **Narrow broad `search-all-files` queries.** It answers the first 100 files (`--top`, 5000 at most) and has no pagination. When the answer has `truncated: true`, add `filetype:` or a second keyword first; give a larger `--top` only when you need more files.
 - Past ~5000 hits results truncate silently — narrow rather than paginate.
 
 ## Read an email in full

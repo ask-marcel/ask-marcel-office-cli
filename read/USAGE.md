@@ -153,6 +153,9 @@ only the flags that its Graph endpoint obeys. Some examples:
 - No OData flag on `list-shared-with-me`, `list-mail-rules`,
   `list-outlook-categories` and `get-mailbox-settings`.
 - `--top` only on `list-calendar-events-delta` and `list-calendar-view-delta`.
+- `search-all-files` has its own `--top`: a whole number from 1 to 5000, with a
+  default of 100. When the index has more files than the answer, the answer
+  has `truncated: true` and a `note`.
 
 `<command> --help` gives the flags of each command.
 
