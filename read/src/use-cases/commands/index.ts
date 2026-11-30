@@ -95,6 +95,7 @@ import * as listTeamChannelMessagesDelta from './list-team-channel-messages-delt
 import * as convertTeamChannelMessageToMarkdown from './convert-team-channel-message-to-markdown.ts';
 import * as convertTeamChannelMessagesToMarkdown from './convert-team-channel-messages-to-markdown.ts';
 import * as listTodoLinkedResources from './list-todo-linked-resources.ts';
+import * as listTodoTaskAttachments from './list-todo-task-attachments.ts';
 import * as listTodoTaskLists from './list-todo-task-lists.ts';
 import * as listTodoTasks from './list-todo-tasks.ts';
 import * as nextPage from './next-page.ts';
@@ -253,6 +254,7 @@ const modules: Record<string, CommandModule> = {
   'list-incomplete-todo-tasks': listIncompleteTodoTasks,
   'get-todo-task': getTodoTask,
   'list-todo-linked-resources': listTodoLinkedResources,
+  'list-todo-task-attachments': listTodoTaskAttachments,
   'list-planner-plans': listPlannerPlans,
   'list-group-planner-plans': listGroupPlannerPlans,
   'list-planner-tasks': listPlannerTasks,

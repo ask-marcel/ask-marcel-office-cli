@@ -266,6 +266,7 @@ const READ_COMMANDS: ReadonlyArray<string> = [
   'list-teams-chat-messages',
   'list-teams-chats-with-messages',
   'list-todo-linked-resources',
+  'list-todo-task-attachments',
   'list-todo-task-lists',
   'list-todo-tasks',
   'list-todo-tasks-delta',

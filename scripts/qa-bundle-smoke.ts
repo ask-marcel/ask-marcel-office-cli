@@ -287,8 +287,8 @@ const probeReadCli = (rt: string): ReadonlyArray<Check> => {
   return [
     ['--version answers the manifest version', exited(version.p, 0) && version.out.trim() === PACKAGE.version, `${exitNote(version.p)}, ${version.out.trim()}`],
     [
-      'help-json names the package with 207 entries (204 commands, docs, help-json, mcp)',
-      exited(helpJson.p, 0) && manifest.package === PACKAGE.name && entries.length === 207 && ['docs', 'help-json', 'mcp'].every((name) => entries.includes(name)),
+      'help-json names the package with 208 entries (205 commands, docs, help-json, mcp)',
+      exited(helpJson.p, 0) && manifest.package === PACKAGE.name && entries.length === 208 && ['docs', 'help-json', 'mcp'].every((name) => entries.includes(name)),
       `${manifest.package ?? 'no package'}, ${entries.length} entries`,
     ],
     [
@@ -350,7 +350,7 @@ process.stdout.write(JSON.stringify({ accessToken, expiresOn }) + '\\n');
 `
 );
 chmodSync(HELPER_STUB, 0o755);
-const READ_EXPORTS = 'commands,createEnvThenHelperTokenSource,createReadClient,createReadGraph 204';
+const READ_EXPORTS = 'commands,createEnvThenHelperTokenSource,createReadClient,createReadGraph 205';
 const LIBRARY_PROBE = `const m = await import('${PACKAGE.name}');
 const r = await m.createEnvThenHelperTokenSource().graphToken('basic');
 const signer = r.ok ? JSON.parse(Buffer.from(String(r.value).split('.')[1], 'base64url').toString()).from : 'error ' + r.error.code;
@@ -367,7 +367,7 @@ const probeReadLibrary = (rt: string): ReadonlyArray<Check> => {
   const out = p.stdout?.toString() ?? '';
   return [
     [
-      'the library loads by name with its exports and the 204 commands, and signs through the token helper',
+      'the library loads by name with its exports and the 205 commands, and signs through the token helper',
       exited(p, 0) && out === `${READ_EXPORTS} signed by the stub helper`,
       out || (p.stderr?.toString().slice(0, 200) ?? exitNote(p)),
     ],

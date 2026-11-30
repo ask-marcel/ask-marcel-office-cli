@@ -277,7 +277,7 @@ get-command-docs { command }                               → the full docs of 
 run-command { command, params?, outputPath?, outputDir? }  → runs a command
 ```
 
-`run-command` runs the 204 read commands. `params` are the flags of the
+`run-command` runs the 205 read commands. `params` are the flags of the
 command, as `get-command-docs` shows them. A key is the flag name, with or
 without the `--` prefix (`message-id`), or its camelCase form (`messageId`). A
 value is a string, a number or a boolean:
@@ -316,7 +316,7 @@ else console.error(result?.error);
 
 | Export | What it is |
 |:--|:--|
-| `commands` | Each of the 204 read commands, by name. Each one has `meta` and `execute(graph, params)`. |
+| `commands` | Each of the 205 read commands, by name. Each one has `meta` and `execute(graph, params)`. |
 | `createReadGraph(tokens)` | The read graph over a `TokenSource`. Its POST reaches only `/search/query` and `/me/calendar/getSchedule`. |
 | `createEnvThenHelperTokenSource()` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
 | `createReadClient()` | `createReadGraph(createEnvThenHelperTokenSource())`, the graph that the bin uses. |
