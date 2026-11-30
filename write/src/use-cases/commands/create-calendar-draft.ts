@@ -5,7 +5,7 @@ import type { PlanWrite } from '@ask-marcel/office-core/use-cases/commands/write
 import { draftBodyText, draftSubject } from '../../domain/calendar-draft-body.ts';
 import { CALENDAR_DRAFT_RESPONSE, DRAFT_BODY_FILE } from './calendar-draft-texts.ts';
 import { createDraftOp } from './calendar-draft-ops.ts';
-import { DRAFT_FIELD_OPTIONS, draftFieldShape, plainFieldsOf, plannedParam, timeFieldsOf } from './calendar-draft-options.ts';
+import { checkPlanned, DRAFT_FIELD_OPTIONS, draftFieldShape, plainFieldsOf, plannedParam, timeFieldsOf } from './calendar-draft-options.ts';
 import { createBodyFilePlan } from './draft-body-file.ts';
 import { createExecute, parseParams } from './mail-state-command.ts';
 import { todoPlan } from './todo-batch.ts';
@@ -33,6 +33,8 @@ const TEAMS = { isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness'
 const plan: PlanWrite = createBodyFilePlan(async (reads, params) => {
   const parsed = parseParams(schema, params);
   if (!parsed.ok) return parsed;
+  const attendees = checkPlanned(parsed.value);
+  if (!attendees.ok) return attendees;
   const zone = await readTimeZone(reads);
   if (!zone.ok) return zone;
   const times = timeFieldsOf(parsed.value, parsed.value.allDay === 'true', zone.value, parsed.value);

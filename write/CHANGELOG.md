@@ -6,6 +6,23 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Changed: a recipient address is checked before the write
+
+- `create-mail-draft`, `update-mail-draft` and `create-forward-draft` refuse an
+  address of `--to-recipients`, `--cc-recipients` or `--bcc-recipients` that has
+  not the form of a mail address: one `@`, no space, and a dot in the part
+  after the `@`. Before, Graph made a draft with a recipient such as
+  `not-an-address`, because it does not check the address of a draft.
+- `create-calendar-draft` and `update-calendar-draft` do the same check on
+  `--planned-attendees`.
+- The error code is `invalid_recipient`. The text names the option and the
+  position of the bad address in the list, and no address. The check runs
+  before the first Graph call, so the refusal comes with no session too.
+- An empty value still clears a recipient list of `update-mail-draft` and
+  still removes the line of the planned attendees. Spaces around an address
+  and empty items are still dropped. A display name (`Name <a@example.com>`)
+  is refused: give the address alone.
+
 ### Fixed: the source of a To Do attachment id
 
 - The id of `remove-todo-task-attachment --attachment-id` comes from
