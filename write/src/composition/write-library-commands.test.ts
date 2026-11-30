@@ -48,15 +48,6 @@ describe('the commands of the write library', () => {
     expect(mailbox.calls).toEqual([]);
   });
 
-  it('refuse the plan of a command that is off, before any Graph call', async () => {
-    const { mailbox, registry } = bench();
-
-    const planned = await registry['update-mail-draft']?.plan?.(mailbox.graph, { messageId: 'draft-1', subject: 'New' });
-
-    expect(errorOf(planned ?? { ok: true })).toMatchObject({ type: 'validation_error', code: 'write_command_off' });
-    expect(mailbox.calls).toEqual([]);
-  });
-
   it('execute and plan a command that the file turns on', async () => {
     const { mailbox, registry } = bench({ file: '{"version":1,"enabled":["create-mail-draft"]}' });
 

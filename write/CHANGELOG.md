@@ -29,7 +29,9 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   `enable`, `disable`) is for an agent that the user asks in the chat. Each
   answer of `list-commands` ends with the count of the commands that are on.
 - Write package now: 52 entries in `help-json` and 7 MCP tools.
-- Library: `commands` is behind the same gate. The new export
+- Library: `commands` is behind the same gate. `execute` of a command that is
+  off returns `write_command_off`. `plan` passes, as `--dry-run` does, and the
+  `apply` of the plan is behind the gate. The new export
   `createWriteCommands({ enable })` is for a program that chooses in code.
 ### Changed: a recipient address is checked before the write
 

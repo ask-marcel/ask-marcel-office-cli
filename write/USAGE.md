@@ -707,9 +707,11 @@ calendar drafts that delete nothing, and `delete` for the commands that delete
 or move an item.
 
 The library obeys the switches of
-[Commands are off by default](#commands-are-off-by-default). `execute` and
-`plan` of a command that is off return an error with the code
-`write_command_off`, before any call to Microsoft 365. A program that uses the
+[Commands are off by default](#commands-are-off-by-default). `execute` of a
+command that is off returns an error with the code `write_command_off`, before
+any call to Microsoft 365. `plan` passes, as `--dry-run` does, because a plan
+makes no write: it does only the reads that it needs. The `apply` of that plan
+is behind the gate, and returns `write_command_off` while the command is off. A program that uses the
 library needs the file `~/.ask-marcel/write-commands.json`, the variable
 `ASKMARCEL_WRITE_COMMANDS`, or its own choice in code:
 

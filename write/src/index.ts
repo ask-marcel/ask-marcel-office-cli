@@ -34,7 +34,7 @@ export type Command = CoreCommand<WriteGraph>;
 
 export { createWriteCommands } from './composition/write-library-commands.ts';
 export type { WriteCommandsOptions } from './composition/write-library-commands.ts';
-/** The write commands behind the gate: `execute` and `plan` of a command that is off return the error `write_command_off`. */
+/** The write commands behind the gate: `execute` of a command that is off, and the `apply` of its plan, return the error `write_command_off`. */
 export const commands: Readonly<Record<string, Command>> = gatedCommandsFor();
 export { createEnvThenHelperTokenSource } from './composition/write-token-source.ts';
 export { createWriteClient } from './composition/write-client.ts';
