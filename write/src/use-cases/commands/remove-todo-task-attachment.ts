@@ -41,7 +41,7 @@ const meta: WriteCommandMeta = {
       name: 'attachment-id',
       key: 'attachmentId',
       required: true,
-      description: 'The id of the attachment, as get-todo-task with --expand attachments returns it.',
+      description: 'The id of the attachment, as list-todo-task-attachments of the read bin returns it.',
       argumentHint: { kind: 'idOrName' },
     },
   ],

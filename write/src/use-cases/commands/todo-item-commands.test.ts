@@ -209,7 +209,7 @@ describe('add-todo-task-attachment and remove-todo-task-attachment', () => {
     expect((await runWrite(todo.graph, 'remove-todo-task-attachment', { list: 'Tasks', taskId: 'task-a', attachmentId: 'file-9' }))['error']).toEqual({
       source: 'validation',
       code: 'todo_attachment_not_found',
-      message: '--attachment-id: the task has no attachment with this id. get-todo-task with --expand attachments gives the ids.',
+      message: '--attachment-id: the task has no attachment with this id. list-todo-task-attachments of the read bin gives the ids.',
     });
   });
 });

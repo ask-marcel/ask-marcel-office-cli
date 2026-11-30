@@ -6,6 +6,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Fixed: the source of a To Do attachment id
+
+- The id of `remove-todo-task-attachment --attachment-id` comes from
+  `list-todo-task-attachments` of the read bin, a new command. The docs and
+  the error `todo_attachment_not_found` named `get-todo-task --expand
+  attachments`, which returns no `attachments` field.
+
 ### Changed: the hint of a sign-in session that ended
 
 When the token helper of `@ask-marcel/office-auth` says that the sign-in session
