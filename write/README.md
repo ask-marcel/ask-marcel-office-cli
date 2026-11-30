@@ -186,8 +186,10 @@ Other MCP clients (Claude Desktop, Cursor, Cline) take an `mcpServers` block:
 }
 ```
 
-The server has six tools: `list-commands`, `get-command-docs`,
-`run-write-command`, `run-destructive-command`, `undo` and `undo-apply`.
+The server has seven tools: `list-commands`, `get-command-docs`,
+`run-write-command`, `run-destructive-command`, `config`, `undo` and `undo-apply`.
+`config` shows which commands are on and turns commands on or off: an agent
+uses it only when you ask for it in the chat.
 `run-write-command` runs the writes that do not delete, and takes `dryRun`.
 `run-destructive-command` runs the commands that delete or move an item
 (`delete-mail-draft`, `remove-mail-draft-attachment`, `delete-todo-task`,
