@@ -27,7 +27,8 @@ const flip = (enabled: ReadonlySet<string>, names: ReadonlyArray<string>): Reado
 
 /** The commands that are on after the answer, in the order of the list. A bad item changes nothing. */
 export const toggleSwitches = (set: SwitchSet, enabled: ReadonlyArray<string>, answer: string): Result<ReadonlyArray<string>, SwitchValueError> => {
-  const items = answer.split(/[\s,]+/).filter((item) => item !== '');
+  // Two separators in sequence give an empty item, which the filter removes.
+  const items = answer.split(/[\s,]/).filter((item) => item !== '');
   if (items.length === 0) return parseSwitchValues('', set);
   let next: ReadonlySet<string> = new Set(enabled);
   for (const item of items) {
