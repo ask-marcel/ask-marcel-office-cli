@@ -4,6 +4,7 @@ import { describe, expect, it } from 'bun:test';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
 import { fakeGraphClient } from '@ask-marcel/office-core/test-helpers/graph-client-fake.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteMcpServer } from './write-server.ts';
 
 // QA 2026-11-16, P2-1: the docs of a write command name `--body-content` and
@@ -17,7 +18,7 @@ describe('a write command run over MCP with the keys that its docs show', () => 
         return ok({ id: 'draft-1', subject: 'Hello' });
       },
     });
-    const server = buildWriteMcpServer({ graph, fs: createFileSystemFake(), version: '9.9.9' });
+    const server = buildWriteMcpServer({ graph, fs: createFileSystemFake(), switches: switchesAllOn(), version: '9.9.9' });
     const client = new Client({ name: 'test client', version: '1.0' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await Promise.all([client.connect(clientTransport), server.server.connect(serverTransport)]);

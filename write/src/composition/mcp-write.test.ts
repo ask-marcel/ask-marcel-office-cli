@@ -9,6 +9,7 @@ import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { WriteGraph as GraphClient } from '@ask-marcel/office-core/infra/write-graph.ts';
 import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
 import { fakeGraphClient } from '@ask-marcel/office-core/test-helpers/graph-client-fake.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteMcpServer as buildMcpServer } from './write-server.ts';
 import type { BuildWriteMcpServerDeps as BuildMcpServerDeps } from './write-server.ts';
 
@@ -23,6 +24,7 @@ const connect = async (overrides: Partial<BuildMcpServerDeps> = {}): Promise<Cli
   const server = buildMcpServer({
     graph: fakeGraphClient(),
     fs: createFileSystemFake(),
+    switches: switchesAllOn(),
     version: '9.9.9',
     ...overrides,
   });

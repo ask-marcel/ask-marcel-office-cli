@@ -7,6 +7,7 @@ import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/files
 import { fakeWriteGraph } from '@ask-marcel/office-core/test-helpers/write-graph-fake.ts';
 import { WRITE_EFFECTS } from '@ask-marcel/office-core/use-cases/commands/command-effect.ts';
 import { commands } from '../use-cases/commands/write-commands.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteMcpServer } from './write-server.ts';
 
 // The MCP server of the write package: the core gateway on the write graph,
@@ -16,7 +17,7 @@ import { buildWriteMcpServer } from './write-server.ts';
 // a pointer from a call of run-command here.
 
 const connect = async (graph: WriteGraph = fakeWriteGraph()): Promise<Client> => {
-  const server = buildWriteMcpServer({ graph, fs: createFileSystemFake(), version: '1.0.0' });
+  const server = buildWriteMcpServer({ graph, fs: createFileSystemFake(), switches: switchesAllOn(), version: '1.0.0' });
   const client = new Client({ name: 'test client', version: '1.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(clientTransport), server.server.connect(serverTransport)]);

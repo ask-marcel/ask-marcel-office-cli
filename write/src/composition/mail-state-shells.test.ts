@@ -28,7 +28,14 @@ const SEED: ReadonlyArray<StoredMessage> = [
 const FILES = createLocalFilesFake({ 'ids.txt': 'm1\n' });
 
 const connect = async (mailbox = createMailStoreFake(SEED)): Promise<Client> => {
-  const server = buildWriteMcpServer({ graph: mailbox.graph, fs: createFileSystemFake(), runs: recorderOf(createRunJournalFake()), files: FILES, version: '1.0.0' });
+  const server = buildWriteMcpServer({
+    graph: mailbox.graph,
+    fs: createFileSystemFake(),
+    switches: switchesAllOn(),
+    runs: recorderOf(createRunJournalFake()),
+    files: FILES,
+    version: '1.0.0',
+  });
   const client = new Client({ name: 'test client', version: '1.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(clientTransport), server.server.connect(serverTransport)]);

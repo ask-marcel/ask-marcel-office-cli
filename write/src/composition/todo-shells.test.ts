@@ -7,6 +7,7 @@ import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-j
 import type { TodoStoreFake } from '../test-helpers/todo-store-fake.ts';
 import { createSeededTodoStore } from '../test-helpers/todo-store-fake.ts';
 import { recorderOf } from '../test-helpers/run-write.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteMcpServer } from './write-server.ts';
 
 /*
@@ -20,7 +21,14 @@ import { buildWriteMcpServer } from './write-server.ts';
 const FILES = createLocalFilesFake({ 'ops.json': JSON.stringify({ ops: [{ op: 'add', list: 'Tasks', title: 'From a file' }] }) });
 
 const connect = async (todo: TodoStoreFake): Promise<Client> => {
-  const server = buildWriteMcpServer({ graph: todo.graph, fs: createFileSystemFake(), runs: recorderOf(createRunJournalFake()), files: FILES, version: '1.0.0' });
+  const server = buildWriteMcpServer({
+    graph: todo.graph,
+    fs: createFileSystemFake(),
+    switches: switchesAllOn(),
+    runs: recorderOf(createRunJournalFake()),
+    files: FILES,
+    version: '1.0.0',
+  });
   const client = new Client({ name: 'test client', version: '1.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(clientTransport), server.server.connect(serverTransport)]);
