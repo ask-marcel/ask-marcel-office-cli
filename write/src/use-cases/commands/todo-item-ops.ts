@@ -80,7 +80,7 @@ const notAttached = (): Result<never, GraphError> =>
   err({
     type: 'validation_error',
     code: 'todo_attachment_not_found',
-    message: '--attachment-id: the task has no attachment with this id. get-todo-task with --expand attachments gives the ids.',
+    message: '--attachment-id: the task has no attachment with this id. list-todo-task-attachments of the read bin gives the ids.',
   });
 
 /** The attachment `raw` of the task, after the check of the id. */

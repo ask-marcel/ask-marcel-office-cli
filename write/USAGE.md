@@ -216,8 +216,9 @@ ask-marcel-office-write apply-todo-ops --file ./ops.json --dry-run
 
 - `--list` and `--to` are the name of a list (compared with no case) or its id.
   Give the id when two lists have the same name (`todo_list_ambiguous`). The
-  ids come from `list-todo-task-lists`, `list-todo-tasks` and `get-todo-task`
-  (with `--expand checklistItems` or `--expand attachments`) of the read bin.
+  ids come from `list-todo-task-lists`, `list-todo-tasks`, `get-todo-task`
+  (with `--expand checklistItems` for the steps) and
+  `list-todo-task-attachments` (for `--attachment-id`) of the read bin.
 - `--due` and `--start` are a day (`YYYY-MM-DD`), and `--reminder` a day and a
   time (`YYYY-MM-DDTHH:mm`), in the time zone of your mailbox. `none` removes a
   date, or turns the reminder off and removes its time. The command reads that
