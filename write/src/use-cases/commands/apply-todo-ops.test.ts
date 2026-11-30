@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { createLocalFilesFake } from '@ask-marcel/office-core/test-helpers/local-files-fake.ts';
 import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-journal-fake.ts';
-import { createSeededTodoStore, TIME_ZONE } from '../../test-helpers/todo-store-fake.ts';
+import { createSeededTodoStore } from '../../test-helpers/todo-store-fake.ts';
 import { runWrite, statusesOf, undoWrite } from '../../test-helpers/run-write.ts';
 
 /*
@@ -38,7 +38,7 @@ describe('apply-todo-ops', () => {
     expect(run).toMatchObject({ done: 4, failed: [] });
     expect((run['changes'] as ReadonlyArray<{ action: string }>).map((change) => change.action)).toEqual(['create-task', 'update-task', 'add-step', 'delete-task', 'move-task']);
     expect([...todo.tasks.values()].find((task) => task['title'] === 'New')).toMatchObject({
-      dueDateTime: { dateTime: '2026-11-20T00:00:00', timeZone: TIME_ZONE },
+      dueDateTime: { dateTime: '2026-11-19T16:00:00.0000000', timeZone: 'UTC' },
       categories: ['Red'],
     });
     expect(todo.tasks.get('task-a')).toMatchObject({ status: 'completed', dueDateTime: null });

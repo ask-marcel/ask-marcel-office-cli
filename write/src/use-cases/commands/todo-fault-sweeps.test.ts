@@ -12,7 +12,10 @@ import { SCENARIOS } from '../../test-helpers/todo-scenarios.ts';
 
 const UNREADABLE: Readonly<Record<string, { readonly run: ReadonlyArray<string>; readonly undo: ReadonlyArray<string> }>> = {
   'create-todo-task': { run: ['the To Do lists', 'the time zone of the mailbox', 'the task it created'], undo: ['a To Do task', '-'] },
-  'update-todo-task': { run: ['the To Do lists', 'a To Do task', 'the time zone of the mailbox', 'a To Do task', '-'], undo: ['a To Do task', '-'] },
+  'update-todo-task': {
+    run: ['the To Do lists', 'a To Do task', 'the time zone of the mailbox', 'a To Do task', 'the time zone of the mailbox', 'the dates of a To Do task', '-'],
+    undo: ['a To Do task', '-'],
+  },
   'complete-todo-task': { run: ['the To Do lists', 'a To Do task', 'a To Do task', '-'], undo: ['a To Do task', '-'] },
   'move-todo-task': {
     run: [
@@ -28,6 +31,8 @@ const UNREADABLE: Readonly<Record<string, { readonly run: ReadonlyArray<string>;
       'the attachments of a To Do task',
       'an attachment of a To Do task',
       'an attachment of a To Do task',
+      'the time zone of the mailbox',
+      'the dates of a To Do task',
       'the task it created',
       '-',
       '-',
@@ -46,6 +51,8 @@ const UNREADABLE: Readonly<Record<string, { readonly run: ReadonlyArray<string>;
       'the attachments of a To Do task',
       'an attachment of a To Do task',
       'an attachment of a To Do task',
+      'the time zone of the mailbox',
+      'the dates of a To Do task',
       'the task it created',
       '-',
       '-',
@@ -69,6 +76,8 @@ const UNREADABLE: Readonly<Record<string, { readonly run: ReadonlyArray<string>;
       'the attachments of a To Do task',
       'an attachment of a To Do task',
       'an attachment of a To Do task',
+      'the time zone of the mailbox',
+      'the dates of a To Do task',
       '-',
     ],
     undo: ['-', 'the task it created', '-', '-', '-', '-', '-', 'a To Do task'],

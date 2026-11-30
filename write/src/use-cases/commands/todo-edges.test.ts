@@ -4,7 +4,7 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { TodoStoreFake } from '../../test-helpers/todo-store-fake.ts';
-import { createSeededTodoStore, TIME_ZONE } from '../../test-helpers/todo-store-fake.ts';
+import { createSeededTodoStore } from '../../test-helpers/todo-store-fake.ts';
 import { runWrite } from '../../test-helpers/run-write.ts';
 
 /*
@@ -127,15 +127,18 @@ describe('the field options of a task', () => {
   it('take the first and the last minute of a day', async () => {
     const todo = createSeededTodoStore();
     await runWrite(todo.graph, 'update-todo-task', { list: 'Tasks', taskId: 'task-a', reminder: '2026-11-19T23:59' });
-    expect(todo.tasks.get('task-a')?.['reminderDateTime']).toEqual({ dateTime: '2026-11-19T23:59:00', timeZone: TIME_ZONE });
+    expect(todo.tasks.get('task-a')?.['reminderDateTime']).toEqual({ dateTime: '2026-11-19T15:59:00.0000000', timeZone: 'UTC' });
     await runWrite(todo.graph, 'update-todo-task', { list: 'Tasks', taskId: 'task-a', reminder: '2026-11-19T00:00', title: '  Trimmed  ' });
-    expect(todo.tasks.get('task-a')).toMatchObject({ reminderDateTime: { dateTime: '2026-11-19T00:00:00', timeZone: TIME_ZONE }, title: 'Trimmed' });
+    expect(todo.tasks.get('task-a')).toMatchObject({ reminderDateTime: { dateTime: '2026-11-18T16:00:00.0000000', timeZone: 'UTC' }, title: 'Trimmed' });
   });
 
   it('read the time zone only for a date or a reminder, and give its error', async () => {
     const todo = createSeededTodoStore();
-    await runWrite(todo.graph, 'update-todo-task', { list: 'Tasks', taskId: 'task-a', due: 'none', start: 'none', reminder: 'none' });
+    await runWrite(todo.graph, 'update-todo-task', { list: 'Tasks', taskId: 'task-a', start: 'none', reminder: 'none' });
     expect(todo.calls.some((call) => call.includes('mailboxSettings'))).toBe(false);
+    // The task has a due day: the undo needs it in the time zone of the mailbox.
+    await runWrite(todo.graph, 'update-todo-task', { list: 'Tasks', taskId: 'task-a', due: 'none' });
+    expect(todo.calls.some((call) => call.includes('mailboxSettings'))).toBe(true);
     const failure: GraphError = { type: 'api_error', status: 403, message: 'No scope.' };
     expect(await errorOf(answering(todo, '/me/mailboxSettings', err(failure)), 'create-todo-task', { ...CREATE, start: '2026-11-20' })).toMatchObject({ message: 'No scope.' });
   });

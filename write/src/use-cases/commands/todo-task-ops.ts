@@ -12,7 +12,7 @@ import { sameTask, taskBefore } from './todo-command.ts';
 import type { TaskChildren } from './todo-copy.ts';
 import { moveTask, readCopy } from './todo-copy.ts';
 import type { TodoList, TodoTask } from './todo-reader.ts';
-import { taskPath, unreadable } from './todo-reader.ts';
+import { readZoneDates, taskPath, unreadable } from './todo-reader.ts';
 import { addStepWrite } from './todo-step-ops.ts';
 
 /*
@@ -63,14 +63,18 @@ const valuesOf = (from: Readonly<Record<string, unknown>>, keys: ReadonlyArray<s
 
 const patchTask = async (graph: WriteGraph, change: PlannedChange, task: TodoTask, fields: TaskFields): Promise<Result<AppliedChange, GraphError>> => {
   const keys = Object.keys(fields);
+  // The undo writes the dates of before back: it needs them in the time zone of the mailbox, read before the change.
+  const dates = await readZoneDates(graph, task, keys);
+  if (!dates.ok) return dates;
   const written = await graph.patch(change.target, fields);
   if (!written.ok) return written;
   const answer = z.record(z.string(), z.unknown()).safeParse(written.value);
   if (!answer.success) return err(unreadable('the task it changed'));
+  const before = { ...valuesOf(task.fields, keys), ...dates.value };
   return ok({
     ...change,
     after: { listId: task.listId, taskId: task.id, fields: keys.join(', ') },
-    undo: { kind: 'restore-todo-task-fields', data: { listId: task.listId, taskId: task.id, before: valuesOf(task.fields, keys), set: valuesOf(answer.data, keys) } },
+    undo: { kind: 'restore-todo-task-fields', data: { listId: task.listId, taskId: task.id, before, set: valuesOf(answer.data, keys) } },
   });
 };
 

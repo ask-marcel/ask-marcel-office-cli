@@ -5,7 +5,7 @@ import { createLocalFilesFake } from '@ask-marcel/office-core/test-helpers/local
 import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-journal-fake.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import { changingAt, recordingUploads, withItems } from '../../test-helpers/todo-scenarios.ts';
-import { createSeededTodoStore, TIME_ZONE } from '../../test-helpers/todo-store-fake.ts';
+import { createSeededTodoStore } from '../../test-helpers/todo-store-fake.ts';
 import { RUN_ID, runWrite, statusesOf, undoWrite } from '../../test-helpers/run-write.ts';
 import { undoHandlers } from './write-commands.ts';
 import { WRITE_LIFECYCLE_ENTRIES } from './write-lifecycle-entries.ts';
@@ -184,7 +184,7 @@ describe('the ops file', () => {
   it('sets a due day of an update in the time zone of the mailbox', async () => {
     const todo = createSeededTodoStore();
     await runWrite(todo.graph, 'apply-todo-ops', { file: 'ops.json' }, { files: opsFile([{ op: 'update', list: 'Tasks', id: 'task-a', set: { due: '2026-12-01' } }]) });
-    expect(todo.tasks.get('task-a')?.['dueDateTime']).toEqual({ dateTime: '2026-12-01T00:00:00', timeZone: TIME_ZONE });
+    expect(todo.tasks.get('task-a')?.['dueDateTime']).toEqual({ dateTime: '2026-11-30T16:00:00.0000000', timeZone: 'UTC' });
   });
 
   it('refuses a move or a delete of a task that is not there', async () => {

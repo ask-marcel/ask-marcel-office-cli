@@ -93,3 +93,45 @@ export const readTimeZone = async (reads: GraphReads): Promise<Result<string, Gr
   const zone = timeZoneSchema.safeParse(read.value);
   return zone.success ? ok(zone.data.value) : err(unreadable('the time zone of the mailbox'));
 };
+
+/**
+ * The fields of a task that hold a day or a time in the time zone of the
+ * mailbox. `completedDateTime` is not one of them: Graph keeps the day of
+ * completion at 00:00 UTC, so its UTC value goes back with no change.
+ */
+export const DATE_FIELDS = ['dueDateTime', 'startDateTime', 'reminderDateTime'] as const;
+
+const zoneDatesSchema = z.record(z.string(), z.unknown());
+const zoneDateSchema = z.object({ dateTime: z.string(), timeZone: z.string() });
+
+const notInZone = (zone: string): GraphError => ({
+  type: 'validation_error',
+  code: 'todo_dates_not_in_zone',
+  message: `Graph did not give the dates of the task in the time zone of the mailbox (${zone}), so this CLI does not write them back: the day could move. Nothing changed.`,
+});
+
+/**
+ * The dates of the task among `keys`, in the time zone of the mailbox: the
+ * form in which a write must send them. Graph gives a date in UTC, and on a
+ * write it keeps only the day of the value in the zone of the request. So a
+ * UTC value that is written back moves the day when the mailbox is not at
+ * UTC (live run of 2026-11-26). A task with no date among `keys` needs no read.
+ */
+export const readZoneDates = async (reads: GraphReads, task: TodoTask, keys: ReadonlyArray<string> = DATE_FIELDS): Promise<Result<Record<string, unknown>, GraphError>> => {
+  const wanted = DATE_FIELDS.filter((key) => keys.includes(key) && task.fields[key] !== undefined && task.fields[key] !== null);
+  if (wanted.length === 0) return ok({});
+  const zone = await readTimeZone(reads);
+  if (!zone.ok) return zone;
+  const read = await reads.get(taskPath(task.listId, task.id), { Prefer: `outlook.timezone="${zone.value}"` });
+  if (!read.ok) return read;
+  const fields = zoneDatesSchema.safeParse(read.value);
+  if (!fields.success) return err(unreadable('the dates of a To Do task'));
+  const dates: Record<string, unknown> = {};
+  for (const key of wanted) {
+    const date = zoneDateSchema.safeParse(fields.data[key]);
+    if (!date.success) return err(unreadable('the dates of a To Do task'));
+    if (date.data.timeZone.toLowerCase() !== zone.value.toLowerCase()) return err(notInZone(zone.value));
+    dates[key] = date.data;
+  }
+  return ok(dates);
+};

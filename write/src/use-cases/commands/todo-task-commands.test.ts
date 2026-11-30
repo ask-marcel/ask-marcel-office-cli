@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-journal-fake.ts';
-import { createSeededTodoStore, TIME_ZONE } from '../../test-helpers/todo-store-fake.ts';
+import { createSeededTodoStore } from '../../test-helpers/todo-store-fake.ts';
 import { RUN_ID, runWrite, statusesOf, undoWrite } from '../../test-helpers/run-write.ts';
 
 /*
@@ -26,8 +26,8 @@ describe('create-todo-task', () => {
       importance: 'high',
       categories: ['Red', 'Blue'],
       body: { content: 'Floor 3', contentType: 'text' },
-      dueDateTime: { dateTime: '2026-11-20T00:00:00', timeZone: TIME_ZONE },
-      reminderDateTime: { dateTime: '2026-11-19T09:30:00', timeZone: TIME_ZONE },
+      dueDateTime: { dateTime: '2026-11-19T16:00:00.0000000', timeZone: 'UTC' },
+      reminderDateTime: { dateTime: '2026-11-19T01:30:00.0000000', timeZone: 'UTC' },
       isReminderOn: true,
     });
     expect(run['changes']).toEqual([
@@ -104,7 +104,7 @@ describe('update-todo-task', () => {
     const todo = createSeededTodoStore();
     const journal = createRunJournalFake();
     await runWrite(todo.graph, 'update-todo-task', { list: 'Tasks', taskId: 'task-a', reminder: 'none', start: '2026-11-18' }, { journal });
-    expect(todo.tasks.get('task-a')).toMatchObject({ isReminderOn: false, startDateTime: { dateTime: '2026-11-18T00:00:00', timeZone: TIME_ZONE } });
+    expect(todo.tasks.get('task-a')).toMatchObject({ isReminderOn: false, startDateTime: { dateTime: '2026-11-17T16:00:00.0000000', timeZone: 'UTC' } });
     await undoWrite(todo.graph, journal, true);
     expect(todo.tasks.get('task-a')).toMatchObject({ isReminderOn: false, startDateTime: null });
   });

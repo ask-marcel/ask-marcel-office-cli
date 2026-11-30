@@ -3,7 +3,7 @@ import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-journal-fake.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { TodoStoreFake } from '../../test-helpers/todo-store-fake.ts';
-import { createSeededTodoStore, TIME_ZONE } from '../../test-helpers/todo-store-fake.ts';
+import { createSeededTodoStore } from '../../test-helpers/todo-store-fake.ts';
 import { RUN_ID, runWrite, statusesOf, undoWrite } from '../../test-helpers/run-write.ts';
 
 /*
@@ -110,8 +110,8 @@ describe('the attachments of a task', () => {
   // Graph documents the answer of one attachment inside `value`; the store answers it bare.
   const wrapped = (todo: TodoStoreFake): WriteGraph => ({
     ...todo.graph,
-    get: async (path) => {
-      const read = await todo.graph.get(path);
+    get: async (path, headers) => {
+      const read = await todo.graph.get(path, headers);
       return /\/attachments\/[^/]+$/.test(path) && read.ok ? ok({ value: read.value }) : read;
     },
   });
@@ -164,7 +164,7 @@ describe('the undo of an update of the fields', () => {
     const todo = createSeededTodoStore();
     const journal = createRunJournalFake();
     await runWrite(todo.graph, 'update-todo-task', { list: 'Tasks', taskId: 'task-a', due: '2026-12-01' }, { journal });
-    todo.edit('task-a', { dueDateTime: { timeZone: TIME_ZONE, dateTime: '2026-12-01T00:00:00' } });
+    todo.edit('task-a', { dueDateTime: { timeZone: 'UTC', dateTime: '2026-11-30T16:00:00.0000000' } });
     expect(statusesOf(await undoWrite(todo.graph, journal, true))).toEqual(['undone']);
   });
 
