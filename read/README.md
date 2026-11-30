@@ -180,7 +180,8 @@ embedded images of a docx, xlsx, pptx or pdf (also the originals at full
 resolution and the images on hidden slides), ready for a vision model. On the
 drive and mail extractors, `--pages 1-3` limits a scanned PDF. The mail
 extractor also opens the files of a forwarded mail. `extract-teams-chat-message-images` gets the pasted screenshots
-of a chat message. `--output-dir` writes the images to disk.
+of a chat message. `--output-dir` writes the images to disk. Without it, an
+answer with more than 1 MB of base64 is refused (`inline_too_large`).
 
 ## Made for the agent loop
 

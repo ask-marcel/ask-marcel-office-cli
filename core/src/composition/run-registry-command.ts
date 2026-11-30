@@ -115,6 +115,9 @@ type PackageFreeOutputPathError = Exclude<OutputPathError, { readonly type: 'no_
 // Large-payload guard: refuse to dump a multi-MB base64 blob to stdout (context bomb). Point at the flag
 // that takes it: --output-dir for the entry images of an archive result, --output-path for a single body.
 const describeInlineTooLarge = (error: Extract<OutputPathError, { readonly type: 'inline_too_large' }>, commandName: string): string => {
+  // A media answer: the sum of its images, in the unit of the limit (1 MB of base64).
+  if (error.imageCount !== undefined)
+    return `--output-dir: ${commandName} returned ${error.imageCount} ${error.imageCount === 1 ? 'image' : 'images'} with ${(error.base64Length / 1e6).toFixed(1)} MB of inline base64 in total, more than the limit of 1 MB for one answer. Run the command again with \`--output-dir <dir>\` to write the images to disk: each image then has \`savedTo\` in the place of \`base64\`.`;
   const megabytes = (error.base64Length * 0.75e-6).toFixed(1);
   return error.inImages === true
     ? `--output-dir: ${commandName} returned ~${megabytes} MB of inline images — too large to print to stdout (it would flood the context). Re-run with \`--output-dir <dir>\` to write the images to disk; each image then carries \`savedTo\` instead of \`base64\`.`
