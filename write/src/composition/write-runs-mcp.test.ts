@@ -10,6 +10,7 @@ import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/files
 import { createRunJournalFake } from '@ask-marcel/office-core/test-helpers/run-journal-fake.ts';
 import { createMailboxFake } from '../test-helpers/mailbox-fake.ts';
 import type { MailboxFake } from '../test-helpers/mailbox-fake.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteRuns } from './write-runs.ts';
 import { buildWriteMcpServer } from './write-server.ts';
 
@@ -21,7 +22,7 @@ import { buildWriteMcpServer } from './write-server.ts';
 const RUN = '20261118T090507Z-0a1b2c3d';
 
 const connect = async (mailbox: MailboxFake, runs: RunRecorder | undefined): Promise<Client> => {
-  const server = buildWriteMcpServer({ graph: mailbox.graph, fs: createFileSystemFake(), version: '9.9.9', ...(runs === undefined ? {} : { runs }) });
+  const server = buildWriteMcpServer({ graph: mailbox.graph, fs: createFileSystemFake(), switches: switchesAllOn(), version: '9.9.9', ...(runs === undefined ? {} : { runs }) });
   const client = new Client({ name: 'test client', version: '1.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(clientTransport), server.server.connect(serverTransport)]);

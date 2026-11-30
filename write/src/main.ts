@@ -26,15 +26,17 @@ const ONE_WEEK_MS = 1000 * 60 * 60 * 24 * 7;
 const isMcpInvocation = (argv: ReadonlyArray<string>): boolean => argv[2] === 'mcp';
 
 const serveMcp = async (): Promise<void> => {
-  const [{ buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteMcpServer }, { StdioServerTransport }] = await Promise.all([
+  const [{ buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteSwitches }, { buildWriteMcpServer }, { StdioServerTransport }] = await Promise.all([
     import('./composition/build-write-deps.ts'),
     import('./composition/write-runs.ts'),
     import('./composition/write-files.ts'),
+    import('./composition/write-switches.ts'),
     import('./composition/write-server.ts'),
     import('@modelcontextprotocol/sdk/server/stdio.js'),
   ]);
   const deps = buildWriteDeps();
-  const server = buildWriteMcpServer({ graph: deps.graph, fs: deps.fs, runs: buildWriteRuns(), files: buildWriteFiles(), version: pkg.version });
+  const shell = { graph: deps.graph, fs: deps.fs, runs: buildWriteRuns(), files: buildWriteFiles(), switches: buildWriteSwitches(), version: pkg.version };
+  const server = buildWriteMcpServer(shell);
   await server.connect(new StdioServerTransport());
   // Deliberately no resolve: the transport owns the process lifetime now and
   // exits when the client closes stdin.
