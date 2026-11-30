@@ -75,7 +75,7 @@ describe('the CLI of the write package', () => {
       'update-mail-draft',
     ]);
     expect(listedUnder(help, 'Commands:')).toEqual(['help-json']);
-    expect(listedUnder(help, 'Lifecycle:')).toEqual(['docs']);
+    expect(listedUnder(help, 'Lifecycle:')).toEqual(['config', 'docs']);
     expect(help).not.toMatch(/^ {2}mcp\b/m);
   });
 

@@ -43,14 +43,16 @@ const serveMcp = async (): Promise<void> => {
 };
 
 const runCli = async (): Promise<void> => {
-  const [{ default: updateNotifier }, { buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteSwitches }, { buildWriteCli }] = await Promise.all([
-    import('update-notifier'),
-    import('./composition/build-write-deps.ts'),
-    import('./composition/write-runs.ts'),
-    import('./composition/write-files.ts'),
-    import('./composition/write-switches.ts'),
-    import('./composition/write-program.ts'),
-  ]);
+  const [{ default: updateNotifier }, { buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteSwitches }, { createReadlineTerminal }, { buildWriteCli }] =
+    await Promise.all([
+      import('update-notifier'),
+      import('./composition/build-write-deps.ts'),
+      import('./composition/write-runs.ts'),
+      import('./composition/write-files.ts'),
+      import('./composition/write-switches.ts'),
+      import('./infra/terminal-readline.ts'),
+      import('./composition/write-program.ts'),
+    ]);
   updateNotifier({ pkg: { name: pkg.name, version: pkg.version }, updateCheckInterval: ONE_WEEK_MS }).notify({ defer: false });
   const deps = buildWriteDeps();
   const cli = buildWriteCli({
@@ -60,6 +62,7 @@ const runCli = async (): Promise<void> => {
     runs: buildWriteRuns(),
     files: buildWriteFiles(),
     switches: buildWriteSwitches(),
+    terminal: createReadlineTerminal(),
     version: pkg.version,
     onCommandError: () => {
       process.exitCode = 1;
