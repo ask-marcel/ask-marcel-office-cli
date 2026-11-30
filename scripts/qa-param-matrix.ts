@@ -45,10 +45,15 @@ for (const { manifest: path, cli } of PACKAGES) {
   }
 }
 
+// The write commands are off by default (ADR 0006), and a command that is off
+// answers before its own validation. The matrix turns each one on for its
+// child processes only, so that it sees the validation of each write command.
+const WRITES_ON = { ASKMARCEL_WRITE_COMMANDS: 'all' };
+
 // Async spawn so the worker pool genuinely parallelizes (spawnSync would block
 // each worker and serialize all 800+ cases — minutes instead of seconds).
 const run = async (cli: string, argv: string[]): Promise<{ ok: boolean | null; msg: string }> => {
-  const p = Bun.spawn(['node', cli, ...argv, '--output', 'json'], { stdout: 'pipe', stderr: 'pipe' });
+  const p = Bun.spawn(['node', cli, ...argv, '--output', 'json'], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, ...WRITES_ON } });
   const [out, errout] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   await p.exited;
   try { const d = JSON.parse(out); return { ok: d.ok === true, msg: String(d.error || '') }; }

@@ -22,11 +22,15 @@ import { commandRole } from '@ask-marcel/office-core/use-cases/commands/command-
 const READ_BIN = process.env.SMOKE_READ_BIN ?? 'read/dist/cli.js';
 const WRITE_BIN = process.env.SMOKE_WRITE_BIN ?? 'ask-marcel-office-write';
 const binOf = (command: string): string => (commandRole(command) === 'write' ? WRITE_BIN : READ_BIN);
+// The write commands are off by default (ADR 0006). This script turns on the
+// one draft command that it runs, for its own child processes only: the switch
+// file of the user does not change.
+const WRITES_ON = { ASKMARCEL_WRITE_COMMANDS: 'create-reply-draft' };
 
 type Envelope = { ok: boolean; data?: unknown; error?: string };
 
 const run = (args: ReadonlyArray<string>): Envelope => {
-  const p = Bun.spawnSync([binOf(args[0] ?? ''), ...args, '--output', 'json'], { stdout: 'pipe', stderr: 'pipe' });
+  const p = Bun.spawnSync([binOf(args[0] ?? ''), ...args, '--output', 'json'], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, ...WRITES_ON } });
   const out = p.stdout.toString();
   const parsed = ((): unknown => {
     try {
