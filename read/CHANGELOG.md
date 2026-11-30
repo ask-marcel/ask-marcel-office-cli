@@ -60,6 +60,12 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
   `truncated: true` and a `note` that tells you to give a larger `--top` or a
   narrower `--query`. The fields of each file are not changed. If you need
   more than 100 files, give `--top`.
+- `--top` had no effect on `list-planner-tasks`,
+  `list-incomplete-planner-tasks` and `list-mail-attachments`, because Graph
+  ignores `$top` on these paths (`--top 1` gave 21, 21 and 3 items). With
+  `--top N`, the bin now keeps the first N items when Graph returns more, and
+  adds a `note` that says that the cut is client-side and gives the number of
+  items that Graph returned. With no `--top`, the answer is not changed.
 
 ### Fixed: zip images and the MCP parameter keys (QA of 2026-11-16)
 

@@ -156,6 +156,9 @@ only the flags that its Graph endpoint obeys. Some examples:
 - `search-all-files` has its own `--top`: a whole number from 1 to 5000, with a
   default of 100. When the index has more files than the answer, the answer
   has `truncated: true` and a `note`.
+- Graph ignores `$top` on `list-planner-tasks`, `list-incomplete-planner-tasks`
+  and `list-mail-attachments`. With `--top N`, the bin keeps the first N items
+  and adds a `note` with the number of items that Graph returned.
 
 `<command> --help` gives the flags of each command.
 
