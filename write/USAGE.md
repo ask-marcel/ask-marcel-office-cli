@@ -219,9 +219,15 @@ ask-marcel-office-write apply-todo-ops --file ./ops.json --dry-run
   ids come from `list-todo-task-lists`, `list-todo-tasks` and `get-todo-task`
   (with `--expand checklistItems` or `--expand attachments`) of the read bin.
 - `--due` and `--start` are a day (`YYYY-MM-DD`), and `--reminder` a day and a
-  time (`YYYY-MM-DDTHH:mm`), in the time zone of your mailbox. The command reads
-  that time zone only when you give a date. `none` removes a date or turns the
-  reminder off.
+  time (`YYYY-MM-DDTHH:mm`), in the time zone of your mailbox. `none` removes a
+  date, or turns the reminder off and removes its time. The command reads that
+  time zone only when it needs it: when you give a date, when you change or
+  remove a date that the task has, and when it copies a task that has a date.
+- A date that a command writes back keeps its day: the copy of a move, and the
+  undo of an update, of a move and of a delete. For that, the command reads the
+  dates of the task in the time zone of the mailbox. If Graph gives them in
+  another zone, the command refuses before any write
+  (`todo_dates_not_in_zone`).
 - `--status` is `notStarted`, `inProgress`, `completed`, `waitingOnOthers` or
   `deferred`. `--importance` is `low`, `normal` or `high`. `--categories`
   replaces all the categories, and `--categories ""` removes them.
