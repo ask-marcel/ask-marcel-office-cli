@@ -18,7 +18,7 @@ import { BODY_FILE_FIELD, bodyFileOption, createBodyFileExecute, createBodyFileP
 import type { BodyFileSpec } from './draft-body-file.ts';
 import { DRAFT_UPDATE_UNDO, planDraftUpdate } from './draft-runs.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
-import { parseRecipients } from './parse-recipients.ts';
+import { ADDRESS_RULE, parseRecipients, refuseRecipients } from './parse-recipients.ts';
 
 // The params after --body-file is read: the text of the file is in bodyContent.
 const textSchema = z.object({
@@ -109,8 +109,9 @@ const guardQuotedHistory = async (graph: WriteGraph, messageId: string): Promise
 
 type UpdateParams = z.infer<typeof textSchema>;
 
-// The combinations refused before any Graph call.
-const refuseUpdate = ({ subject, bodyContent, comment, bodyContentType, toRecipients, ccRecipients, bccRecipients, importance }: UpdateParams): GraphError | undefined => {
+// The combinations refused before any Graph call, then a recipient address that has not the form of one.
+const refuseUpdate = (params: UpdateParams): GraphError | undefined => {
+  const { subject, bodyContent, comment, bodyContentType, toRecipients, ccRecipients, bccRecipients, importance } = params;
   // At least one field must be provided for the update. Keyed on presence, not
   // truthiness: an empty string is a real instruction (clear this list), and a
   // truthiness gate would silently read it as "flag absent" and refuse.
@@ -135,7 +136,7 @@ const refuseUpdate = ({ subject, bodyContent, comment, bodyContentType, toRecipi
   if (comment !== undefined && bodyContentType === 'HTML' && commentCarriesQuoteBoundary(comment)) {
     return { type: 'validation_error', message: boundaryMarkerRefusal('--comment') };
   }
-  return undefined;
+  return refuseRecipients(params);
 };
 
 // The PATCH payload of the fields the caller passed.
@@ -258,22 +259,19 @@ const meta: WriteCommandMeta = {
       name: 'to-recipients',
       key: 'toRecipients',
       required: false,
-      description:
-        'Comma-separated list of recipient email addresses. Replaces the entire toRecipients list. Pass an empty string to CLEAR the list (the only way to drop recipients a reply or forward inherited).',
+      description: `Comma-separated list of recipient email addresses. Replaces the entire toRecipients list. Pass an empty string to CLEAR the list (the only way to drop recipients a reply or forward inherited). ${ADDRESS_RULE}`,
     },
     {
       name: 'cc-recipients',
       key: 'ccRecipients',
       required: false,
-      description:
-        'Comma-separated list of CC recipient email addresses. Replaces the entire ccRecipients list. Pass an empty string to CLEAR the list (the only way to drop recipients a reply or forward inherited).',
+      description: `Comma-separated list of CC recipient email addresses. Replaces the entire ccRecipients list. Pass an empty string to CLEAR the list (the only way to drop recipients a reply or forward inherited). ${ADDRESS_RULE}`,
     },
     {
       name: 'bcc-recipients',
       key: 'bccRecipients',
       required: false,
-      description:
-        'Comma-separated list of BCC recipient email addresses. Replaces the entire bccRecipients list. Pass an empty string to CLEAR the list (the only way to drop recipients a reply or forward inherited).',
+      description: `Comma-separated list of BCC recipient email addresses. Replaces the entire bccRecipients list. Pass an empty string to CLEAR the list (the only way to drop recipients a reply or forward inherited). ${ADDRESS_RULE}`,
     },
     {
       name: 'importance',

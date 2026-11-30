@@ -112,7 +112,7 @@ describe('create-forward-draft', () => {
     });
 
     // A cc override triggers the body-free PATCH; its failure must propagate.
-    const result = await execute(graph, { forwardMessageId: 'msg-1', toRecipients: 'bob@example.com', ccRecipients: 'bad-addr', comment: 'x' });
+    const result = await execute(graph, { forwardMessageId: 'msg-1', toRecipients: 'bob@example.com', ccRecipients: 'carol@example.com', comment: 'x' });
 
     expect(result).toEqual(err({ type: 'api_error', status: 400, message: 'ErrorInvalidRecipients' }));
   });
