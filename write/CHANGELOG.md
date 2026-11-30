@@ -6,6 +6,24 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: write commands are off by default
+
+- Each command that changes Microsoft 365 is off until you turn it on. The 3
+  PDF conversions are always on. The decision is ADR 0006
+  (`docs/adr/0006-write-commands-off-by-default.md`).
+- A command that is off answers `write_command_off`, exit code 1, before the
+  token step and before any call to Microsoft 365. The refusal tells an agent
+  to ask the user first.
+- `--dry-run` of a command that is off runs, and its answer has
+  `commandOff: true` and a `note`. `undo` is never refused.
+- The choice is in `~/.ask-marcel/write-commands.json`. The variable
+  `ASKMARCEL_WRITE_COMMANDS` (command names, the groups `mail-drafts`,
+  `mail-state`, `todo`, `planner` and `calendar`, or `all`) turns commands on
+  for one process. A bad value is the error `write_commands_value_invalid`.
+- Over MCP, `run-write-command` and `run-destructive-command` obey the same
+  switches, and `dryRun: true` passes.
+- Library: `commands` is behind the same gate. The new export
+  `createWriteCommands({ enable })` is for a program that chooses in code.
 ### Changed: a recipient address is checked before the write
 
 - `create-mail-draft`, `update-mail-draft` and `create-forward-draft` refuse an
