@@ -43,7 +43,8 @@ export const needsTimeZone = (input: TaskInput): boolean => [input.due, input.st
 const dayOf = (value: string | null, timeZone: string | undefined): unknown => (value === null ? null : { dateTime: `${value}T00:00:00`, timeZone });
 
 const reminderOf = (value: string | null, timeZone: string | undefined): TaskFields =>
-  value === null ? { isReminderOn: false } : { reminderDateTime: { dateTime: `${value}:00`, timeZone }, isReminderOn: true };
+  // Graph ignores `isReminderOn: false` alone while the task has a reminder time (live run of 2026-11-26): remove the time too.
+  value === null ? { reminderDateTime: null, isReminderOn: false } : { reminderDateTime: { dateTime: `${value}:00`, timeZone }, isReminderOn: true };
 
 const plainFields = (input: TaskInput): TaskFields => ({
   ...(input.title === undefined ? {} : { title: input.title }),

@@ -140,7 +140,13 @@ error names `cause session_ended`, and the hint tells you to run a plain
 - Tasks: `create-todo-task`, `update-todo-task` and `complete-todo-task` set the
   title, the note, the status, the importance, the due and start days, the
   reminder and the categories. A date is in the time zone of the mailbox, and
-  `none` removes it.
+  `none` removes it. `--reminder none` turns the reminder off and removes its
+  time.
+- A date that a command writes back keeps its day in each time zone: the copy
+  of `move-todo-task`, and the undo of an update, of a move and of a delete.
+  The command reads the dates in the time zone of the mailbox, and refuses
+  before any write when Graph gives them in another zone
+  (`todo_dates_not_in_zone`).
 - `move-todo-task` moves a task to another list. Graph has no move: the command
   copies the task with its steps, linked resources and attachments, and deletes
   the original only after the full copy. A copy that fails is deleted again,
