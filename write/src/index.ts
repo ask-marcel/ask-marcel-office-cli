@@ -2,7 +2,11 @@
  * Public library API of @ask-marcel/office-write (dist/index.js and
  * dist/index.d.ts), E4 of the package split:
  *
- * - `commands`: the 7 write commands, each on the write graph alone;
+ * - `commands`: the 47 write commands, each on the write graph alone and behind
+ *   the gate of ADR 0006: a command that changes the tenant runs only when the
+ *   file of the user or the variable ASKMARCEL_WRITE_COMMANDS turns it on;
+ * - `createWriteCommands({ enable })`: the same registry for a program that
+ *   chooses in code, with the commands of `enable` on in addition;
  * - `createWriteGraph(tokens)`: the write graph (the basic tier: get, post,
  *   patch, put, delete) over a token source;
  * - `createEnvThenHelperTokenSource()`: the tier variables of this process,
@@ -18,6 +22,7 @@
 
 import type { WriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
 import type { Command as CoreCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
+import { gatedCommandsFor } from './composition/write-library-commands.ts';
 
 export type { Result } from '@ask-marcel/office-core/domain/result.ts';
 export { createWriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
@@ -27,6 +32,9 @@ export type { TokenSource } from '@ask-marcel/office-core/use-cases/ports/token-
 /** A write command: its meta and its run on the write graph. */
 export type Command = CoreCommand<WriteGraph>;
 
-export { commands } from './use-cases/commands/write-commands.ts';
+export { createWriteCommands } from './composition/write-library-commands.ts';
+export type { WriteCommandsOptions } from './composition/write-library-commands.ts';
+/** The write commands behind the gate: `execute` and `plan` of a command that is off return the error `write_command_off`. */
+export const commands: Readonly<Record<string, Command>> = gatedCommandsFor();
 export { createEnvThenHelperTokenSource } from './composition/write-token-source.ts';
 export { createWriteClient } from './composition/write-client.ts';
