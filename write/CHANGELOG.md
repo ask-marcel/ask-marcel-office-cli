@@ -20,8 +20,15 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   `ASKMARCEL_WRITE_COMMANDS` (command names, the groups `mail-drafts`,
   `mail-state`, `todo`, `planner` and `calendar`, or `all`) turns commands on
   for one process. A bad value is the error `write_commands_value_invalid`.
+- `config` shows and changes the switches: `--list`, `--enable <names>`,
+  `--disable <names>` and `--reset` ask no question, and each change prints the
+  new state. With no option on a terminal, `config` shows a numbered list that
+  you change and save. With no terminal it prints the list and never waits.
 - Over MCP, `run-write-command` and `run-destructive-command` obey the same
-  switches, and `dryRun: true` passes.
+  switches, and `dryRun: true` passes. The new tool `config` (actions `list`,
+  `enable`, `disable`) is for an agent that the user asks in the chat. Each
+  answer of `list-commands` ends with the count of the commands that are on.
+- Write package now: 52 entries in `help-json` and 7 MCP tools.
 - Library: `commands` is behind the same gate. The new export
   `createWriteCommands({ enable })` is for a program that chooses in code.
 ### Changed: a recipient address is checked before the write

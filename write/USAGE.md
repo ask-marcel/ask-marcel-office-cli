@@ -40,6 +40,30 @@ Each command has its own switch, and each command is in one group:
 | `planner` | Each command with `planner` in its name |
 | `calendar` | `create-calendar-draft`, `update-calendar-draft`, `delete-calendar-draft` |
 
+The `config` command shows and changes the switches:
+
+```sh
+ask-marcel-office-write config --list                       # each command, its group, its effect, its state and the source of the state
+ask-marcel-office-write config --enable mail-drafts,create-todo-task
+ask-marcel-office-write config --disable delete-mail-draft
+ask-marcel-office-write config --reset                      # each command off
+ask-marcel-office-write config                              # on a terminal: a numbered list that you change and save
+```
+
+- `--enable` and `--disable` take command names, group names or `all`, with a
+  comma between them. Each change prints the new state.
+- `--list --output json` gives `{ file, on, off, commands }`. Each command has
+  `name`, `group`, `effect`, `state` (`on` or `off`) and `source` (`file`,
+  `environment` or `default`).
+- With no option on a terminal, `config` shows the commands by group, each with
+  a number and its state. Type numbers, command names, a group name or `all` to
+  turn items on or off. Type `save` to write the file, or `cancel` to stop with
+  no change.
+- With no option and no terminal (a pipe, an agent, a CI job), `config` prints
+  the list as `--list` does. It never waits for an answer.
+- An agent runs `config --enable` only when you ask for it in the chat. The
+  refusal of a command that is off gives the exact call.
+
 The choice is in the file `~/.ask-marcel/write-commands.json`, which holds the
 names of the commands that are on:
 
@@ -614,6 +638,7 @@ list-commands { category? }                                      → the short m
 get-command-docs { command }                                     → the full docs of one command
 run-write-command { command, params?, outputPath?, outputDir?, dryRun? }  → runs a write command
 run-destructive-command { command, params?, outputPath?, outputDir?, dryRun? }  → runs a command that deletes
+config { action, commands? }                                     → lists the switches, or turns commands on or off
 undo { runId }                                                   → shows the undo of a run (read-only)
 undo-apply { runId }                                             → does the undo of a run (destructive)
 ```
@@ -622,6 +647,13 @@ undo-apply { runId }                                             → does the un
 [Commands are off by default](#commands-are-off-by-default): a command that is
 off is refused with `write_command_off`, and `dryRun: true` passes. `undo` and
 `undo-apply` are never refused.
+
+The tool `config` has the actions `list`, `enable` and `disable`. `enable` and
+`disable` take `commands`: command names, group names or `all`, with a comma
+between them. An agent uses `enable` and `disable` only when you ask for it in
+the chat. The tool is not read-only and not destructive: it writes the switch
+file on your computer. Each answer of `list-commands` ends with a note that
+says how many commands are on.
 
 `run-write-command` runs 37 commands: the write commands that do not delete. It
 has `readOnlyHint: false` and `destructiveHint: false`.
