@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
 import { createLoggerFake } from '@ask-marcel/office-core/test-helpers/logger-fake.ts';
 import { fakeWriteGraph } from '@ask-marcel/office-core/test-helpers/write-graph-fake.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteCli } from './write-program.ts';
 
 // The CLI of the write package `@ask-marcel/office-write`: its 47 commands
@@ -26,11 +27,14 @@ const captureStdout = async (run: () => Promise<unknown>): Promise<string> => {
 
 const run = (args: ReadonlyArray<string>): Promise<string> =>
   captureStdout(() =>
-    buildWriteCli({ graph: fakeWriteGraph(), logger: createLoggerFake(), fs: createFileSystemFake(), version: '1.0.0', onCommandError: () => undefined }).parseAsync([
-      'node',
-      'ask-marcel-office-write',
-      ...args,
-    ])
+    buildWriteCli({
+      graph: fakeWriteGraph(),
+      logger: createLoggerFake(),
+      fs: createFileSystemFake(),
+      switches: switchesAllOn(),
+      version: '1.0.0',
+      onCommandError: () => undefined,
+    }).parseAsync(['node', 'ask-marcel-office-write', ...args])
   );
 
 // The commands that the help lists under one group heading, e.g. "Mail:".

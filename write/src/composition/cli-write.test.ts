@@ -8,6 +8,7 @@ import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/files
 import { createLoggerFake } from '@ask-marcel/office-core/test-helpers/logger-fake.ts';
 import { fakeGraphClient } from '@ask-marcel/office-core/test-helpers/graph-client-fake.ts';
 import { commands } from '../use-cases/commands/write-commands.ts';
+import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteCli as buildCli } from './write-program.ts';
 
 const captureStream = async (stream: 'stdout' | 'stderr', run: () => void | Promise<unknown>): Promise<string> => {
@@ -39,7 +40,7 @@ const okGraph = (value: unknown): GraphClient =>
 
 describe('buildCli command surface', () => {
   it('top-level description says what each write leaves behind, so the PDF conversions are not hidden behind a drafts-only promise', () => {
-    const cli = buildCli({ graph: okGraph({}), logger: createLoggerFake(), fs: createFileSystemFake() });
+    const cli = buildCli({ graph: okGraph({}), logger: createLoggerFake(), fs: createFileSystemFake(), switches: switchesAllOn() });
     const description = cli.description();
     const writeCount = Object.values(commands).filter((c) => c.meta.effect !== 'read').length;
     expect(description).toContain(`All ${writeCount} commands write.`);
@@ -59,7 +60,7 @@ describe('buildCli command surface', () => {
         return { ok: true, value: { id: 'AAMkAGI2', isDraft: true } };
       },
     });
-    const cli = buildCli({ graph: captureGraph, logger: createLoggerFake(), fs: createFileSystemFake() });
+    const cli = buildCli({ graph: captureGraph, logger: createLoggerFake(), fs: createFileSystemFake(), switches: switchesAllOn() });
     await captureStream('stdout', () =>
       cli.parseAsync(['node', 'ask-marcel-office', 'create-reply-draft', '--reply-to-message-id', 'AAMkAGI2', '--comment', 'Confirmed for Contoso.'])
     );
