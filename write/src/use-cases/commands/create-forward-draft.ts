@@ -11,7 +11,7 @@ import type { BodyFileSpec } from './draft-body-file.ts';
 import { createDraftPlan, DRAFT_CREATE_UNDO } from './draft-runs.ts';
 import type { DraftTarget } from './draft-runs.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
-import { parseRecipients } from './parse-recipients.ts';
+import { ADDRESS_RULE, parseRecipients, refuseRecipients } from './parse-recipients.ts';
 
 // The params after --body-file is read: the comment text is in comment.
 const textSchema = z.object({
@@ -99,7 +99,9 @@ const checkForward = (params: Record<string, string>): Result<z.infer<typeof tex
   if (parsed.data.bodyContentType === 'HTML' && commentCarriesQuoteBoundary(parsed.data.comment)) {
     return err({ type: 'validation_error', message: boundaryMarkerRefusal('--comment') });
   }
-  return ok(parsed.data);
+  // Graph does not check a recipient address, so a text with no "@" would become a recipient of the draft.
+  const refusal = refuseRecipients(parsed.data);
+  return refusal === undefined ? ok(parsed.data) : err(refusal);
 };
 
 const textExecute: WriteCommand['execute'] = async (graph, params) => {
@@ -173,14 +175,13 @@ const meta: WriteCommandMeta = {
       name: 'to-recipients',
       key: 'toRecipients',
       required: true,
-      description:
-        'Comma-separated list of recipient email addresses to forward to (e.g. "alice@example.com,bob@example.com"). Required: a forward without a recipient is not actionable.',
+      description: `Comma-separated list of recipient email addresses to forward to (e.g. "alice@example.com,bob@example.com"). Required: a forward without a recipient is not actionable. ${ADDRESS_RULE}`,
     },
     {
       name: 'cc-recipients',
       key: 'ccRecipients',
       required: false,
-      description: 'Comma-separated list of CC recipient email addresses.',
+      description: `Comma-separated list of CC recipient email addresses. ${ADDRESS_RULE}`,
     },
     {
       name: 'comment',
