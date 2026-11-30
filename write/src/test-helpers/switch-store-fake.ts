@@ -1,5 +1,7 @@
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { SwitchStore } from '../use-cases/ports/switch-store.ts';
+import type { SwitchDeps } from '../use-cases/switches/read-switches.ts';
+import { WRITE_SWITCH_SET } from '../use-cases/switches/write-switch-set.ts';
 
 /**
  * An in-memory store of the command switches. `enabled` holds the names that
@@ -28,3 +30,9 @@ export const createSwitchStoreFake = (initial: ReadonlyArray<string> = [], optio
     },
   };
 };
+
+/** The switches of the write registry on a fake store, with no variable. */
+export const switchesOn = (store: SwitchStore): SwitchDeps => ({ set: WRITE_SWITCH_SET, store, binName: 'ask-marcel-office-write' });
+
+/** The switches of a test whose subject is not the gate: each command is on. */
+export const switchesAllOn = (): SwitchDeps => switchesOn(createSwitchStoreFake(WRITE_SWITCH_SET.switches.map((item) => item.name)));
