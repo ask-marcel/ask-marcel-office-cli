@@ -1,6 +1,6 @@
 # @ask-marcel/office-read
 
-`@ask-marcel/office-read` holds the 204 read commands: the Microsoft Graph
+`@ask-marcel/office-read` holds the 205 read commands: the Microsoft Graph
 commands that change nothing in your tenant. They read mail, calendar, OneDrive
 and SharePoint, Teams and chats, users, Excel, OneNote and To Do. They convert
 Office files, PDF and mail to markdown on the fly. Its bin is
@@ -73,7 +73,7 @@ its tokens from the auth package and keeps no token cache.
 
 ### Safe for an autonomous agent
 
-None of the 204 read commands changes your tenant. The read package has no
+None of the 205 read commands changes your tenant. The read package has no
 `send-mail`, no `create-event`, no `upload-file` and no delete command. Its graph
 sends a POST only to the search and free/busy endpoints, and refuses each other
 POST before it goes out. Thus an agent can explore a mailbox, and you do not
@@ -216,15 +216,15 @@ answer with more than 1 MB of base64 is refused (`inline_too_large`).
 
 | Command | What it does |
 |:--|:--|
-| `ask-marcel-office-read <command>` | Runs one of the 204 read commands, for example `list-mail-messages` or `convert-local-file-to-markdown`. |
+| `ask-marcel-office-read <command>` | Runs one of the 205 read commands, for example `list-mail-messages` or `convert-local-file-to-markdown`. |
 | `ask-marcel-office-read --help` | Lists the commands with a one-sentence summary each. |
 | `ask-marcel-office-read docs <command>` | Prints the Markdown page of one command. |
 | `ask-marcel-office-read help-json [--terse] [--category <name>]` | Prints the command manifest as JSON. |
 | `ask-marcel-office-read mcp` | Starts the MCP server over stdio (see below). |
 | `ask-marcel-office-read --version` | Prints the version. |
 
-`help-json` lists 207 entries: the commands, and `docs`, `help-json` and `mcp`.
-The 204 read commands are 199 GET reads and 5 read-only POST (four Microsoft
+`help-json` lists 208 entries: the commands, and `docs`, `help-json` and `mcp`.
+The 205 read commands are 200 GET reads and 5 read-only POST (four Microsoft
 Search queries and one free/busy lookup). The tables of each category are in
 [COMMANDS.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/COMMANDS.md).
 
@@ -314,7 +314,7 @@ if (drives?.ok) console.log(drives.value);
 
 The library exports four values and four types:
 
-- `commands`: the 204 read commands, each on the read graph alone;
+- `commands`: the 205 read commands, each on the read graph alone;
 - `createReadGraph(tokens)`: the read graph over a token source (every token
   tier, and a POST that reaches only the search and free/busy endpoints);
 - `createEnvThenHelperTokenSource()`: the tier variables of the process, else the

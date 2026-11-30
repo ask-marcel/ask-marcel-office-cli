@@ -6,6 +6,21 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: list-todo-task-attachments
+
+- `list-todo-task-attachments --todo-task-list-id --todo-task-id` lists the
+  file attachments of a To Do task: the `id`, `name`, `size`, `contentType` and
+  `lastModifiedDateTime` of each one
+  (`GET /me/todo/lists/{id}/tasks/{id}/attachments`).
+- It is the source of the id that `remove-todo-task-attachment
+  --attachment-id` of the write bin takes. `get-todo-task` and
+  `list-todo-tasks` give only `hasAttachments`: Graph accepts
+  `--expand attachments` on a task and returns no `attachments` field.
+- The answer never has `contentBytes`: the command drops the field if Graph
+  returns it.
+- The command has no OData option (`--select`, `--top` and the others).
+- Read package now: 205 commands, 208 entries in `help-json`.
+
 ### Changed: the hint of a sign-in session that ended
 
 When the token helper of `@ask-marcel/office-auth` says that the sign-in session
