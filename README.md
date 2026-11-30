@@ -56,6 +56,10 @@ PDF, install the three packages:
 npm i -g @ask-marcel/office-auth @ask-marcel/office-read @ask-marcel/office-write
 ```
 
+Each write command that changes Microsoft 365 is off after the install. Turn on
+the commands that you want with `ask-marcel-office-write config`: the
+[write package README](write/README.md#turn-the-commands-on) tells how.
+
 The packages need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
 Linux. Each package README shows how to register its MCP server.
 
