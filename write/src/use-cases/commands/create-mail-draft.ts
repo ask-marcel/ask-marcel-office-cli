@@ -9,7 +9,7 @@ import type { BodyFileSpec } from './draft-body-file.ts';
 import { createDraftPlan, DRAFT_CREATE_UNDO } from './draft-runs.ts';
 import type { DraftTarget } from './draft-runs.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
-import { parseRecipients } from './parse-recipients.ts';
+import { ADDRESS_RULE, parseRecipients, refuseRecipients } from './parse-recipients.ts';
 
 // The params after --body-file is read: the body text is in bodyContent.
 const textSchema = z.object({
@@ -27,10 +27,18 @@ const schema = textSchema.extend({ bodyContent: textSchema.shape.bodyContent.opt
 
 const BODY: BodyFileSpec = { key: 'bodyContent', required: true, exclusive: ['bodyContent'] };
 
-const textExecute: WriteCommand['execute'] = async (graph, params) => {
+// The checks before any Graph call, which the dry-run makes too: the schema, then the form of each recipient address.
+const checkDraft = (params: Record<string, string>): Result<z.infer<typeof textSchema>, GraphError> => {
   const parsed = textSchema.safeParse(params);
   if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
-  const { subject, bodyContent, bodyContentType, toRecipients, ccRecipients, bccRecipients, importance, mailFolderId } = parsed.data;
+  const refusal = refuseRecipients(parsed.data);
+  return refusal === undefined ? ok(parsed.data) : err(refusal);
+};
+
+const textExecute: WriteCommand['execute'] = async (graph, params) => {
+  const checked = checkDraft(params);
+  if (!checked.ok) return checked;
+  const { subject, bodyContent, bodyContentType, toRecipients, ccRecipients, bccRecipients, importance, mailFolderId } = checked.value;
 
   const body: Record<string, unknown> = {
     subject,
@@ -52,9 +60,8 @@ const draftPath = (mailFolderId: string | undefined): string => (mailFolderId ? 
 
 // What the draft is made in: the dry-run shows it, and a run records it.
 const target = (params: Record<string, string>): Result<DraftTarget, GraphError> => {
-  const parsed = textSchema.safeParse(params);
-  if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
-  return ok({ target: draftPath(parsed.data.mailFolderId), before: {} });
+  const checked = checkDraft(params);
+  return checked.ok ? ok({ target: draftPath(checked.value.mailFolderId), before: {} }) : checked;
 };
 
 const execute = createBodyFileExecute(textExecute, BODY);
@@ -93,19 +100,19 @@ const meta: WriteCommandMeta = {
       name: 'to-recipients',
       key: 'toRecipients',
       required: true,
-      description: 'Comma-separated list of recipient email addresses (e.g. "alice@example.com,bob@example.com").',
+      description: `Comma-separated list of recipient email addresses (e.g. "alice@example.com,bob@example.com"). ${ADDRESS_RULE}`,
     },
     {
       name: 'cc-recipients',
       key: 'ccRecipients',
       required: false,
-      description: 'Comma-separated list of CC recipient email addresses.',
+      description: `Comma-separated list of CC recipient email addresses. ${ADDRESS_RULE}`,
     },
     {
       name: 'bcc-recipients',
       key: 'bccRecipients',
       required: false,
-      description: 'Comma-separated list of BCC recipient email addresses.',
+      description: `Comma-separated list of BCC recipient email addresses. ${ADDRESS_RULE}`,
     },
     {
       name: 'importance',
