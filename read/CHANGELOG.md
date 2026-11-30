@@ -42,6 +42,18 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
   `createEnvThenHelperTokenSource`, `createReadClient` and four types. It has
   no `buildDeps`, `createGraphClient` or ports of 2.8.0.
 
+### Fixed: the read defects of the QA of 2026-11-26
+
+- The image commands (`extract-drive-item-images`,
+  `extract-mail-attachment-images`, `extract-group-post-attachment-images`,
+  `extract-teams-chat-message-images`, `extract-local-file-images`) printed any
+  size of base64 on stdout in the JSON modes: one attachment gave 6 MB. An
+  answer whose images total more than 1 MB of base64 is now refused with
+  `inline_too_large` when you give no `--output-dir`. The message gives the
+  total size and the number of images, and it names `--output-dir`. The text
+  mode and the MCP server refuse the same answer: before, they printed one line
+  with the number of images. A smaller answer is not changed.
+
 ### Fixed: zip images and the MCP parameter keys (QA of 2026-11-16)
 
 - `convert-local-file-to-markdown --include-images true` on a `.zip` printed

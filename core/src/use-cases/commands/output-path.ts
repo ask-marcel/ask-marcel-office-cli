@@ -40,7 +40,7 @@ export type OutputPathError =
   | { readonly type: 'is_directory' }
   | { readonly type: 'passthrough_extension_mismatch'; readonly contentType: string; readonly requestedExtension: string }
   | { readonly type: 'text_under_binary_extension'; readonly contentType: string; readonly requestedExtension: string }
-  | { readonly type: 'inline_too_large'; readonly base64Length: number; readonly inImages?: true };
+  | { readonly type: 'inline_too_large'; readonly base64Length: number; readonly inImages?: true; readonly imageCount?: number };
 
 export type OutputDirError = { readonly type: 'no_media' } | { readonly type: 'empty_path' } | { readonly type: 'write_failed'; readonly message: string };
 
@@ -70,9 +70,22 @@ const BINARY_SAVE_EXTENSIONS: ReadonlySet<string> = new Set([
 // audits flagged. Without --output-path, refuse and point the caller at it
 // rather than dumping the blob. Small payloads (icons, a profile photo, a tiny
 // attachment) still inline. The single-base64 byte envelopes are guarded, and
-// so are the entry images of an archive result, as one payload; the
-// image-extraction `media` arrays go through persistMediaIfRequested.
+// so are the entry images of an archive result and the `media` array of an
+// image-extraction answer, each as one payload (the sum of its images).
 const INLINE_BASE64_LIMIT = 1_000_000;
+
+// The images of a media answer that stay inline (QA 2026-11-26, P2-1: one attachment printed 6 MB).
+const inlineMediaLengths = (data: unknown): ReadonlyArray<number> => {
+  const media = isPlainRecord(data) ? data['media'] : undefined;
+  if (!Array.isArray(media)) return [];
+  return media.flatMap((item: unknown) => (isPlainRecord(item) && typeof item['base64'] === 'string' ? [item['base64'].length] : []));
+};
+
+const refuseLargeMedia = (data: unknown): OutputPathError | undefined => {
+  const lengths = inlineMediaLengths(data);
+  const base64Length = lengths.reduce((total, length) => total + length, 0);
+  return base64Length > INLINE_BASE64_LIMIT ? { type: 'inline_too_large', base64Length, inImages: true, imageCount: lengths.length } : undefined;
+};
 
 // The entry images of an archive that stay inline (no --output-dir took them).
 const refuseLargeImages = (archive: Archive): OutputPathError | undefined => {
@@ -85,7 +98,7 @@ const checkInlineSize = (data: unknown): Result<unknown, OutputPathError> => {
   const inline = isPlainRecord(data) ? data['base64'] : undefined;
   if (typeof inline === 'string' && inline.length > INLINE_BASE64_LIMIT) return err({ type: 'inline_too_large', base64Length: inline.length });
   const archive = readArchive(data);
-  const refusal = archive === undefined ? undefined : refuseLargeImages(archive);
+  const refusal = archive === undefined ? refuseLargeMedia(data) : refuseLargeImages(archive);
   return refusal === undefined ? ok(data) : err(refusal);
 };
 

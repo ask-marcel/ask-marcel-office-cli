@@ -211,6 +211,13 @@ savedTo: ./out/mail.md
   images of each entry. `--output-dir <dir>` writes them to disk, and you can
   give `--output-path` in the same call. Without `--output-dir`, more than 1 MB
   of images is refused (`inline_too_large`).
+- The image commands (`extract-drive-item-images`,
+  `extract-mail-attachment-images`, `extract-group-post-attachment-images`,
+  `extract-teams-chat-message-images`, `extract-local-file-images`) give their
+  images as base64 when the images total 1 MB of base64 or less. A larger
+  answer is refused with `inline_too_large` in each output mode and on the MCP
+  server: the message gives the total size and the number of images. Give
+  `--output-dir <dir>` (MCP: `outputDir`) to write the images to disk.
 - When a `*-as-pdf` command gives the source bytes (`passthrough: true`), the bin
   refuses a `.pdf` name. Use the extension of the source.
 
