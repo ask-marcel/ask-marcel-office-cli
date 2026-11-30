@@ -9,7 +9,9 @@ describe('the switches of the write registry', () => {
   it('gives a switch to each of the 44 commands that change the tenant, and none to the 3 PDF conversions', () => {
     expect(WRITE_SWITCH_SET.switches).toHaveLength(44);
     expect(WRITE_SWITCH_SET.alwaysOn).toStrictEqual(['convert-mail-attachment-to-pdf', 'convert-calendar-event-attachment-to-pdf', 'convert-group-post-attachment-to-pdf']);
-    expect([...WRITE_SWITCH_SET.switches.map((item) => item.name), ...WRITE_SWITCH_SET.alwaysOn].toSorted()).toStrictEqual(Object.keys(commands).toSorted());
+    expect([...WRITE_SWITCH_SET.switches.map((item) => item.name), ...WRITE_SWITCH_SET.alwaysOn].toSorted((a, b) => a.localeCompare(b))).toStrictEqual(
+      Object.keys(commands).toSorted((a, b) => a.localeCompare(b))
+    );
   });
 
   it('puts the mail commands in mail-drafts and mail-state, and the calendar drafts in calendar', () => {
@@ -37,7 +39,7 @@ describe('the switches of the write registry', () => {
   it('holds only commands of the categories that the group rule knows', () => {
     const categories = new Set(WRITE_SWITCH_SET.switches.map((item) => commands[item.name]?.meta.category));
 
-    expect([...categories].toSorted()).toStrictEqual(['calendar', 'mail', 'tasks']);
+    expect([...categories].toSorted((a, b) => a.localeCompare(b))).toStrictEqual(['calendar', 'mail', 'tasks']);
     expect(SWITCH_GROUPS).toHaveLength(5);
   });
 });
