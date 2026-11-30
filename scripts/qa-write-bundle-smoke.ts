@@ -8,9 +8,10 @@
  *      (createReadGraph) and no member of the read tiers (getElevated,
  *      teamsChatIc3);
  *   2. `--version` answers the package version; `--help` lists the 47 write
- *      commands, `help-json`, `docs` and `undo` (not `mcp`: the bin serves it
- *      before commander); `help-json` gives the package and 51 entries, `mcp`
- *      and `undo` among them; `docs create-mail-draft` prints its page;
+ *      commands, `help-json`, `docs`, `config` and `undo` (not `mcp`: the bin
+ *      serves it before commander); `help-json` gives the package and 52
+ *      entries, `mcp`, `config` and `undo` among them; `docs create-mail-draft`
+ *      prints its page;
  *   3. a missing required flag and an unknown flag each exit 1 with the
  *      commander code and no crash line, before any token request (the run has
  *      a bad tier token, so a token request would answer env_token_invalid);
@@ -22,12 +23,15 @@
  *      exit 1 (never a helper search: a stale auth/dist can be on PATH), and
  *      the `--dry-run` shows the draft with no `commandOff`. A bad value of the
  *      variable answers write_commands_value_invalid. `undo` refuses a bad run
- *      id and an unknown run, exit 1, with each command off;
+ *      id and an unknown run, exit 1, with each command off. `config` with no
+ *      option and no terminal prints the list (44 commands off) and asks
+ *      nothing, and `config --enable create-mail-draft` writes only
+ *      `.ask-marcel/write-commands.json` under HOME;
  *   5. `list-drives` names @ask-marcel/office-read, exit 1;
  *   6. `dist/cli.js mcp` writes only JSON-RPC frames to stdout (a tolerant SDK
  *      client skips a stray line, so this reads the raw stdout) and has exactly
  *      the tools list-commands, get-command-docs, run-write-command,
- *      run-destructive-command, undo and undo-apply;
+ *      run-destructive-command, config, undo and undo-apply;
  *   7. no probe leaves a file under its HOME except the update-notifier
  *      configstore of this package and bun's own cache (the bin writes no token
  *      cache and no locator);
@@ -108,6 +112,9 @@ const WRITE_COMMANDS = [
   'update-todo-task-step',
 ];
 const READ_MARKERS = ['unpdf', 'mammoth', 'jszip', 'turndown', 'playwright', 'createReadGraph', 'getElevated', 'teamsChatIc3'];
+// The file that `config` writes, relative to HOME, with forward slashes on each platform.
+const SWITCH_FILE = '.ask-marcel/write-commands.json';
+const slashed = (path: string): string => path.replaceAll('\\', '/');
 const BAD_TOKEN = { ASKMARCEL_TOKEN_BASIC: 'bad' };
 // The draft command on for one process (ADR 0006), with the bad tier token.
 const DRAFT_ON = { ...BAD_TOKEN, ASKMARCEL_WRITE_COMMANDS: 'create-mail-draft' };
@@ -154,6 +161,9 @@ const errorCode = (out: string): string => {
   }
 };
 
+// The files that a run left under its HOME, with forward slashes, without the files that each run can leave.
+const written = (r: Run): ReadonlyArray<string> => r.strayFiles.map(slashed).filter((path) => !ALLOWED_FILE.test(path));
+
 type Check = readonly [string, boolean, string];
 
 const probeBundles = (): ReadonlyArray<Check> =>
@@ -167,7 +177,7 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
   const version = run(rt, ['--version']);
   const help = run(rt, ['--help']);
   const helpListed = (name: string): boolean => help.out.split('\n').some((line) => line.startsWith(`  ${name} `));
-  const missingHelp = [...WRITE_COMMANDS, 'help-json', 'docs', 'undo'].filter((name) => !helpListed(name));
+  const missingHelp = [...WRITE_COMMANDS, 'help-json', 'docs', 'config', 'undo'].filter((name) => !helpListed(name));
   const helpJson = run(rt, ['help-json']);
   const manifest = ((): { package?: string; commands?: ReadonlyArray<{ name: string }> } => {
     try {
@@ -190,18 +200,21 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
   const dryRun = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--dry-run', '--output', 'json'], DRAFT_ON);
   const badRun = run(rt, ['undo', '../token-cache', '--output', 'json']);
   const unknownRun = run(rt, ['undo', '20261118T090507Z-00000000', '--output', 'json']);
-  const all = [version, help, helpJson, docs, missing, unknown, off, offDryRun, badSwitch, bad, readName, dryRun, badRun, unknownRun];
+  // No option and no terminal (stdin is not one here): the list, and no question.
+  const configList = run(rt, ['config', '--output', 'json']);
+  const configEnable = run(rt, ['config', '--enable', 'create-mail-draft', '--output', 'json']);
+  const all = [version, help, helpJson, docs, missing, unknown, off, offDryRun, badSwitch, bad, readName, dryRun, badRun, unknownRun, configList];
   const stray = [...new Set(all.flatMap((r) => r.strayFiles))];
   return [
     ['--version answers the package version', exited(version.p, 0) && version.out.trim() === PACKAGE.version, `${exitNote(version.p)}, ${version.out.trim()}`],
     [
-      '--help lists the 47 write commands, help-json, docs and undo, and not mcp',
+      '--help lists the 47 write commands, help-json, docs, config and undo, and not mcp',
       exited(help.p, 0) && missingHelp.length === 0 && !helpListed('mcp'),
       missingHelp.length === 0 ? exitNote(help.p) : `missing ${missingHelp.join(', ')}`,
     ],
     [
-      'help-json gives the package and 51 entries, mcp and undo among them',
-      exited(helpJson.p, 0) && manifest.package === PACKAGE.name && names.length === 51 && names.includes('mcp') && names.includes('undo'),
+      'help-json gives the package and 52 entries, mcp, config and undo among them',
+      exited(helpJson.p, 0) && manifest.package === PACKAGE.name && names.length === 52 && ['mcp', 'config', 'undo'].every((name) => names.includes(name)),
       `${manifest.package ?? 'no package'}, ${names.length} entries`,
     ],
     ['docs create-mail-draft prints its page', exited(docs.p, 0) && docs.out.startsWith('# `create-mail-draft`'), exitNote(docs.p)],
@@ -243,6 +256,16 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
     ],
     ['undo refuses a bad run id', exited(badRun.p, 1) && errorCode(badRun.out) === 'invalid_run_id', `${exitNote(badRun.p)}, ${errorCode(badRun.out)}`],
     ['undo says that an unknown run is not in the journal', exited(unknownRun.p, 1) && errorCode(unknownRun.out) === 'run_not_found', `${exitNote(unknownRun.p)}, ${errorCode(unknownRun.out)}`],
+    [
+      'config with no option and no terminal prints the 44 commands off and asks nothing',
+      exited(configList.p, 0) && configList.out.includes('"on":0') && configList.out.includes('"off":44'),
+      exitNote(configList.p),
+    ],
+    [
+      'config --enable turns the command on and writes only the switch file under HOME',
+      exited(configEnable.p, 0) && configEnable.out.includes('"on":1') && JSON.stringify(written(configEnable)) === JSON.stringify([SWITCH_FILE]),
+      `${exitNote(configEnable.p)}, ${written(configEnable).join(', ') || 'no file'}`,
+    ],
     ['no file under HOME but the update-notifier configstore', stray.length === 0, stray.length === 0 ? 'clean' : stray.join(', ')],
   ];
 };
@@ -288,8 +311,8 @@ const probeMcp = (rt: string): ReadonlyArray<Check> => {
     ['stdout holds only JSON-RPC frames', ok, ok ? `${read.length} line(s)` : read],
     ['the server is ask-marcel-office-write', server === 'ask-marcel-office-write', server],
     [
-      'the tools are exactly list-commands, get-command-docs, run-write-command, run-destructive-command, undo and undo-apply',
-      JSON.stringify(tools) === JSON.stringify(['get-command-docs', 'list-commands', 'run-destructive-command', 'run-write-command', 'undo', 'undo-apply']),
+      'the tools are exactly list-commands, get-command-docs, run-write-command, run-destructive-command, config, undo and undo-apply',
+      JSON.stringify(tools) === JSON.stringify(['config', 'get-command-docs', 'list-commands', 'run-destructive-command', 'run-write-command', 'undo', 'undo-apply']),
       tools.join(', '),
     ],
     ['get-command-docs answers the create-mail-draft page', docsText.startsWith('# `create-mail-draft`'), docsText.split('\n')[0] ?? ''],
