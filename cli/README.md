@@ -26,9 +26,12 @@ Linux.
 
 ## When to install the packages one by one
 
-An install of this package always holds the write commands. For a host that
-must never write, install `@ask-marcel/office-auth` and
-`@ask-marcel/office-read`, not this package.
+An install of this package always holds the write commands. Each write command
+that changes Microsoft 365 is off until you turn it on with
+`ask-marcel-office-write config`: the
+[write README](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/README.md#turn-the-commands-on)
+tells how. For a host that must never write, install
+`@ask-marcel/office-auth` and `@ask-marcel/office-read`, not this package.
 
 Each package registers its own MCP server (`ask-marcel-office-read mcp`, for
 example). This package adds no combined server.
