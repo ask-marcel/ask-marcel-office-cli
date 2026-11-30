@@ -31,7 +31,12 @@ type ParsedMsg = {
 type MediaPart = { readonly path: string; readonly bytes: Uint8Array };
 type ZipEntry = { readonly path: string; readonly bytes: Uint8Array };
 type PdfText = { readonly text: string; readonly pageCount: number };
-type SheetCsv = { readonly name: string; readonly csv: string };
+/**
+ * One sheet as CSV. The CSV holds only the rows and the columns that have data:
+ * the range that the workbook declares can be the full grid. A sheet with more
+ * cells (rows with data × columns) than the cap has `oversized` and an empty `csv`.
+ */
+type SheetCsv = { readonly name: string; readonly csv: string; readonly oversized?: { readonly rows: number; readonly columns: number } };
 type LineDiff = { readonly patch: string; readonly added: number; readonly removed: number };
 
 type Converters = {
@@ -46,7 +51,7 @@ type Converters = {
   readonly extractDocText: (bytes: Uint8Array) => Promise<Result<string, GraphError>>;
   readonly extractMsg: (bytes: Uint8Array) => Promise<Result<ParsedMsg, GraphError>>;
   readonly extractEml: (bytes: Uint8Array) => Promise<Result<ParsedMsg, GraphError>>;
-  readonly readSheetsAsCsv: (bytes: Uint8Array) => Promise<Result<ReadonlyArray<SheetCsv>, GraphError>>;
+  readonly readSheetsAsCsv: (bytes: Uint8Array, maxCells?: number) => Promise<Result<ReadonlyArray<SheetCsv>, GraphError>>;
   readonly lineDiff: (fromName: string, fromText: string, toName: string, toText: string) => LineDiff | undefined;
 };
 

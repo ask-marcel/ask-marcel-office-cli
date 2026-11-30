@@ -6,7 +6,7 @@ import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { MarkdownEnvelope } from './docx-to-markdown.ts';
 import { formatXlsxMetadata } from './xlsx-metadata-to-markdown.ts';
 import { extractXlsxMetadata } from './xlsx-metadata.ts';
-import type { Converters } from '../ports/converters.ts';
+import type { Converters, SheetCsv } from '../ports/converters.ts';
 
 type XlsxToMarkdownOptions = { readonly includeMetadata?: boolean; readonly maxCells?: number; readonly sheet?: string };
 
@@ -15,7 +15,8 @@ type XlsxToMarkdownOptions = { readonly includeMetadata?: boolean; readonly maxC
 // OOMs the process (exit 144). Mirroring `get-excel-used-range --max-cells`, any
 // sheet whose estimated cell count exceeds this cap is emitted as a header + a
 // one-line hint pointing at the band-by-band Excel range commands, never the full
-// table — and the cell count is measured WITHOUT materialising the table.
+// table — and the cell count is measured WITHOUT materialising the table. For a
+// workbook, the converter gets the cap and measures before it makes the CSV.
 const DEFAULT_MAX_CELLS = 50_000;
 
 // Parse CSV into records, quote-aware ACROSS newlines — so a quoted cell with an
@@ -115,10 +116,13 @@ const csvToMarkdownSection = (name: string, csv: string, maxCells: number = DEFA
   return body === '' ? `## ${name}` : `## ${name}\n\n${body}`;
 };
 
-type NamedCsv = { readonly name: string; readonly csv: string };
+// A sheet that the converter did not convert, because it has more cells than the
+// cap: the header and the hint, from the size that the converter measured.
+const sheetSection = ({ name, csv, oversized }: SheetCsv, maxCells: number): string =>
+  oversized === undefined ? csvToMarkdownSection(name, csv, maxCells) : `## ${name}\n\n${truncationHint(oversized.rows, oversized.columns, maxCells)}`;
 
 /** Every sheet, or only the one named by `--sheet` (case-insensitive); an unknown name lists the sheets there are. */
-const narrowToSheet = (sheets: ReadonlyArray<NamedCsv>, wanted: string | undefined): Result<ReadonlyArray<NamedCsv>, GraphError> => {
+const narrowToSheet = (sheets: ReadonlyArray<SheetCsv>, wanted: string | undefined): Result<ReadonlyArray<SheetCsv>, GraphError> => {
   if (wanted === undefined) return ok(sheets);
   const chosen = sheets.filter(({ name }) => name.toLowerCase() === wanted.toLowerCase());
   if (chosen.length > 0) return ok(chosen);
@@ -126,12 +130,12 @@ const narrowToSheet = (sheets: ReadonlyArray<NamedCsv>, wanted: string | undefin
 };
 
 const xlsxToMarkdown = async (converters: Converters, bytes: Uint8Array, opts: XlsxToMarkdownOptions = {}): Promise<Result<MarkdownEnvelope, GraphError>> => {
-  const sheets = await converters.readSheetsAsCsv(bytes);
-  if (!sheets.ok) return sheets;
   const maxCells = opts.maxCells ?? DEFAULT_MAX_CELLS;
+  const sheets = await converters.readSheetsAsCsv(bytes, maxCells);
+  if (!sheets.ok) return sheets;
   const chosen = narrowToSheet(sheets.value, opts.sheet);
   if (!chosen.ok) return chosen;
-  const sections = chosen.value.map(({ name, csv }) => csvToMarkdownSection(name, csv, maxCells));
+  const sections = chosen.value.map((sheet) => sheetSection(sheet, maxCells));
   let md = sections.join('\n\n');
   if (opts.includeMetadata === true) {
     const meta = await extractXlsxMetadata(converters, bytes);
