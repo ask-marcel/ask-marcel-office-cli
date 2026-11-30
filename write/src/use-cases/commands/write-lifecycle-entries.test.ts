@@ -33,8 +33,8 @@ const textsOf = (lifecycle: CommandManifestEntry): ReadonlyArray<string> => [
 ];
 
 describe('the lifecycle entries of the write package', () => {
-  it('lists docs, help-json, mcp and undo, and no sign-in command', () => {
-    expect(buildManifest(LIFECYCLE_ONLY, '1.0.0').commands.map((command) => command.name)).toEqual([...LIFECYCLE_COMMANDS, 'undo']);
+  it('lists config, docs, help-json, mcp and undo, and no sign-in command', () => {
+    expect(buildManifest(LIFECYCLE_ONLY, '1.0.0').commands.map((command) => command.name)).toEqual(['config', ...LIFECYCLE_COMMANDS, 'undo']);
   });
 
   for (const name of LIFECYCLE_COMMANDS) {
