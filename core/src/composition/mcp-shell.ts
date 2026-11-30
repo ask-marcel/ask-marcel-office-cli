@@ -69,6 +69,8 @@ type McpShellDeps<G = ReadGraph & WriteGraph> = {
   readonly files?: LocalFileReader;
   /** The gate of the package: it decides before a command runs (run-registry-command.ts). */
   readonly gate?: CommandGate;
+  /** A note of the package that ends each answer of list-commands; the write package says there which commands are on. */
+  readonly listNote?: () => Promise<string>;
 };
 
 // The SDK's own result type rather than a hand-rolled one — it requires a
@@ -129,6 +131,15 @@ const buildMcpShell = <G>(deps: McpShellDeps<G>): McpServer => {
   const runTools = runToolsPhrase(toolNames);
   const lifecycleNames = commandPackage.lifecycle.map((entry) => entry.name).join('/');
   const otherServer = (role: 'read' | 'write'): string => `another MCP server (\`${commandPackage.bins[role]} mcp\`)`;
+  // The manifest of list-commands, with the note of the package after it when the package has one.
+  const listed = async (manifestText: string): Promise<CallToolResult> =>
+    okText(
+      deps.listNote === undefined
+        ? manifestText
+        : `${manifestText}
+${await deps.listNote()}
+`
+    );
 
   server.registerTool(
     'list-commands',
@@ -143,10 +154,10 @@ const buildMcpShell = <G>(deps: McpShellDeps<G>): McpServer => {
     async ({ category }): Promise<CallToolResult> => {
       // The manifest is the gateway's own text only, so its render is filled whole.
       const manifest = buildTerseManifest(commandPackage, version);
-      if (category === undefined) return okText(fill(renderToString(manifest, 'text')));
+      if (category === undefined) return listed(fill(renderToString(manifest, 'text')));
       const filtered = filterManifestByCategory(manifest, category);
       if (!filtered.ok) return failText(`Unknown category "${filtered.error.category}". Available categories: ${filtered.error.available.join(', ')}.`);
-      return okText(fill(renderToString(filtered.value, 'text')));
+      return listed(fill(renderToString(filtered.value, 'text')));
     }
   );
 
