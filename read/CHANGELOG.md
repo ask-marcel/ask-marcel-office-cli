@@ -53,6 +53,13 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
   total size and the number of images, and it names `--output-dir`. The text
   mode and the MCP server refuse the same answer: before, they printed one line
   with the number of images. A smaller answer is not changed.
+- `search-all-files` had no limit below its 25 pages of 200 files: a common
+  word gave 4,880 files and 6 MB in 37 seconds. It has a new option `--top` (a
+  whole number from 1 to 5000, default 100) and stops paging when it has that
+  many files. When the index has more files than the answer, the answer has
+  `truncated: true` and a `note` that tells you to give a larger `--top` or a
+  narrower `--query`. The fields of each file are not changed. If you need
+  more than 100 files, give `--top`.
 
 ### Fixed: zip images and the MCP parameter keys (QA of 2026-11-16)
 
