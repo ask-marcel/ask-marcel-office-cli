@@ -6013,10 +6013,10 @@ describe('resolve-mail-link parses Outlook web mail URLs into messageId', () => 
     expect(r.value?.messageId).toBe('AAMkAGI2THVS_owa_capital');
   });
 
-  it('URL-decodes the extracted id so percent-encoded ids round-trip correctly', async () => {
+  it('gives a percent-encoded id in the form that Graph takes: `_` for `+` and `-` for `/`', async () => {
     const r = await exec('https://outlook.office.com/owa/?itemid=AAMk%2BFoo%2FBar%3D');
     expect(r.ok).toBe(true);
-    expect(r.value?.messageId).toBe('AAMk+Foo/Bar=');
+    expect(r.value?.messageId).toBe('AAMk_Foo-Bar=');
   });
 
   it('rejects a calendar OWA link (path=/calendar/item) with a structured code pointing at resolve-calendar-link', async () => {
@@ -6195,10 +6195,10 @@ describe('resolve-calendar-link parses Outlook calendar item URLs into eventId',
     expect(r.value?.eventId).toBe('AAMkAGI2CalOwa');
   });
 
-  it('URL-decodes the extracted id so percent-encoded ids round-trip correctly', async () => {
+  it('gives a percent-encoded id in the form that Graph takes: `_` for `+`', async () => {
     const r = await exec('https://outlook.office.com/calendar/item/AAMk%2BCal%3D');
     expect(r.ok).toBe(true);
-    expect(r.value?.eventId).toBe('AAMk+Cal=');
+    expect(r.value?.eventId).toBe('AAMk_Cal=');
   });
 
   it('rejects a mail OWA link (no `path=/calendar`) with a structured code pointing at resolve-mail-link', async () => {

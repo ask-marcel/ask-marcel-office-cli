@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { ReadCommand, ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
-import { detectSiblingResolver } from './link-shape.ts';
+import { detectSiblingResolver, graphItemId } from './link-shape.ts';
 
 // Deep-link parser for Microsoft Outlook web links. Outlook emits several
 // URL shapes for a single message depending on which client surfaced the
@@ -84,9 +84,9 @@ const parse = (raw: string): ParseOutcome => {
 
   // Try OWA query-style first, then modern path-style.
   const owaId = url.pathname.startsWith('/owa') ? extractFromOwaQuery(url) : null;
-  if (owaId !== null) return { kind: 'ok', value: { messageId: decodeURIComponent(owaId) } };
+  if (owaId !== null) return { kind: 'ok', value: { messageId: graphItemId(owaId) } };
   const pathId = extractFromMailPath(url.pathname);
-  if (pathId !== null) return { kind: 'ok', value: { messageId: decodeURIComponent(pathId) } };
+  if (pathId !== null) return { kind: 'ok', value: { messageId: graphItemId(pathId) } };
 
   return { kind: 'unknown' };
 };
@@ -133,7 +133,8 @@ const meta: ReadCommandMeta = {
     },
   ],
   example: "{read-bin} resolve-mail-link --url 'https://outlook.office.com/mail/inbox/id/AAMkAGI2THVS...'",
-  responseShape: '`{ messageId: string }`. `messageId` is URL-decoded and ready to pass to `get-mail-message --message-id <id>` or `convert-mail-to-markdown --message-id <id>`.',
+  responseShape:
+    '`{ messageId: string }`. `messageId` is in the form that Graph takes (the `/` and the `+` of the Outlook address are `-` and `_`), ready to pass to `get-mail-message --message-id <id>` or `convert-mail-to-markdown --message-id <id>`.',
   effect: 'read',
 };
 

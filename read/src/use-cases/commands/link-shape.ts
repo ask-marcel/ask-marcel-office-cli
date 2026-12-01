@@ -30,6 +30,14 @@ const hostIsDriveShare = (hostname: string): boolean => DRIVE_SHARE_HOST_PATTERN
 
 const hostIsOutlook = (hostname: string): boolean => OUTLOOK_HOSTS.has(hostname.toLowerCase());
 
+/**
+ * The id of a mail or of an event in the form that Graph takes. Outlook on the
+ * web writes the id in its address with `/` where Graph has `-` and with `+`
+ * where Graph has `_`, then with percent codes. A `+` with no percent code in
+ * a query reads as a space, so a space is a `+` of the id too.
+ */
+const graphItemId = (idInLink: string): string => decodeURIComponent(idInLink).replaceAll('/', '-').replaceAll(/[+ ]/g, '_');
+
 // Outlook URLs can be either mail or calendar. Calendar shape is either
 // a `/calendar/...` pathname or an OWA URL carrying `?path=/calendar`.
 // Anything else on an outlook host is treated as mail (matches the
@@ -59,4 +67,5 @@ export const detectSiblingResolver = (raw: string): SiblingResolver | null => {
   return null;
 };
 
+export { graphItemId };
 export type { SiblingResolver };
