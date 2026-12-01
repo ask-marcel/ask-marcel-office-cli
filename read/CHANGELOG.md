@@ -91,6 +91,12 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
   downloads, the conversions, the zip and the diff commands). A download
   address comes only from the redirect of Graph, never from the content of a
   file.
+- `resolve-mail-link` and `resolve-calendar-link` gave an id that
+  `get-mail-message` and `get-calendar-event` refused when the id had `-` or
+  `_`. Outlook on the web writes these two characters as `/` and `+` in its
+  address. The two commands now give the id in the form that Graph takes, for
+  each link shape. A `+` with no percent code in an OWA query is read as a `+`
+  of the id.
 - The text of a network error names the method, the host and the path of the
   request, and never the query. Before, a failed download gave the full URL
   with its temporary access value (`tempauth`), and a failed listing gave the

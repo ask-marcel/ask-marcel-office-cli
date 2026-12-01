@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { ReadCommand, ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
+import { graphItemId } from './link-shape.ts';
 
 // Deep-link parser for Microsoft Outlook calendar item URLs. Outlook
 // emits two shapes for a single event:
@@ -64,9 +65,9 @@ const parse = (raw: string): ParseOutcome => {
   // Path-style first (unambiguous), then OWA with explicit calendar path,
   // then mail-link detection (rejected with pointer).
   const pathId = extractFromCalendarPath(url.pathname);
-  if (pathId !== null) return { kind: 'ok', value: { eventId: decodeURIComponent(pathId) } };
+  if (pathId !== null) return { kind: 'ok', value: { eventId: graphItemId(pathId) } };
   const owaId = url.pathname.startsWith('/owa') ? extractFromOwaCalendarQuery(url) : null;
-  if (owaId !== null) return { kind: 'ok', value: { eventId: decodeURIComponent(owaId) } };
+  if (owaId !== null) return { kind: 'ok', value: { eventId: graphItemId(owaId) } };
   if (isMailLink(url)) return { kind: 'mail' };
 
   return { kind: 'unknown' };
@@ -107,7 +108,8 @@ const meta: ReadCommandMeta = {
     },
   ],
   example: "{read-bin} resolve-calendar-link --url 'https://outlook.office.com/calendar/item/AAMkAGI2THVS...'",
-  responseShape: '`{ eventId: string }`. `eventId` is URL-decoded and ready to pass to `get-calendar-event --event-id <id>`.',
+  responseShape:
+    '`{ eventId: string }`. `eventId` is in the form that Graph takes (the `/` and the `+` of the Outlook address are `-` and `_`), ready to pass to `get-calendar-event --event-id <id>`.',
   effect: 'read',
 };
 
