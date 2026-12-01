@@ -312,19 +312,27 @@ const drives = await commands['list-drives']?.execute(graph, {});
 if (drives?.ok) console.log(drives.value);
 ```
 
-The library exports four values and four types:
+The library exports four values and five types:
 
 - `commands`: the 205 read commands, each on the read graph alone;
 - `createReadGraph(tokens)`: the read graph over a token source (every token
   tier, and a POST that reaches only the search and free/busy endpoints);
-- `createEnvThenHelperTokenSource()`: the tier variables of the process, else the
-  token helper of `@ask-marcel/office-auth`;
-- `createReadClient()`: the two above together, the same read graph that the
-  bin uses;
-- the types `Command`, `ReadGraph`, `TokenSource` and `Result`.
+- `createEnvThenHelperTokenSource(options?)`: the tier variables of the process,
+  else the token helper of `@ask-marcel/office-auth`;
+- `createReadClient(options?)`: the two above together, the same read graph that
+  the bin uses;
+- the types `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions` and
+  `Result`.
 
 Each `execute` returns a `Result`: `{ ok: true, value }` or `{ ok: false, error }`.
 `@ask-marcel/office-read/commands.json` is the command manifest.
+
+A program with no person at a terminal passes `{ interactive: false }` to
+`createReadClient` or `createEnvThenHelperTokenSource`. The token helper then gets
+no terminal: it opens no browser, it waits for no person, and it stops after
+90 seconds at most. A token that it cannot renew alone is the error
+`not_authenticated` or `secondary_token_unavailable`. When you do not give the
+option, the value is `process.stdin.isTTY === true`, as for the bin.
 
 `convert-local-file-to-markdown` and `extract-local-file-images` read a file on
 your disk. The library exports no file system, so run these two commands from the

@@ -318,9 +318,9 @@ else console.error(result?.error);
 |:--|:--|
 | `commands` | Each of the 205 read commands, by name. Each one has `meta` and `execute(graph, params)`. |
 | `createReadGraph(tokens)` | The read graph over a `TokenSource`. Its POST reaches only `/search/query` and `/me/calendar/getSchedule`. |
-| `createEnvThenHelperTokenSource()` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
-| `createReadClient()` | `createReadGraph(createEnvThenHelperTokenSource())`, the graph that the bin uses. |
-| `Command`, `ReadGraph`, `TokenSource`, `Result` | The types of the values above. |
+| `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
+| `createReadClient(options?)` | `createReadGraph(createEnvThenHelperTokenSource(options))`, the graph that the bin uses. |
+| `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions`, `Result` | The types of the values above. |
 
 The command manifest is a JSON subpath:
 
@@ -333,6 +333,24 @@ console.log(manifest.commands.length);
 `convert-local-file-to-markdown` and `extract-local-file-images` read a file on
 your disk. The library exports no file system, so run these two commands from
 the bin.
+
+### No browser in a program: `interactive`
+
+`createEnvThenHelperTokenSource` and `createReadClient` take
+`{ interactive?: boolean }` (the type `TokenSourceOptions`):
+
+```ts
+const graph = createReadClient({ interactive: false });
+```
+
+| Value | What the token helper does |
+|:--|:--|
+| `false` | It gets no terminal. It opens no browser and waits for no person. It stops after 90 seconds at most. A token that it cannot renew alone is the error `not_authenticated` or `secondary_token_unavailable`. |
+| `true` | It gets the terminal of your program and 13 minutes. If that terminal is a TTY, it can open a browser for the sign-in. |
+| not given | `process.stdin.isTTY === true`, the same as the bin. |
+
+A tier variable (`ASKMARCEL_TOKEN_BASIC` and the others) still comes first: with
+it, no helper runs.
 
 ## Your own token
 
