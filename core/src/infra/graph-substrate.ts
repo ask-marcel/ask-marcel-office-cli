@@ -4,7 +4,7 @@ import { err, ok } from '../domain/result.ts';
 import type { TokenSource } from '../use-cases/ports/token-source.ts';
 import type { FetchFn, GraphError } from './graph-request.ts';
 import { apiErrorFrom, asAuthFailure, toBase64, wrapNetworkError } from './graph-request.ts';
-import { REQUEST_TIMEOUT_MS, timeoutMsFor } from './network-error.ts';
+import { REQUEST_TIMEOUT_MS, requestTarget, timeoutMsFor } from './network-error.ts';
 
 /*
  * The Teams chat substrate reads of the read graph (read-graph.ts): chat
@@ -99,14 +99,14 @@ const createSubstrateReader = (tokens: TokenSource, fetchFn: FetchFn): Substrate
       if (!sent.value.ok) return err(asSubstrateError(await apiErrorFrom(sent.value, url), kind));
       return ok(await sent.value.json());
     } catch (e: unknown) {
-      return err(wrapNetworkError(e, 'GET', `${path} (${kind})`, 'json'));
+      return err(wrapNetworkError(e, 'GET', `${requestTarget(path)} (${kind})`, 'json'));
     }
   };
 
   const teamsChatMedia = async (url: string): Promise<Result<unknown, GraphError>> => {
     const host = teamsMediaHost(url);
     if (host === undefined)
-      return err({ type: 'validation_error', message: `not a Teams media URL (https on *.asm.skype.com or *.asyncgw.teams.microsoft.com): ${url.slice(0, 120)}` });
+      return err({ type: 'validation_error', message: `not a Teams media URL (https on *.asm.skype.com or *.asyncgw.teams.microsoft.com): ${requestTarget(url).slice(0, 120)}` });
     try {
       // A revoked substrate token still looks valid in the cache: a 401 gets one
       // replay with a freshly redeemed token, as on the other substrate reads.

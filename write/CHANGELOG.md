@@ -57,6 +57,12 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   the error `todo_attachment_not_found` named `get-todo-task --expand
   attachments`, which returns no `attachments` field.
 
+### Fixed: the text of a network error, and a JSON file as a source
+
+- The text of a network error names the method, the host and the path of the
+  request, and never the query. Before, a failed download gave the full URL
+  with its temporary access value (`tempauth`).
+
 ### Changed: the hint of a sign-in session that ended
 
 When the token helper of `@ask-marcel/office-auth` says that the sign-in session
