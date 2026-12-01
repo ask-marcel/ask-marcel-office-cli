@@ -213,12 +213,19 @@ type CommandMeta = {
 };
 
 /**
+ * What a local command needs from a file system: the bytes of one file. It has
+ * no function that writes or deletes, so a program that uses the library can
+ * give a reader of its own.
+ */
+type ReadOnlyFileSystem = Pick<FileSystem, 'readBytes'>;
+
+/**
  * Present on the rare command whose input is the LOCAL filesystem instead of
  * Graph (`convert-local-file-to-markdown`). The CLI routes execution here, passing its
  * composition-selected FileSystem; `execute` stays as the registry-typed
  * fallback that redirects library consumers to this variant.
  */
-type LocalExecute = (fs: FileSystem, params: Record<string, string>) => Promise<Result<unknown, GraphError>>;
+type LocalExecute = (fs: ReadOnlyFileSystem, params: Record<string, string>) => Promise<Result<unknown, GraphError>>;
 
 /** The meta of a command that changes nothing in the tenant. */
 type ReadCommandMeta = CommandMeta & { readonly effect: 'read' };
@@ -283,6 +290,7 @@ export type {
   PaginationStrategy,
   ReadCommand,
   ReadCommandMeta,
+  ReadOnlyFileSystem,
   RegisteredCommand,
   WriteCommand,
   WriteCommandMeta,

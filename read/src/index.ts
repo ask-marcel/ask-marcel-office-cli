@@ -9,7 +9,9 @@
  *   token source;
  * - `createEnvThenHelperTokenSource()`: the tier variables of this process,
  *   else the token helper of @ask-marcel/office-auth;
- * - `createReadClient()`: the two above together.
+ * - `createReadClient()`: the two above together;
+ * - `createLocalFileReader()`: the reader that `executeLocal` of the two local
+ *   commands takes (it reads the bytes of a file, and writes nothing).
  *
  * This entry imports no logger, so dist/index.js carries no winston. Core is
  * private and never published: the build inlines its code, and its types reach
@@ -32,3 +34,5 @@ export type Command = CoreCommand<ReadGraph>;
 export { libraryCommands as commands } from './composition/read-library-commands.ts';
 export { createEnvThenHelperTokenSource } from './composition/read-token-source.ts';
 export { createReadClient } from './composition/read-client.ts';
+export { createLocalFileReader } from './composition/local-file-reader.ts';
+export type { ReadOnlyFileSystem } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
