@@ -330,6 +330,12 @@ import manifest from '@ask-marcel/office-read/commands.json' with { type: 'json'
 console.log(manifest.commands.length);
 ```
 
+The texts of a command name the bins of the packages, for example
+`ask-marcel-office-auth login`: the `message` of an error, the texts of `meta`
+and the `note` of an answer hold no placeholder such as `{auth-bin}`. The other
+fields of an answer are data from Microsoft 365, and the library does not
+change them.
+
 `convert-local-file-to-markdown` and `extract-local-file-images` read a file on
 your disk. The library exports no file system, so run these two commands from
 the bin.
