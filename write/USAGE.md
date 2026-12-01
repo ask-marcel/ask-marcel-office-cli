@@ -730,6 +730,12 @@ const draft = await commands['create-mail-draft']?.execute(createWriteClient(), 
 commas. A name that is not one of them is an error
 (`write_commands_value_invalid`) at the first run of a command with a switch.
 
+The texts of a command name the bins of the packages, for example
+`ask-marcel-office-auth login`: the `message` of an error, the texts of `meta`
+and the `note` of an answer hold no placeholder such as `{auth-bin}`. The other
+fields of an answer are data from Microsoft 365, and the library does not
+change them.
+
 ### No browser in a program: `interactive`
 
 `createEnvThenHelperTokenSource` and `createWriteClient` take
