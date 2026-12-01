@@ -14,9 +14,11 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
 import type { Command } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
+import { withFilledNames } from '@ask-marcel/office-core/use-cases/commands/filled-commands.ts';
 import type { BoundPlan } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
 import { commands } from '../use-cases/commands/write-commands.ts';
 import { checkCommand } from '../use-cases/switches/check-command.ts';
+import { WRITE_PACKAGE_NAMES } from './write-package-names.ts';
 import type { WriteSwitchesOptions } from './write-switches.ts';
 import { buildWriteSwitches } from './write-switches.ts';
 
@@ -52,8 +54,15 @@ const gatedCommand = (name: string, command: WriteCommand, options: WriteSwitche
 export const gatedCommandsFor = (options: WriteSwitchesOptions = {}): WriteRegistry =>
   Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, gatedCommand(name, command, options)]));
 
+/**
+ * The registry of the library entry: behind the gate, and with the bin names of
+ * the three packages in the texts that a program reads (the message of an
+ * error, the meta, the `note` of an answer). No shell fills them for a program.
+ */
+export const libraryCommandsFor = (options: WriteSwitchesOptions = {}): WriteRegistry => withFilledNames(gatedCommandsFor(options), WRITE_PACKAGE_NAMES);
+
 /** The write registry for a program that chooses in code: the commands of `enable` are on, with those of the file and of the variable. */
 export const createWriteCommands = (options: WriteCommandsOptions = {}): WriteRegistry => {
   const { enable } = options;
-  return gatedCommandsFor(enable === undefined ? {} : { enabledInCode: typeof enable === 'string' ? enable : enable.join(',') });
+  return libraryCommandsFor(enable === undefined ? {} : { enabledInCode: typeof enable === 'string' ? enable : enable.join(',') });
 };

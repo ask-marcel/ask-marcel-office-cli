@@ -22,7 +22,7 @@
 
 import type { WriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
 import type { Command as CoreCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
-import { gatedCommandsFor } from './composition/write-library-commands.ts';
+import { libraryCommandsFor } from './composition/write-library-commands.ts';
 
 export type { Result } from '@ask-marcel/office-core/domain/result.ts';
 export { createWriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
@@ -35,7 +35,7 @@ export type Command = CoreCommand<WriteGraph>;
 
 export { createWriteCommands } from './composition/write-library-commands.ts';
 export type { WriteCommandsOptions } from './composition/write-library-commands.ts';
-/** The write commands behind the gate: `execute` of a command that is off, and the `apply` of its plan, return the error `write_command_off`. */
-export const commands: Readonly<Record<string, Command>> = gatedCommandsFor();
+/** The write commands behind the gate: `execute` of a command that is off, and the `apply` of its plan, return the error `write_command_off`. Their texts name the bins of the packages. */
+export const commands: Readonly<Record<string, Command>> = libraryCommandsFor();
 export { createEnvThenHelperTokenSource } from './composition/write-token-source.ts';
 export { createWriteClient } from './composition/write-client.ts';

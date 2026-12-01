@@ -264,6 +264,11 @@ The library exports:
 Each `execute` returns a `Result`: `{ ok: true, value }` or `{ ok: false, error }`.
 A command that reads a local file (`--ids-file`) takes a file reader as the third
 argument of `execute`; without it, the read is refused (`local_files_unavailable`).
+The texts of a command name the bins of the packages, for example
+`ask-marcel-office-auth login`: the `message` of an error, the texts of `meta`
+and the `note` of an answer hold no placeholder such as `{auth-bin}`. The other
+fields of an answer are data from Microsoft 365, and the library does not
+change them.
 
 A program with no person at a terminal passes `{ interactive: false }` to
 `createWriteClient` or `createEnvThenHelperTokenSource`. The token helper then gets

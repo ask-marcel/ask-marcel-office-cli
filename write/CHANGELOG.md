@@ -43,6 +43,15 @@ terminal: it opens no browser, it waits for no person, and it stops after
 `not_authenticated`. When the program does not give the option, the value is
 `process.stdin.isTTY === true`, as before.
 
+### Fixed: the library texts name the bins
+
+A command that a program runs through the library returned texts with a bin
+placeholder (`{auth-bin}`, `{read-bin}`, `{write-bin}`, `{bin}`), because only
+the CLI and the MCP server filled them. The registry of the library (`commands` and `createWriteCommands`) now
+fills them with the bin names of the packages: the `message` of each error, the
+texts of `meta`, and the `note` of an answer. The other fields of an answer are
+data from Microsoft 365 and do not change.
+
 ### Changed: a recipient address is checked before the write
 
 - `create-mail-draft`, `update-mail-draft` and `create-forward-draft` refuse an
