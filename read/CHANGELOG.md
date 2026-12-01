@@ -84,6 +84,13 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
 
 ### Fixed: JSON files, Outlook links and the text of a network error
 
+- `download-drive-item-content` failed on a `.json` file with "unexpected
+  envelope" and a status of 500. The client parsed the bytes of a file with the
+  content type `application/json` as a Graph answer. The content of a file is
+  now never parsed: each command that reads a file gets its bytes (the
+  downloads, the conversions, the zip and the diff commands). A download
+  address comes only from the redirect of Graph, never from the content of a
+  file.
 - The text of a network error names the method, the host and the path of the
   request, and never the query. Before, a failed download gave the full URL
   with its temporary access value (`tempauth`), and a failed listing gave the

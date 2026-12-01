@@ -62,6 +62,9 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - The text of a network error names the method, the host and the path of the
   request, and never the query. Before, a failed download gave the full URL
   with its temporary access value (`tempauth`).
+- The 3 PDF conversions read a file with the content type `application/json`
+  as its bytes. Before, the client parsed these bytes as a Graph answer, and
+  the conversion failed with "unexpected envelope".
 
 ### Changed: the hint of a sign-in session that ended
 

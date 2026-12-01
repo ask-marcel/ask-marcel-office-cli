@@ -10,7 +10,7 @@ import { createReadGraph } from './read-graph.ts';
 
 /*
  * How the Graph request core reads the bytes of a file, through the read graph
- * (core, package split phase 3): inline as JSON, text or base64, behind a
+ * (core, package split phase 3): inline as text or base64, behind a
  * redirect, and through the CDN follow.
  */
 
@@ -51,8 +51,10 @@ describe('the bytes of a file', () => {
     );
   });
 
-  it('reads JSON as JSON, text with its size in UTF-8 bytes, and anything else as base64', async () => {
-    expect(await binaryAnswering(() => Response.json({ value: 1 })).getBinary('/x')).toEqual(ok({ value: 1 }));
+  it('reads text with its size in UTF-8 bytes, and anything else as base64, the bytes of a JSON file too', async () => {
+    expect(await binaryAnswering(() => new Response('{"value":1}', { headers: { 'content-type': 'application/json' } })).getBinary('/x')).toEqual(
+      ok({ contentType: 'application/json', size: 11, base64: 'eyJ2YWx1ZSI6MX0=' })
+    );
     expect(await binaryAnswering(() => new Response('héllo', { headers: { 'content-type': 'text/plain; charset=utf-8' } })).getBinary('/x')).toEqual(
       ok({ contentType: 'text/plain; charset=utf-8', size: 6, text: 'héllo' })
     );
@@ -117,7 +119,7 @@ describe('the CDN follow', () => {
   it('accepts each Microsoft host of the list', async () => {
     const graph = createReadGraph(
       tokens,
-      answering(() => Response.json({ ok: true }))
+      answering(() => new Response('ok', { headers: { 'content-type': 'text/plain' } }))
     );
     for (const url of [
       'https://a.onedrive.com/f',
@@ -127,7 +129,7 @@ describe('the CDN follow', () => {
       'https://graph.microsoft.com/f',
       'https://a.svc.ms/f',
     ]) {
-      expect(await graph.fetchUrl(url)).toEqual(ok({ ok: true }));
+      expect(await graph.fetchUrl(url)).toEqual(ok({ contentType: 'text/plain', size: 2, text: 'ok' }));
     }
   });
 
