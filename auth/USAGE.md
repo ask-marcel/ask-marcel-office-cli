@@ -102,7 +102,7 @@ password again.
 |:--|:--|
 | `token-cache.json` | The tokens and the refresh token (mode 0600). Only the auth bin writes it. |
 | `browser-profile/` | The browser profile of the sign-in. It keeps the "Stay signed in" cookie. `ASKMARCEL_BROWSER_PROFILE` sets another folder. |
-| `token-helper.json` | Where the token helper is: `{ "execPath", "entry", "version" }` (mode 0600, no secret). |
+| `token-helper.json` | Where the token helper is: `{ "execPath", "entry", "version" }`, or `{ "execPath", "compiled": true, "version" }` for an auth bin built with `bun build --compile` (mode 0600, no secret). |
 
 The mode 0600 applies only off Windows. Windows keeps no POSIX file mode: there
 the access control list of your user profile folder protects these files.
