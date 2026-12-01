@@ -10,11 +10,15 @@ import type { AuthPaths } from './auth-paths.ts';
  *
  * 1. ASKMARCEL_TOKEN_COMMAND, an absolute path, run as it is: never handed to a
  *    shell, so nothing in it is parsed.
- * 2. The locator file auth writes on every run (`{ execPath, entry, version }`):
- *    `execPath entry` runs whatever PATH holds and whether or not the entry
- *    keeps its shebang, which also covers npx and GUI-launched MCP clients. A
- *    file whose entry or runtime is gone (an evicted npx cache, an upgraded
- *    node) is passed over. Both are only looked up, never read.
+ * 2. The locator file auth writes on every run, in one of two forms:
+ *    - `{ execPath, entry, version }`, an auth bin that runs from a script:
+ *      `execPath entry` runs whatever PATH holds and whether or not the entry
+ *      keeps its shebang, which also covers npx and GUI-launched MCP clients.
+ *    - `{ execPath, compiled: true, version }`, an auth bin built with
+ *      `bun build --compile`: `execPath token` runs the program itself. The
+ *      arguments come from this module, never from the locator file.
+ *    A file whose program, entry or runtime is gone (an evicted npx cache, an
+ *    upgraded node) is passed over. Each is only looked up, never read.
  * 3. The auth bin on PATH. Off Windows the system searches PATH when the child
  *    starts. On Windows a global npm bin is a `.cmd` shim, which only a shell
  *    runs, so the PATHEXT search is done here and a shim is read for the script
@@ -54,12 +58,22 @@ const exists = async (deps: TokenHelperLocatorDeps, path: string): Promise<boole
   return found.ok && found.value;
 };
 
+// A compiled auth bin runs with the token arguments of this module, never with an
+// argument from the locator file.
+const fromCompiledBin = async (deps: TokenHelperLocatorDeps, execPath: string): Promise<Located> =>
+  (await exists(deps, execPath)) ? ok({ command: execPath, args: TOKEN_ARGS }) : undefined;
+
+const fromEntry = async (deps: TokenHelperLocatorDeps, paths: typeof posix, execPath: string, entry: unknown): Promise<Located> => {
+  if (typeof entry !== 'string' || !paths.isAbsolute(entry)) return undefined;
+  return (await exists(deps, entry)) && (await exists(deps, execPath)) ? ok({ command: execPath, args: [entry] }) : undefined;
+};
+
 const fromLocatorFile = async (deps: TokenHelperLocatorDeps, paths: typeof posix): Promise<Located> => {
   const held = await deps.fs.readJson<unknown>(deps.locatorPath);
   if (!held.ok || typeof held.value !== 'object' || held.value === null) return undefined;
-  const { execPath, entry } = held.value as Partial<Record<'execPath' | 'entry', unknown>>;
-  if (typeof execPath !== 'string' || typeof entry !== 'string' || !paths.isAbsolute(execPath) || !paths.isAbsolute(entry)) return undefined;
-  return (await exists(deps, entry)) && (await exists(deps, execPath)) ? ok({ command: execPath, args: [entry] }) : undefined;
+  const { execPath, entry, compiled } = held.value as Partial<Record<'execPath' | 'entry' | 'compiled', unknown>>;
+  if (typeof execPath !== 'string' || !paths.isAbsolute(execPath)) return undefined;
+  return compiled === true ? fromCompiledBin(deps, execPath) : fromEntry(deps, paths, execPath, entry);
 };
 
 // A `.cmd` or `.bat` file runs only through a shell, so only an npm shim, read
