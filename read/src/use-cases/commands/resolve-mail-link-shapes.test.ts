@@ -11,7 +11,7 @@ const resolve = async (url: string): Promise<unknown> => execute(fakeReadGraph()
 const NOT_OUTLOOK = err({
   type: 'validation_error',
   message:
-    '--url: not an Outlook mail link. Expected shapes: `https://outlook.office.com/owa/?itemid=AAMkA...`, `https://outlook.office.com/mail/inbox/id/AAMkA...`, or `https://outlook.office.com/mail/AAMkA...`. Hosts accepted: outlook.office.com, outlook.office365.com, outlook.live.com.',
+    '--url: not an Outlook mail link. Expected shapes: `https://outlook.office.com/owa/?itemid=AAMkA...`, `https://outlook.office.com/mail/inbox/id/AAMkA...`, or `https://outlook.office.com/mail/AAMkA...`. Hosts accepted: outlook.office.com, outlook.office365.com, outlook.live.com, outlook.cloud.microsoft.',
 });
 
 const ID = 'AAMkAGI2THVS_message_id';
