@@ -350,7 +350,7 @@ process.stdout.write(JSON.stringify({ accessToken, expiresOn }) + '\\n');
 `
 );
 chmodSync(HELPER_STUB, 0o755);
-const READ_EXPORTS = 'commands,createEnvThenHelperTokenSource,createReadClient,createReadGraph 205';
+const READ_EXPORTS = 'commands,createEnvThenHelperTokenSource,createLocalFileReader,createReadClient,createReadGraph 205';
 const LIBRARY_PROBE = `const m = await import('${PACKAGE.name}');
 const r = await m.createEnvThenHelperTokenSource().graphToken('basic');
 const signer = r.ok ? JSON.parse(Buffer.from(String(r.value).split('.')[1], 'base64url').toString()).from : 'error ' + r.error.code;

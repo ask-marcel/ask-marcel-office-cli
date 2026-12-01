@@ -80,6 +80,15 @@ const MISUSES: Readonly<Record<string, Misuse>> = {
   Command: { use: "Command['meta']['effect']", fits: "'draft'", misuse: "'send'", code: 2322 },
   // The names to turn on are text or a list of text (ADR 0006).
   WriteCommandsOptions: { use: 'WriteCommandsOptions', fits: "{ enable: ['mail-drafts'] }", misuse: '{ enable: 1 }', code: 2322 },
+  // A program says if a person is there: true or false, nothing else.
+  TokenSourceOptions: { use: 'TokenSourceOptions', fits: '{ interactive: false }', misuse: "{ interactive: 'no' }", code: 2322 },
+  // The reader of a local command returns a Result with the bytes.
+  ReadOnlyFileSystem: {
+    use: "ReturnType<ReadOnlyFileSystem['readBytes']>",
+    fits: 'Promise.resolve({ ok: true as const, value: new Uint8Array() })',
+    misuse: "Promise.resolve('bytes')",
+    code: 2322,
+  },
 };
 
 // One wrong call per exported value name. The consumer imports every value of
@@ -87,11 +96,12 @@ const MISUSES: Readonly<Record<string, Misuse>> = {
 const VALUE_MISUSES: Readonly<Record<string, ValueMisuse>> = {
   resolveAuthPaths: { misuse: 'resolveAuthPaths(1, {})', code: 2345 },
   createWriteGraph: { misuse: "createWriteGraph('token')", code: 2345 },
-  createEnvThenHelperTokenSource: { misuse: 'createEnvThenHelperTokenSource(1)', code: 2554 },
-  createWriteClient: { misuse: "createWriteClient('x')", code: 2554 },
+  createEnvThenHelperTokenSource: { misuse: 'createEnvThenHelperTokenSource({ interactive: 1 })', code: 2322 },
+  createWriteClient: { misuse: "createWriteClient({ interactive: 'x' })", code: 2322 },
   createWriteCommands: { misuse: 'createWriteCommands({ enable: 1 })', code: 2322 },
   createReadGraph: { misuse: "createReadGraph('token')", code: 2345 },
-  createReadClient: { misuse: "createReadClient('x')", code: 2554 },
+  createReadClient: { misuse: "createReadClient({ interactive: 'x' })", code: 2322 },
+  createLocalFileReader: { misuse: 'createLocalFileReader(1)', code: 2554 },
   // The same row for every package: the params of a command are strings.
   commands: { misuse: 'Object.values(commands)[0]?.execute(undefined as never, { top: 1 })', code: 2322 },
 };
