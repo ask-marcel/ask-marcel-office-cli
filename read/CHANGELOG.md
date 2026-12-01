@@ -50,6 +50,16 @@ workbook of 1.6 MB took 1,603 seconds.
 - This applies to each command that converts a workbook: a drive item, a mail,
   calendar or group post attachment, a zip entry, a local file and the diffs.
 
+### Added: the library option `interactive`
+
+`createEnvThenHelperTokenSource` and `createReadClient` take
+`{ interactive?: boolean }`, and the library exports the type
+`TokenSourceOptions`. With `interactive: false`, the token helper gets no
+terminal: it opens no browser, it waits for no person, and it stops after
+90 seconds at most. A token that it cannot renew alone is the error
+`not_authenticated` or `secondary_token_unavailable`. When the program does not
+give the option, the value is `process.stdin.isTTY === true`, as before.
+
 ### Changed since ask-marcel-office-cli 2.8.0
 
 If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
