@@ -33,6 +33,16 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   off returns `write_command_off`. `plan` passes, as `--dry-run` does, and the
   `apply` of the plan is behind the gate. The new export
   `createWriteCommands({ enable })` is for a program that chooses in code.
+### Added: the library option `interactive`
+
+`createEnvThenHelperTokenSource` and `createWriteClient` take
+`{ interactive?: boolean }`, and the library exports the type
+`TokenSourceOptions`. With `interactive: false`, the token helper gets no
+terminal: it opens no browser, it waits for no person, and it stops after
+90 seconds at most. A token that it cannot renew alone is the error
+`not_authenticated`. When the program does not give the option, the value is
+`process.stdin.isTTY === true`, as before.
+
 ### Changed: a recipient address is checked before the write
 
 - `create-mail-draft`, `update-mail-draft` and `create-forward-draft` refuse an

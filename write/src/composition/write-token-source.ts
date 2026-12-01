@@ -5,7 +5,7 @@
  * only the auth bin writes them.
  */
 import { homedir } from 'node:os';
-import type { EnvThenHelperOptions } from '@ask-marcel/office-core/composition/token-source.ts';
+import type { EnvThenHelperOptions, TokenSourceOptions } from '@ask-marcel/office-core/composition/token-source.ts';
 import { createEnvThenHelperTokenSource as createCoreTokenSource } from '@ask-marcel/office-core/composition/token-source.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
@@ -45,7 +45,8 @@ export const buildWriteTokenSource = (options: WriteTokenSourceOptions = {}): To
 
 /**
  * The library's token source: the tier variables of this process, else the
- * token helper of the auth package. It takes no parameter, so the package's
- * types name no file system and no process runner.
+ * token helper of the auth package. A program can say if a person is there
+ * (`interactive`). The package's types name no file system and no process
+ * runner.
  */
-export const createEnvThenHelperTokenSource = (): TokenSource => buildWriteTokenSource();
+export const createEnvThenHelperTokenSource = (options: TokenSourceOptions = {}): TokenSource => buildWriteTokenSource(options);

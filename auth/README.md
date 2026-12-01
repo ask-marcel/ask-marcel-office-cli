@@ -115,8 +115,11 @@ const { tokenCache, browserProfile } = resolveAuthPaths(homedir(), process.env);
 
 The library exports `resolveAuthPaths`, the type `AuthPaths` and the type
 `Result`. `resolveAuthPaths` gives the same paths that the bin uses. The library
-has no token functions. To get a token from your own code, run the token helper
-(see [USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#the-token-helper)).
+has no token functions, so it opens no browser and it has no `interactive`
+option. To get a token from your own code, run the token helper
+(see [USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#the-token-helper)):
+with no terminal on its stdin, the helper opens no browser. The libraries of
+read and write have the option `interactive` for this.
 
 ## Develop
 

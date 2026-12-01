@@ -254,15 +254,23 @@ The library exports:
 - `createWriteCommands({ enable })`: the same registry for a program that
   chooses in code, with the commands of `enable` on in addition;
 - `createWriteGraph(tokens)`: the write graph over a token source;
-- `createEnvThenHelperTokenSource()`: the tier variables of the process, else the
-  token helper of `@ask-marcel/office-auth`;
-- `createWriteClient()`: the two above together, the same write graph that the
-  bin uses;
-- the types `Command`, `WriteGraph`, `TokenSource` and `Result`.
+- `createEnvThenHelperTokenSource(options?)`: the tier variables of the process,
+  else the token helper of `@ask-marcel/office-auth`;
+- `createWriteClient(options?)`: the two above together, the same write graph
+  that the bin uses;
+- the types `Command`, `WriteGraph`, `TokenSource`, `TokenSourceOptions` and
+  `Result`.
 
 Each `execute` returns a `Result`: `{ ok: true, value }` or `{ ok: false, error }`.
 A command that reads a local file (`--ids-file`) takes a file reader as the third
 argument of `execute`; without it, the read is refused (`local_files_unavailable`).
+
+A program with no person at a terminal passes `{ interactive: false }` to
+`createWriteClient` or `createEnvThenHelperTokenSource`. The token helper then gets
+no terminal: it opens no browser, it waits for no person, and it stops after
+90 seconds at most. A token that it cannot renew alone is the error
+`not_authenticated` or `secondary_token_unavailable`. When you do not give the
+option, the value is `process.stdin.isTTY === true`, as for the bin.
 A command runs on a write view of the graph you give it. Before any request,
 that view and `createWriteGraph` refuse a change to a path that sends mail
 (`send_refused`) and a Graph beta PATCH of a path that is not on the beta
