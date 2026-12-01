@@ -97,6 +97,10 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
   address. The two commands now give the id in the form that Graph takes, for
   each link shape. A `+` with no percent code in an OWA query is read as a `+`
   of the id.
+- `outlook.cloud.microsoft`, the host that Outlook on the web now opens on, is
+  an accepted host of `resolve-mail-link` and `resolve-calendar-link`. Before,
+  the two commands refused it. `resolve-drive-share-link` and
+  `resolve-teams-link` point at the correct command for a link on that host.
 - The text of a network error names the method, the host and the path of the
   request, and never the query. Before, a failed download gave the full URL
   with its temporary access value (`tempauth`), and a failed listing gave the

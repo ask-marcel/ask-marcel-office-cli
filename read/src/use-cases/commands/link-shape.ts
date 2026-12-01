@@ -16,7 +16,13 @@
 
 type SiblingResolver = 'mail' | 'calendar' | 'teams' | 'drive-share';
 
-const OUTLOOK_HOSTS: ReadonlySet<string> = new Set(['outlook.office.com', 'outlook.office365.com', 'outlook.live.com']);
+// The hosts that Outlook on the web opens on: the one list of the three files
+// that read an Outlook link. `outlook.cloud.microsoft` is the newest host.
+const OUTLOOK_HOSTS: ReadonlyArray<string> = ['outlook.office.com', 'outlook.office365.com', 'outlook.live.com', 'outlook.cloud.microsoft'];
+
+// The host list as an error text gives it, and as an option text gives it.
+const OUTLOOK_HOSTS_TEXT = OUTLOOK_HOSTS.join(', ');
+const OUTLOOK_HOSTS_AS_CODE = OUTLOOK_HOSTS.map((host) => `\`${host}\``).join(', ');
 
 const TEAMS_MESSAGE_PREFIX = 'https://teams.microsoft.com/l/message/';
 
@@ -28,7 +34,8 @@ const DRIVE_SHARE_HOST_PATTERNS: ReadonlyArray<RegExp> = [/\.sharepoint\.com$/i,
 
 const hostIsDriveShare = (hostname: string): boolean => DRIVE_SHARE_HOST_PATTERNS.some((re) => re.test(hostname));
 
-const hostIsOutlook = (hostname: string): boolean => OUTLOOK_HOSTS.has(hostname.toLowerCase());
+// `URL.hostname` is in lower case, so the comparison is exact.
+const isOutlookHost = (hostname: string): boolean => OUTLOOK_HOSTS.includes(hostname);
 
 /**
  * The id of a mail or of an event in the form that Graph takes. Outlook on the
@@ -63,9 +70,9 @@ export const detectSiblingResolver = (raw: string): SiblingResolver | null => {
   if (raw.startsWith(TEAMS_MESSAGE_PREFIX)) return 'teams';
   const url = new URL(raw);
   if (hostIsDriveShare(url.hostname)) return 'drive-share';
-  if (hostIsOutlook(url.hostname)) return isOutlookCalendarShape(url) ? 'calendar' : 'mail';
+  if (isOutlookHost(url.hostname)) return isOutlookCalendarShape(url) ? 'calendar' : 'mail';
   return null;
 };
 
-export { graphItemId };
+export { graphItemId, isOutlookHost, OUTLOOK_HOSTS_AS_CODE, OUTLOOK_HOSTS_TEXT };
 export type { SiblingResolver };

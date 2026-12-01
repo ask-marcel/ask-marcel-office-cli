@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { ReadCommand, ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
-import { graphItemId } from './link-shape.ts';
+import { graphItemId, isOutlookHost, OUTLOOK_HOSTS_AS_CODE, OUTLOOK_HOSTS_TEXT } from './link-shape.ts';
 
 // Deep-link parser for Microsoft Outlook calendar item URLs. Outlook
 // emits two shapes for a single event:
@@ -21,8 +21,6 @@ import { graphItemId } from './link-shape.ts';
 const schema = z.object({
   url: z.url(),
 });
-
-const OUTLOOK_HOSTS: ReadonlyArray<string> = ['outlook.office.com', 'outlook.office365.com', 'outlook.live.com'];
 
 type Resolved = {
   readonly eventId: string;
@@ -60,7 +58,7 @@ const parse = (raw: string): ParseOutcome => {
   // validated the URL format before this parser runs. Also satisfies the
   // atelier rule restricting try/catch to `src/infra/**`.
   const url = new URL(raw);
-  if (!OUTLOOK_HOSTS.includes(url.hostname)) return { kind: 'unknown' };
+  if (!isOutlookHost(url.hostname)) return { kind: 'unknown' };
 
   // Path-style first (unambiguous), then OWA with explicit calendar path,
   // then mail-link detection (rejected with pointer).
@@ -87,7 +85,7 @@ const execute: ReadCommand['execute'] = async (_graph, params) => {
   }
   return err({
     type: 'validation_error',
-    message: `--url: not an Outlook calendar item link. Expected shapes: \`https://outlook.office.com/calendar/item/AAMkA...\` (path-style), or \`https://outlook.office.com/owa/?itemid=AAMkA...&path=/calendar/item\` (OWA query). Hosts accepted: ${OUTLOOK_HOSTS.join(', ')}.`,
+    message: `--url: not an Outlook calendar item link. Expected shapes: \`https://outlook.office.com/calendar/item/AAMkA...\` (path-style), or \`https://outlook.office.com/owa/?itemid=AAMkA...&path=/calendar/item\` (OWA query). Hosts accepted: ${OUTLOOK_HOSTS_TEXT}.`,
   });
 };
 
@@ -103,8 +101,7 @@ const meta: ReadCommandMeta = {
       name: 'url',
       key: 'url',
       required: true,
-      description:
-        'Outlook web URL for a single calendar item. Accepted hosts: `outlook.office.com`, `outlook.office365.com`, `outlook.live.com`. Accepted shapes: path-style (`/calendar/item/AAMkA...`) and OWA query-style with calendar path (`/owa/?itemid=AAMkA...&path=/calendar/item`). Mail links (`/mail/...` or `/owa/?itemid=...` without `path=/calendar`) are rejected with `cli_reject_mail_link_on_calendar_resolver` — use `resolve-mail-link` for those.',
+      description: `Outlook web URL for a single calendar item. Accepted hosts: ${OUTLOOK_HOSTS_AS_CODE}. Accepted shapes: path-style (\`/calendar/item/AAMkA...\`) and OWA query-style with calendar path (\`/owa/?itemid=AAMkA...&path=/calendar/item\`). Mail links (\`/mail/...\` or \`/owa/?itemid=...\` without \`path=/calendar\`) are rejected with \`cli_reject_mail_link_on_calendar_resolver\` — use \`resolve-mail-link\` for those.`,
     },
   ],
   example: "{read-bin} resolve-calendar-link --url 'https://outlook.office.com/calendar/item/AAMkAGI2THVS...'",
