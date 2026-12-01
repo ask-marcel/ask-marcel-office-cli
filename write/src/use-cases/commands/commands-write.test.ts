@@ -79,7 +79,7 @@ describe('commands', () => {
     const fetchFn = createRoutedFetch(calls, [
       [(url) => url.endsWith('/attachments/a1'), () => Response.json({ '@odata.type': '#microsoft.graph.fileAttachment', name: 'plan.docx', contentBytes: btoa('docx-bytes') })],
       [(url, method) => url.includes(':/content') && method === 'PUT', () => Response.json({ id: 'temp-i1', name: 'plan-temp' })],
-      [(url) => url.endsWith('/content?format=pdf'), () => Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/plan.pdf' })],
+      [(url) => url.endsWith('/content?format=pdf'), () => new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/plan.pdf' } })],
       [
         (url) => url === 'https://contoso.sharepoint.com/cdn/plan.pdf',
         () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]), { status: 200, headers: { 'content-type': 'application/pdf' } }),
@@ -239,7 +239,7 @@ describe('commands', () => {
         return Response.json({ id: 'i-pdf', name: 'report.pdf', parentReference: { driveId: 'd1' } });
       }
       if (url.endsWith('/drives/d1/items/i-pdf/content')) {
-        return Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/report.pdf' });
+        return new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/report.pdf' } });
       }
       if (url === 'https://contoso.sharepoint.com/cdn/report.pdf') {
         return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]), { status: 200, headers: { 'content-type': 'application/pdf' } });
@@ -296,7 +296,7 @@ describe('commands', () => {
         return Response.json({ id: 'i-q3', name: 'q3.docx', parentReference: { driveId: 'd1' } });
       }
       if (url.endsWith('/drives/d1/items/i-q3/content?format=pdf')) {
-        return Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/q3.pdf' });
+        return new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/q3.pdf' } });
       }
       if (url === 'https://contoso.sharepoint.com/cdn/q3.pdf') {
         return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]), { status: 200, headers: { 'content-type': 'application/pdf' } });

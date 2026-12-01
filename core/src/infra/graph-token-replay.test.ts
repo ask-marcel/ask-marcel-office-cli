@@ -55,6 +55,9 @@ const fetchRefusingOld = (seen: string[], refused: Response): FetchFn => {
   return fetchFn;
 };
 
+// A file read gives the bytes of the answer: the content of a file is never parsed.
+const ANSWERED_AS_FILE = ok(expect.objectContaining({ size: 17, base64: btoa('{"id":"answered"}') }));
+
 describe('a basic request whose token Graph refused', () => {
   it('replays once with a token past the refused one when Graph says InvalidAuthenticationToken', async () => {
     const asked: Asked = [];
@@ -133,7 +136,7 @@ describe('a basic request whose token Graph refused', () => {
   it('replays a file read the same way', async () => {
     const seen: string[] = [];
     const graph = createReadGraph(sourceAsked([]), fetchRefusingOld(seen, refusal('InvalidAuthenticationToken')));
-    expect(await graph.getBinary('/me/drive/items/i1/content')).toEqual(ok({ id: 'answered' }));
+    expect(await graph.getBinary('/me/drive/items/i1/content')).toEqual(ANSWERED_AS_FILE);
     expect(seen).toHaveLength(2);
   });
 
@@ -151,7 +154,7 @@ describe('a guest request whose token the partner tenant refused', () => {
     const seen: string[] = [];
     const graph = createReadGraph(sourceAsked(asked), fetchRefusingOld(seen, refusal('InvalidAuthenticationToken')));
     expect(await graph.getGuest('/drives/d1/items/i1', TENANT)).toEqual(ok({ id: 'answered' }));
-    expect(await graph.getBinaryGuest('/drives/d1/items/i1/content', TENANT)).toEqual(ok({ id: 'answered' }));
+    expect(await graph.getBinaryGuest('/drives/d1/items/i1/content', TENANT)).toEqual(ANSWERED_AS_FILE);
     expect(asked).toEqual([`guest ${TENANT}`, `guest ${TENANT} past ${OLD}`, `guest ${TENANT}`, `guest ${TENANT} past ${OLD}`]);
     expect(seen).toHaveLength(4);
   });

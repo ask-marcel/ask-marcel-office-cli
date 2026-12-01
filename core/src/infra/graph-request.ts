@@ -65,8 +65,6 @@ const ALLOWED_FETCH_URL_HOSTS: ReadonlyArray<RegExp> = [
 
 const isAllowedFetchUrlHost = (host: string): boolean => ALLOWED_FETCH_URL_HOSTS.some((re) => re.test(host));
 
-const isJson = (contentType: string | null): boolean => contentType !== null && contentType.toLowerCase().includes('application/json');
-
 const isText = (contentType: string | null): boolean => {
   if (contentType === null) return false;
   const lower = contentType.toLowerCase();
@@ -289,15 +287,17 @@ const createGraphRequestCore = (tokens: TokenSource, fetchFn: FetchFn): GraphReq
     }
   };
 
-  // The bytes of a Graph answer: JSON as it is, text with its UTF-8 size, and
-  // anything else base64. `size` is documented as the byte count of the source.
+  // The content of a file: text with its UTF-8 size, and anything else base64.
+  // It is never parsed as a Graph answer: a file with the content type
+  // `application/json` is a file, and its bytes come back as they are. The one
+  // download address a file read can give is the redirect of Graph (`getBinary`).
+  // `size` is documented as the byte count of the source.
   // JS strings are UTF-16 — `.length` counts code units, NOT UTF-8 bytes — so a
   // file with multi-byte chars (any non-ASCII) reported a `size` smaller than
   // the actual byte count an `--output-path` write produced. Use the encoded
   // byte length so envelope `size` matches the disk size.
   const inlined = async (res: Response): Promise<unknown> => {
     const contentType = res.headers.get('content-type');
-    if (isJson(contentType)) return res.json();
     if (isText(contentType)) {
       const text = await res.text();
       return { contentType: contentType ?? 'text/plain', size: new TextEncoder().encode(text).byteLength, text };

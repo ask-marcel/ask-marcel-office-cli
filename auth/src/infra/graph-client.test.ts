@@ -358,7 +358,7 @@ describe('graph client', () => {
     expect(captured.body).toBe(JSON.stringify({ subject: 'Updated' }));
   });
 
-  it('fetchUrl follows a CDN URL and returns the parsed JSON when content-type advertises JSON', async () => {
+  it('fetchUrl follows a CDN URL and returns the bytes of a JSON file, not the parsed JSON', async () => {
     const fetchFn: FetchFn = async (url) => {
       expect(url).toBe('https://contoso.sharepoint.com/sites/x/file.json');
       return Response.json({ kind: 'json' });
@@ -366,7 +366,7 @@ describe('graph client', () => {
     const client = createGraphClient(fakeAuth(), fetchFn);
     const result = await client.fetchUrl('https://contoso.sharepoint.com/sites/x/file.json');
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value).toEqual({ kind: 'json' });
+    if (result.ok) expect(result.value).toMatchObject({ size: 15, base64: btoa(JSON.stringify({ kind: 'json' })) });
   });
 
   it('fetchUrl returns text content as { contentType, size, text }', async () => {
@@ -590,12 +590,12 @@ describe('graph client', () => {
     }
   });
 
-  it('getBinary returns parsed JSON when the response advertises application/json', async () => {
+  it('getBinary returns the bytes of a JSON file, and does not parse them as a Graph answer', async () => {
     const fetchFn: FetchFn = async () => Response.json({ '@odata.context': 'foo', value: 'bar' });
     const client = createGraphClient(fakeAuth(), fetchFn);
     const result = await client.getBinary('/some/json/binary/endpoint');
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value).toEqual({ '@odata.context': 'foo', value: 'bar' });
+    if (result.ok) expect(result.value).toMatchObject({ size: 38, base64: btoa(JSON.stringify({ '@odata.context': 'foo', value: 'bar' })) });
   });
 
   it('getBinary returns api_error on a non-redirect non-OK response', async () => {

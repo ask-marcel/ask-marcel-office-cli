@@ -738,8 +738,17 @@ describe('commands', () => {
   });
 
   it('download-drive-item-content returns binary bytes as faithful inline base64 (content-sniffed — not coerced to text)', async () => {
-    const binaryB64 = btoa(String.fromCharCode(0xff, 0xfe, 0xfd, 0x80, 0x81)); // invalid UTF-8 → sniffs binary
-    const result = await callCommand('download-drive-item-content', { driveId: 'd1', itemId: 'i1' }, { contentType: 'application/octet-stream', size: 5, base64: binaryB64 });
+    const binary = new Uint8Array([0xff, 0xfe, 0xfd, 0x80, 0x81]); // invalid UTF-8 → sniffs binary
+    const binaryB64 = btoa(String.fromCharCode(...binary));
+    const fetchFn = stagedFetch([
+      {
+        urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/i1/content',
+        method: 'GET',
+        response: () => new Response(binary, { headers: { 'content-type': 'application/octet-stream' } }),
+      },
+      { urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/i1', method: 'GET', response: Response.json({ name: 'photo.bin' }) },
+    ]);
+    const result = await downloadDriveItemContent.execute(createGraphClient(fakeAuth(), fetchFn), { driveId: 'd1', itemId: 'i1' });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const v = result.value as { contentType: string; base64: string };
@@ -750,12 +759,15 @@ describe('commands', () => {
 
   it('download-drive-item-content returns valid-UTF-8 bytes as text (content-sniffed, regardless of extension)', async () => {
     const utf8 = new TextEncoder().encode('hi 文'); // multi-byte: proves the sniffer decodes real UTF-8, not just ASCII
-    const textB64 = btoa(String.fromCharCode(...utf8));
-    const result = await callCommand(
-      'download-drive-item-content',
-      { driveId: 'd1', itemId: 'i1' },
-      { contentType: 'application/octet-stream', size: utf8.byteLength, base64: textB64 }
-    );
+    const fetchFn = stagedFetch([
+      {
+        urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/i1/content',
+        method: 'GET',
+        response: () => new Response(utf8, { headers: { 'content-type': 'application/octet-stream' } }),
+      },
+      { urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/i1', method: 'GET', response: Response.json({ name: 'notes.bin' }) },
+    ]);
+    const result = await downloadDriveItemContent.execute(createGraphClient(fakeAuth(), fetchFn), { driveId: 'd1', itemId: 'i1' });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const v = result.value as { contentType: string; text: string };
@@ -1366,7 +1378,7 @@ describe('commands', () => {
       {
         urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/i1/versions/3.0/content',
         method: 'GET',
-        response: () => Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/v3.bin' }),
+        response: () => new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/v3.bin' } }),
       },
       {
         urlPrefix: 'https://contoso.sharepoint.com/cdn/v3.bin',
@@ -1392,7 +1404,7 @@ describe('commands', () => {
       {
         urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/i1/content?format=pdf',
         method: 'GET',
-        response: () => Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/q3.pdf' }),
+        response: () => new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/q3.pdf' } }),
       },
       {
         urlPrefix: 'https://contoso.sharepoint.com/cdn/q3.pdf',
@@ -1726,7 +1738,7 @@ describe('commands', () => {
       {
         urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/i1/versions/3.0/content?format=pdf',
         method: 'GET',
-        response: () => Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/v3.pdf' }),
+        response: () => new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/v3.pdf' } }),
       },
       {
         urlPrefix: 'https://contoso.sharepoint.com/cdn/v3.pdf',
@@ -1814,7 +1826,7 @@ describe('commands', () => {
       {
         urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/iPdf/content',
         method: 'GET',
-        response: () => Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/report.pdf' }),
+        response: () => new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/report.pdf' } }),
       },
       {
         urlPrefix: 'https://contoso.sharepoint.com/cdn/report.pdf',
@@ -1840,7 +1852,7 @@ describe('commands', () => {
       {
         urlPrefix: 'https://graph.microsoft.com/v1.0/drives/d1/items/iPdf/versions/2.0/content',
         method: 'GET',
-        response: () => Response.json({ '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/cdn/v2.pdf' }),
+        response: () => new Response(null, { status: 302, headers: { location: 'https://contoso.sharepoint.com/cdn/v2.pdf' } }),
       },
       {
         urlPrefix: 'https://contoso.sharepoint.com/cdn/v2.pdf',
