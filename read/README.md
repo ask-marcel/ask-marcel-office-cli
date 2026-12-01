@@ -225,7 +225,9 @@ answer with more than 1 MB of base64 is refused (`inline_too_large`).
 
 `help-json` lists 208 entries: the commands, and `docs`, `help-json` and `mcp`.
 The 205 read commands are 200 GET reads and 5 read-only POST (four Microsoft
-Search queries and one free/busy lookup). The tables of each category are in
+Search queries and one free/busy lookup). One read has an effect in Microsoft
+365: `resolve-drive-share-link` asks Graph to redeem a sharing link for the
+request, as a browser does when you open the link. The tables of each category are in
 [COMMANDS.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/COMMANDS.md).
 
 A write command (for example `create-mail-draft`) or a sign-in command (for

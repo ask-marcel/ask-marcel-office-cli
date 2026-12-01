@@ -97,6 +97,31 @@ const toResolvedItem = (raw: unknown, shareToken: string): Record<string, unknow
  */
 const isForeignTenantAudienceError = (error: GraphError): boolean => error.type === 'api_error' && error.status === 401 && error.code === 'invalidAudienceUri';
 
+/**
+ * A sharing link gives no access through `/shares/{token}/driveItem` until the
+ * user redeems it: a link to a file in the OneDrive of a colleague (a file sent
+ * in a Teams chat, a link in a mail body) answered `accessDenied`. This header
+ * asks Graph to redeem the link when that is necessary. The Graph docs
+ * (shares-get) say of this value: "access is only guaranteed to be granted for
+ * the duration of this request". The other value, `redeemSharingLink`, gives
+ * "durable access to the item" and is not used: a read command must not give
+ * the user a permission that stays.
+ */
+const REDEEM_FOR_THIS_REQUEST: Record<string, string> = { Prefer: 'redeemSharingLinkIfNecessary' };
+
+/**
+ * Graph still refuses the link after the redeem: the link is not open to the
+ * signed-in user. The error keeps the code, the status and the words of Graph,
+ * and says what the user can do.
+ */
+const linkNotOpenToUser = (error: GraphError): GraphError => {
+  if (error.type !== 'api_error' || error.code !== 'accessDenied') return error;
+  return {
+    ...error,
+    message: `The sharing link is not open to the signed-in user (Graph answered: ${error.message}). The link is for other people, or it is expired, or its owner removed it. Open the link in a browser with the same account: the browser accepts the link, or it lets you ask the owner for access. Then run the command again. You can also ask the owner to share the file with you.`,
+  };
+};
+
 const execute: ReadCommand['execute'] = async (graph, params) => {
   const parsed = schema.safeParse(params);
   if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
@@ -137,9 +162,9 @@ const execute: ReadCommand['execute'] = async (graph, params) => {
   }
   // Resolve the token to the actual driveItem so the caller gets driveId + itemId in
   // one call (basic token, Files.Read.All) instead of a manual second /shares fetch.
-  const item = await graph.get(resolved.graphPath);
+  const item = await graph.get(resolved.graphPath, REDEEM_FOR_THIS_REQUEST);
   if (item.ok) return ok(toResolvedItem(item.value, resolved.shareToken));
-  if (!isForeignTenantAudienceError(item.error)) return item;
+  if (!isForeignTenantAudienceError(item.error)) return err(linkNotOpenToUser(item.error));
 
   // The link belongs to a tenant the signed-in user is only a GUEST in.
   //
@@ -150,6 +175,9 @@ const execute: ReadCommand['execute'] = async (graph, params) => {
   // The URL's host is the only thing that can name the tenant — driveId and itemId
   // carry no tenant at all, which is exactly why the follow-up `*-drive-item`
   // commands need the `tenantId` this returns.
+  //
+  // The guest read sends no redeem header: `getGuest` takes no header, and no
+  // live test showed that a guest needs the redeem.
   const tenant = await graph.discoverTenantId(new URL(parsed.data.url).hostname);
   if (!tenant.ok) {
     // Every GraphError variant carries `message`, so no narrowing is needed here.
@@ -167,7 +195,7 @@ const execute: ReadCommand['execute'] = async (graph, params) => {
 
 const meta: ReadCommandMeta = {
   summary:
-    'Resolve a OneDrive / SharePoint sharing URL (a "Copy link" address someone sent you) to the file it points at, returning `driveId` + `itemId` ready to feed `get-drive-item`, `download-drive-item-content`, `convert-drive-item-*`, `extract-drive-item-images`, and the rest of the `*-drive-item` family. It encodes the URL to the Graph `/shares/{token}` share token (`u!<base64url>` per [shares-get](https://learn.microsoft.com/en-us/graph/api/shares-get)) and fetches `/shares/{token}/driveItem` in ONE call (basic token, `Files.Read.All`) — a raw sharing URL carries no ids, so this is the entry point into the drive-item family from a shared link. Accepts any `*.sharepoint.com` URL (tenant + `*-my.sharepoint.com` personal OneDrive) and Microsoft\'s short-link host `1drv.ms`. **Cross-tenant links work too**: when the URL belongs to a tenant you are only a GUEST in, your home token cannot read its SharePoint (Graph answers `invalidAudienceUri` — it cannot mint a SharePoint token for a foreign tenant), so this command identifies the owning tenant from the URL host and retries with a guest token automatically, then returns that tenant as `tenantId` — see `responseShape` for how to pass it on to the follow-up calls. The answer names the file as `driveId` and `itemId` (not `parentReference.driveId` and `id` as a `driveItem` does); to list a shared folder, pass them to `list-folder-files` as its drive id and item id.',
+    'Resolve a OneDrive / SharePoint sharing URL (a "Copy link" address someone sent you) to the file it points at, returning `driveId` + `itemId` ready to feed `get-drive-item`, `download-drive-item-content`, `convert-drive-item-*`, `extract-drive-item-images`, and the rest of the `*-drive-item` family. It encodes the URL to the Graph `/shares/{token}` share token (`u!<base64url>` per [shares-get](https://learn.microsoft.com/en-us/graph/api/shares-get)) and fetches `/shares/{token}/driveItem` in ONE call (basic token, `Files.Read.All`) — a raw sharing URL carries no ids, so this is the entry point into the drive-item family from a shared link. Accepts any `*.sharepoint.com` URL (tenant + `*-my.sharepoint.com` personal OneDrive) and Microsoft\'s short-link host `1drv.ms`. **It redeems the link for the request**: Graph gives no access to a sharing link that you did not open before (a file that a colleague sent in a Teams chat, a link in a mail body), so the read carries `Prefer: redeemSharingLinkIfNecessary`. Graph guarantees that access only for the duration of the request, and the command never asks for durable access (`redeemSharingLink`). When Graph still answers `accessDenied`, the link is not open to you: open it in a browser with the same account, or ask the owner to share the file with you. **Cross-tenant links work too**: when the URL belongs to a tenant you are only a GUEST in, your home token cannot read its SharePoint (Graph answers `invalidAudienceUri` — it cannot mint a SharePoint token for a foreign tenant), so this command identifies the owning tenant from the URL host and retries with a guest token automatically, then returns that tenant as `tenantId` — see `responseShape` for how to pass it on to the follow-up calls. The answer names the file as `driveId` and `itemId` (not `parentReference.driveId` and `id` as a `driveItem` does); to list a shared folder, pass them to `list-folder-files` as its drive id and item id.',
   category: 'drive',
   graphMethod: 'GET',
   graphPathTemplate: '/shares/(u!<base64url> of {url})/driveItem',

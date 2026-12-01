@@ -50,6 +50,25 @@ workbook of 1.6 MB took 1,603 seconds.
 - This applies to each command that converts a workbook: a drive item, a mail,
   calendar or group post attachment, a zip entry, a local file and the diffs.
 
+### Changed: resolve-drive-share-link redeems the link for the request
+
+- `resolve-drive-share-link` answered `accessDenied` for a sharing link to a
+  file in the OneDrive of a colleague: a file sent in a Teams chat, or a link
+  in a mail body. Graph gives no access through `/shares/{token}/driveItem`
+  until the user redeems the link.
+- The read of `/shares/{token}/driveItem` now carries the header
+  `Prefer: redeemSharingLinkIfNecessary`. Graph redeems the link when that is
+  necessary, and guarantees the access only for the duration of the request.
+  The command never sends `redeemSharingLink`, which gives durable access.
+- This is the one read command with an effect in Microsoft 365: Graph can
+  record that you used the link, as it does when you open the link in a
+  browser.
+- The guest read of a link in a partner tenant sends no such header.
+- When Graph still answers `accessDenied`, the error text says that the link
+  is not open to the signed-in user, keeps the words of Graph, and tells you to
+  open the link in a browser with the same account or to ask the owner. The
+  error code stays `accessDenied`.
+
 ### Changed since ask-marcel-office-cli 2.8.0
 
 If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
