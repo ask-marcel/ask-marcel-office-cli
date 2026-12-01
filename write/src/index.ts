@@ -27,6 +27,7 @@ import { gatedCommandsFor } from './composition/write-library-commands.ts';
 export type { Result } from '@ask-marcel/office-core/domain/result.ts';
 export { createWriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
 export type { WriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
+export type { TokenSourceOptions } from '@ask-marcel/office-core/composition/token-source.ts';
 export type { TokenSource } from '@ask-marcel/office-core/use-cases/ports/token-source.ts';
 
 /** A write command: its meta and its run on the write graph. */

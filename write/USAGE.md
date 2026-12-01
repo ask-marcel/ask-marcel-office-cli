@@ -696,9 +696,9 @@ if (draft?.ok) console.log(draft.value);
 | `commands` | Each of the 47 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
 | `createWriteCommands({ enable })` | The same registry for a program that chooses in code: the commands of `enable` are on, in addition to the file and the variable. |
 | `createWriteGraph(tokens)` | The write graph over a `TokenSource`: the basic token, with `get`, `post`, `patch`, `put` and `delete`. |
-| `createEnvThenHelperTokenSource()` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
-| `createWriteClient()` | `createWriteGraph(createEnvThenHelperTokenSource())`, the graph that the bin uses. |
-| `Command`, `WriteGraph`, `TokenSource`, `Result` | The types of the values above. |
+| `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
+| `createWriteClient(options?)` | `createWriteGraph(createEnvThenHelperTokenSource(options))`, the graph that the bin uses. |
+| `Command`, `WriteGraph`, `TokenSource`, `TokenSourceOptions`, `Result` | The types of the values above. |
 
 `meta.effect` is `draft` for the mail-draft operations, `transient-upload` for
 the PDF conversions, `mail-state` for the mail state changes, `task-write` for
@@ -729,6 +729,23 @@ const draft = await commands['create-mail-draft']?.execute(createWriteClient(), 
 `enable` takes command names, group names or `all`, as a list or as text with
 commas. A name that is not one of them is an error
 (`write_commands_value_invalid`) at the first run of a command with a switch.
+
+### No browser in a program: `interactive`
+
+`createEnvThenHelperTokenSource` and `createWriteClient` take
+`{ interactive?: boolean }` (the type `TokenSourceOptions`):
+
+```ts
+const graph = createWriteClient({ interactive: false });
+```
+
+| Value | What the token helper does |
+|:--|:--|
+| `false` | It gets no terminal. It opens no browser and waits for no person. It stops after 90 seconds at most. A token that it cannot renew alone is the error `not_authenticated`. |
+| `true` | It gets the terminal of your program and 13 minutes. If that terminal is a TTY, it can open a browser for the sign-in. |
+| not given | `process.stdin.isTTY === true`, the same as the bin. |
+
+The variable `ASKMARCEL_TOKEN_BASIC` still comes first: with it, no helper runs.
 
 ## Your own token
 
