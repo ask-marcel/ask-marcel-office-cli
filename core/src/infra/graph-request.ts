@@ -5,7 +5,7 @@ import { err, ok } from '../domain/result.ts';
 import type { TenantId } from '../domain/tenant-id.ts';
 import type { TokenError, TokenSource } from '../use-cases/ports/token-source.ts';
 import type { HttpMethod, TimeoutTier } from './network-error.ts';
-import { REQUEST_TIMEOUT_MS, networkErrorMessage, timeoutLabelFor, timeoutMsFor } from './network-error.ts';
+import { REQUEST_TIMEOUT_MS, networkErrorMessage, requestTarget, timeoutLabelFor, timeoutMsFor } from './network-error.ts';
 
 /*
  * The private request core the read graph (read-graph.ts) and the write graph
@@ -285,7 +285,7 @@ const createGraphRequestCore = (tokens: TokenSource, fetchFn: FetchFn): GraphReq
       if (!sent.value.ok) return err(await apiErrorFrom(sent.value, url));
       return ok(await (request.readBody ?? ((res: Response): Promise<unknown> => res.json()))(sent.value));
     } catch (e: unknown) {
-      return err(wrapNetworkError(e, method, `${path}${tierLabel(tier)}`, 'json'));
+      return err(wrapNetworkError(e, method, `${requestTarget(path)}${tierLabel(tier)}`, 'json'));
     }
   };
 
@@ -321,7 +321,7 @@ const createGraphRequestCore = (tokens: TokenSource, fetchFn: FetchFn): GraphReq
       if (!res.ok) return err(await apiErrorFrom(res, url));
       return ok(await inlined(res));
     } catch (e: unknown) {
-      return err(wrapNetworkError(e, 'GET', `${path} (binary)`, 'binary'));
+      return err(wrapNetworkError(e, 'GET', `${requestTarget(path)} (binary)`, 'binary'));
     }
   };
 
@@ -330,7 +330,7 @@ const createGraphRequestCore = (tokens: TokenSource, fetchFn: FetchFn): GraphReq
     try {
       host = new URL(url).host;
     } catch {
-      return err({ type: 'network_error', message: `fetchUrl rejected: invalid URL ${url}` });
+      return err({ type: 'network_error', message: `fetchUrl rejected: invalid URL ${requestTarget(url)}` });
     }
     if (!isAllowedFetchUrlHost(host)) {
       return err({ type: 'network_error', message: `fetchUrl rejected: host ${host} not in Microsoft allow-list` });
@@ -345,7 +345,7 @@ const createGraphRequestCore = (tokens: TokenSource, fetchFn: FetchFn): GraphReq
       if (!res.ok) return err(await apiErrorFrom(res, url));
       return ok(await inlined(res));
     } catch (e: unknown) {
-      return err(wrapNetworkError(e, 'GET', `${url} (CDN follow)`, 'binary'));
+      return err(wrapNetworkError(e, 'GET', `${requestTarget(url)} (CDN follow)`, 'binary'));
     }
   };
 

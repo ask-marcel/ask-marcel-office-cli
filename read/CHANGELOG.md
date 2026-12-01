@@ -82,6 +82,13 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
   adds a `note` that says that the cut is client-side and gives the number of
   items that Graph returned. With no `--top`, the answer is not changed.
 
+### Fixed: JSON files, Outlook links and the text of a network error
+
+- The text of a network error names the method, the host and the path of the
+  request, and never the query. Before, a failed download gave the full URL
+  with its temporary access value (`tempauth`), and a failed listing gave the
+  cursor and the search words of the request.
+
 ### Fixed: zip images and the MCP parameter keys (QA of 2026-11-16)
 
 - `convert-local-file-to-markdown --include-images true` on a `.zip` printed

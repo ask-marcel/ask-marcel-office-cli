@@ -42,6 +42,13 @@ export const networkErrorMessage = (e: unknown, label: string, timeoutLabel: str
   return `${base} (${label}) — transient; retry once before treating as permanent`;
 };
 
+// A download URL holds a temporary access value in its query (`tempauth`), and
+// a next-page link holds a cursor and the search words of the user. The text of
+// an error and a log line name the request by its host and its path only (QA
+// report N-1): this cuts the query from a URL, from a Graph path, and from a
+// text that is not a URL.
+export const requestTarget = (address: string): string => address.replace(/\?.*/s, '');
+
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 export type TimeoutTier = 'json' | 'binary';
 

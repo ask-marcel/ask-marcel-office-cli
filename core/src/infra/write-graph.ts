@@ -6,7 +6,7 @@ import type { PatchOptions, WriteGraph, WriteOptions } from '../use-cases/ports/
 import type { TokenSource } from '../use-cases/ports/token-source.ts';
 import type { FetchFn, GraphError, GraphRequestCore } from './graph-request.ts';
 import { apiErrorFrom, createGraphRequestCore, GRAPH_ROOT, isAllowedFetchUrlHost, wrapNetworkError } from './graph-request.ts';
-import { REQUEST_TIMEOUT_MS, timeoutMsFor } from './network-error.ts';
+import { REQUEST_TIMEOUT_MS, requestTarget, timeoutMsFor } from './network-error.ts';
 import { cancelUnsigned, uploadChunks } from './upload-chunks.ts';
 import { createAttachmentUpload } from './attachment-upload.ts';
 
@@ -44,7 +44,7 @@ const simplePut = async (core: GraphRequestCore, path: string, body: Uint8Array,
     if (!sent.value.ok) return err(await apiErrorFrom(sent.value, url));
     return ok(await readWriteAnswer(sent.value));
   } catch (e: unknown) {
-    return err(wrapNetworkError(e, 'PUT', path, 'binary'));
+    return err(wrapNetworkError(e, 'PUT', requestTarget(path), 'binary'));
   }
 };
 
@@ -106,7 +106,7 @@ const deleteWith = async (core: GraphRequestCore, path: string, options?: WriteO
     if (!sent.value.ok) return err(await apiErrorFrom(sent.value, url));
     return ok(undefined);
   } catch (e: unknown) {
-    return err(wrapNetworkError(e, 'DELETE', path, 'json'));
+    return err(wrapNetworkError(e, 'DELETE', requestTarget(path), 'json'));
   }
 };
 
