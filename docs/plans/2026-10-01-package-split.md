@@ -348,7 +348,8 @@ For a tier (basic, elevated, chatsvcagg, ic3, or guest for one partner tenant):
    fixed arguments are appended; never parsed as a shell string); the locator file
    `~/.ask-marcel/token-helper.json` (`{ execPath, entry, version }`, non-secret, written by auth on
    every run, so read and write spawn `execPath entry` and neither PATH nor the shebang matters, which
-   also covers npx and GUI-launched MCP clients); a PATH lookup (PATHEXT-aware on Windows, where a
+   also covers npx and GUI-launched MCP clients; an auth bin built with `bun build --compile` writes
+   `{ execPath, compiled: true, version }` instead, and read and write spawn `execPath token`); a PATH lookup (PATHEXT-aware on Windows, where a
    `.cmd` shim is resolved to its script and run with `node`, never through a shell). Nothing found:
    `token_helper_unavailable`, remedy "install @ask-marcel/office-auth or set the tier's variable".
 3. Called as `<helper> --tier <tier> [--tenant <guid>] [--reject <fingerprint>]`. One JSON line on
