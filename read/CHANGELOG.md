@@ -69,6 +69,19 @@ fills them with the bin names of the packages: the `message` of each error, the
 texts of `meta`, and the `note` of an answer. The other fields of an answer are
 data from Microsoft 365 and do not change.
 
+### Added: the local commands in the library
+
+`executeLocal` of `convert-local-file-to-markdown` and
+`extract-local-file-images` asked for a full file system, with the functions
+that write and delete, and the library exported none.
+
+- `executeLocal` now takes a `ReadOnlyFileSystem`: an object with `readBytes`
+  only. The two commands used no other function.
+- The library exports `createLocalFileReader()`, which reads with the file API
+  of the runtime (Bun or Node), and the type `ReadOnlyFileSystem`.
+- `execute` of these two commands returns an error that names
+  `executeLocal(createLocalFileReader(), params)`.
+
 ### Changed since ask-marcel-office-cli 2.8.0
 
 If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:

@@ -312,7 +312,7 @@ const drives = await commands['list-drives']?.execute(graph, {});
 if (drives?.ok) console.log(drives.value);
 ```
 
-The library exports four values and five types:
+The library exports five values and six types:
 
 - `commands`: the 205 read commands, each on the read graph alone;
 - `createReadGraph(tokens)`: the read graph over a token source (every token
@@ -321,8 +321,10 @@ The library exports four values and five types:
   else the token helper of `@ask-marcel/office-auth`;
 - `createReadClient(options?)`: the two above together, the same read graph that
   the bin uses;
-- the types `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions` and
-  `Result`.
+- `createLocalFileReader()`: the file reader for `executeLocal` of the two local
+  commands;
+- the types `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions`,
+  `ReadOnlyFileSystem` and `Result`.
 
 Each `execute` returns a `Result`: `{ ok: true, value }` or `{ ok: false, error }`.
 `@ask-marcel/office-read/commands.json` is the command manifest.
@@ -340,8 +342,22 @@ no terminal: it opens no browser, it waits for no person, and it stops after
 option, the value is `process.stdin.isTTY === true`, as for the bin.
 
 `convert-local-file-to-markdown` and `extract-local-file-images` read a file on
-your disk. The library exports no file system, so run these two commands from the
-bin. To give the library your own token, set a tier variable or
+your disk, not Graph. Call their `executeLocal` with the reader that the library
+exports:
+
+```ts
+import { commands, createLocalFileReader } from '@ask-marcel/office-read';
+
+const markdown = await commands['convert-local-file-to-markdown']?.executeLocal?.(createLocalFileReader(), { path: './report.docx' });
+```
+
+`executeLocal` takes a `ReadOnlyFileSystem`: an object with one function,
+`readBytes(path)`, which returns `{ ok: true, value: bytes }` or
+`{ ok: false, error: { type: 'not_found' } }`. It has no function that writes
+or deletes, so you can also give a reader of your own. `execute` of these two
+commands returns an error that tells you to call `executeLocal`.
+
+To give the library your own token, set a tier variable or
 `ASKMARCEL_TOKEN_COMMAND` (see the
 [usage guide](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/USAGE.md)).
 

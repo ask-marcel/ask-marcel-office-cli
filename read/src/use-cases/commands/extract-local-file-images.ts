@@ -4,12 +4,11 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
-import type { FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 import { extractImagesFromBytes } from './image-extraction.ts';
 import type { Converters } from '../ports/converters.ts';
-import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
+import type { ReadCommand, ReadOnlyFileSystem } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 
 /**
  * Extract embedded images from a file ON DISK — the local sibling of
@@ -29,7 +28,7 @@ const FETCH_HINT = 'The file is already on disk — read it directly with a visi
 
 const createExecuteLocal =
   (converters: Converters): NonNullable<ReadCommand['executeLocal']> =>
-  async (fs: FileSystem, params: Record<string, string>): Promise<Result<unknown, GraphError>> => {
+  async (fs: ReadOnlyFileSystem, params: Record<string, string>): Promise<Result<unknown, GraphError>> => {
     const parsed = schema.safeParse(params);
     if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
     const { path } = parsed.data;
@@ -47,7 +46,8 @@ const execute = async (_graph: ReadGraph, _params: Record<string, string>): Prom
   err({
     type: 'api_error',
     status: 400,
-    message: 'extract-local-file-images reads the local filesystem, not Graph — call executeLocal(fs, params) with a FileSystem (the CLI wires this automatically).',
+    message:
+      'extract-local-file-images reads a file on your disk, not Graph. Call `executeLocal(createLocalFileReader(), params)`: the read library exports `createLocalFileReader`. The CLI does this itself.',
   });
 
 const meta: ReadCommandMeta = {

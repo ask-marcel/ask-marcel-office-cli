@@ -320,7 +320,8 @@ else console.error(result?.error);
 | `createReadGraph(tokens)` | The read graph over a `TokenSource`. Its POST reaches only `/search/query` and `/me/calendar/getSchedule`. |
 | `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
 | `createReadClient(options?)` | `createReadGraph(createEnvThenHelperTokenSource(options))`, the graph that the bin uses. |
-| `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions`, `Result` | The types of the values above. |
+| `createLocalFileReader()` | The file reader for `executeLocal` of `convert-local-file-to-markdown` and `extract-local-file-images`. It reads the bytes of a file and writes nothing. |
+| `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions`, `ReadOnlyFileSystem`, `Result` | The types of the values above. |
 
 The command manifest is a JSON subpath:
 
@@ -337,8 +338,20 @@ fields of an answer are data from Microsoft 365, and the library does not
 change them.
 
 `convert-local-file-to-markdown` and `extract-local-file-images` read a file on
-your disk. The library exports no file system, so run these two commands from
-the bin.
+your disk, not Graph. Call their `executeLocal` with the reader that the library
+exports:
+
+```ts
+import { commands, createLocalFileReader } from '@ask-marcel/office-read';
+
+const markdown = await commands['convert-local-file-to-markdown']?.executeLocal?.(createLocalFileReader(), { path: './report.docx' });
+```
+
+`executeLocal` takes a `ReadOnlyFileSystem`: an object with one function,
+`readBytes(path)`, which returns `{ ok: true, value: bytes }` or
+`{ ok: false, error: { type: 'not_found' } }`. It has no function that writes
+or deletes, so you can also give a reader of your own. `execute` of these two
+commands returns an error that tells you to call `executeLocal`.
 
 ### No browser in a program: `interactive`
 
