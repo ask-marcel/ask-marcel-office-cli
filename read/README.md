@@ -326,6 +326,11 @@ The library exports four values and five types:
 
 Each `execute` returns a `Result`: `{ ok: true, value }` or `{ ok: false, error }`.
 `@ask-marcel/office-read/commands.json` is the command manifest.
+The texts of a command name the bins of the packages, for example
+`ask-marcel-office-auth login`: the `message` of an error, the texts of `meta`
+and the `note` of an answer hold no placeholder such as `{auth-bin}`. The other
+fields of an answer are data from Microsoft 365, and the library does not
+change them.
 
 A program with no person at a terminal passes `{ interactive: false }` to
 `createReadClient` or `createEnvThenHelperTokenSource`. The token helper then gets

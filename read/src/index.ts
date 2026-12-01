@@ -2,7 +2,8 @@
  * Public library API of the read package (dist/index.js and dist/index.d.ts),
  * F3 of the package split:
  *
- * - `commands`: the read commands, each on the read graph alone;
+ * - `commands`: the read commands, each on the read graph alone, with the bin
+ *   names of the packages in their texts;
  * - `createReadGraph(tokens)`: the read graph (every read tier, the chat
  *   substrate and a POST that reaches only the two query endpoints) over a
  *   token source;
@@ -28,6 +29,6 @@ export type { TokenSource } from '@ask-marcel/office-core/use-cases/ports/token-
 /** A read command: its meta and its run on the read graph. */
 export type Command = CoreCommand<ReadGraph>;
 
-export { commands } from './composition/read-commands.ts';
+export { libraryCommands as commands } from './composition/read-library-commands.ts';
 export { createEnvThenHelperTokenSource } from './composition/read-token-source.ts';
 export { createReadClient } from './composition/read-client.ts';
