@@ -31,8 +31,13 @@ import { AUTH_PACKAGE_NAMES } from './auth-package-names.ts';
  */
 
 // Where the helper lives, written next to the token cache on every run so read
-// and write can spawn `execPath entry` without PATH. Holds no secret.
-export type TokenHelperLocation = { readonly execPath: string; readonly entry: string; readonly version: string };
+// and write can spawn it without PATH: `execPath entry` for a bin that runs
+// from a script, `execPath token` for a compiled bin. Holds no secret.
+export type TokenHelperLocation =
+  | { readonly execPath: string; readonly entry: string; readonly version: string }
+  | { readonly execPath: string; readonly compiled: true; readonly version: string };
+
+const LOCATION_KEYS = ['execPath', 'entry', 'compiled', 'version'] as const;
 
 export type BrowserLadderOptions = {
   readonly cachePath: string;
@@ -75,11 +80,13 @@ const writeStdout = (line: string): void => {
 };
 
 // The file is read as whatever it holds: `null`, a number or an array left by
-// hand or by another tool is a stale locator, never a crash.
+// hand or by another tool is a stale locator, never a crash. Each key of the
+// two forms is compared, so a change of form is a change of location.
 const sameLocation = (a: unknown, b: TokenHelperLocation): boolean => {
   if (typeof a !== 'object' || a === null) return false;
-  const held = a as Partial<TokenHelperLocation>;
-  return held.execPath === b.execPath && held.entry === b.entry && held.version === b.version;
+  const held = a as Partial<Record<(typeof LOCATION_KEYS)[number], unknown>>;
+  const wanted = b as Partial<Record<(typeof LOCATION_KEYS)[number], unknown>>;
+  return LOCATION_KEYS.every((key) => held[key] === wanted[key]);
 };
 
 // Best effort: a home the helper cannot write to costs the locator, not the token.
