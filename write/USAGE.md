@@ -367,6 +367,8 @@ from Outlook.
 ```sh
 ask-marcel-office-write create-calendar-draft --subject "Budget review" --start 2026-11-20T14:00 --end 2026-11-20T15:00 --planned-attendees "a@example.com; b@example.com" --teams true --dry-run
 ask-marcel-office-write create-calendar-draft --subject "Offsite" --start 2026-11-23 --end 2026-11-25 --all-day true --body-file ./agenda.txt
+ask-marcel-office-write create-calendar-draft --subject "Team sync" --start 2026-12-07T09:00 --end 2026-12-07T09:30 --repeat weekly --days monday,wednesday --until 2027-03-31
+ask-marcel-office-write update-calendar-draft --event-id "AAMkAD..." --count 10
 ask-marcel-office-write update-calendar-draft --event-id "AAMkAD..." --start 2026-11-20T15:00 --end 2026-11-20T16:00
 ask-marcel-office-write update-calendar-draft --event-id "AAMkAD..." --planned-attendees "c@example.com"
 ask-marcel-office-write delete-calendar-draft --event-id "AAMkAD..." --dry-run
@@ -395,6 +397,16 @@ ask-marcel-office-write delete-calendar-draft --event-id "AAMkAD..." --dry-run
 6. `--location`, `--show-as`, `--categories` and `--reminder <minutes>`
    (`none` turns it off) set the other fields. An empty `--location` or
    `--categories` removes it.
+7. `--repeat daily|weekly|monthly|yearly` makes a series. `--interval <1-99>`
+   (default 1) gives the number of days, weeks, months or years from one date
+   to the next. A weekly series needs `--days`, a list of English days such as
+   `monday,wednesday`. A monthly series repeats on the day of the month of the
+   start, and a yearly series on the day and the month of the start. The
+   series starts on the day of the start, in the time zone of the mailbox.
+   `--until <YYYY-MM-DD>` gives the last day, and `--count <1-999>` the number
+   of dates. With neither, the series has no end. Each bad combination, for
+   example `--until` with `--count`, is refused before any write. Patterns such
+   as "the second Tuesday of the month" are not available.
 
 To send the invitation: open the event in Outlook, copy the addresses of the
 "Planned attendees" line into the attendee field, and select Send. After that,
@@ -410,13 +422,29 @@ refuse, before any write:
 - an event with one attendee or more (`calendar_draft_has_attendees`): a change
   could send them an update, and a delete a cancellation.
 - an event of which you are not the organizer (`not_calendar_organizer`).
-- a part of a series (`calendar_series`). The CLI makes no series.
+- one date of a series, an occurrence or an exception (`calendar_series`).
+  The refusal gives the id of the series. To change one date, use Outlook.
 - an event whose subject does not start with `[DRAFT] `
   (`calendar_draft_prefix_missing`). Remove the prefix in Outlook when the
   meeting is no longer a draft.
 
 Each run reads the event again just before its write and passes over an event
 that changed or got attendees after the plan.
+
+A series has one event id, the id of its series master. A change or a delete
+of the series master changes or deletes all the dates of the series:
+
+- `update-calendar-draft` changes only the recurrence flags that you give. For
+  example, `--until` alone changes the last day and keeps the pattern and the
+  days. A new `--start` moves the first day of the series, and the day of a
+  monthly or yearly series. `--repeat` on a single draft makes it a series,
+  and `--repeat none` makes a series a single event. A recurrence flag other
+  than `--repeat` on a single draft is refused (`calendar_repeat_missing`).
+- The undo of `update-calendar-draft` writes the recurrence of before back.
+- The undo of `delete-calendar-draft` makes the series again from the run
+  journal, with the same pattern and range. It is a new series: the changes of
+  single dates (a moved or deleted date) and the old Teams link are lost, and
+  the result of the undo says so in `now.lost`.
 
 ## Planner
 

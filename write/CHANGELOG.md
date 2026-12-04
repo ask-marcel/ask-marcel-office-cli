@@ -6,6 +6,26 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: recurring calendar drafts
+
+- `create-calendar-draft` and `update-calendar-draft` get `--repeat
+  daily|weekly|monthly|yearly|none`, `--interval <1-99>`, `--days <list>`
+  (weekly only), `--until <YYYY-MM-DD>` and `--count <1-999>`. A monthly
+  series repeats on the day of the start, and a yearly series on the day and
+  the month of the start. The series starts on the day of the start, in the
+  time zone of the mailbox. Each bad combination of the flags is refused
+  before any write.
+- `update-calendar-draft` and `delete-calendar-draft` accept a series master
+  and change or delete the whole series. They still refuse one date of a
+  series (`calendar_series`), and the refusal gives the id of the series.
+- `update-calendar-draft` changes only the recurrence flags that you give. A
+  new `--start` moves the first day of the series. `--repeat none` makes a
+  series a single event.
+- The undo of a create deletes the series, the undo of an update writes the
+  recurrence of before back, and the undo of a delete makes the series again
+  with the same pattern and range. The changes of single dates and the old
+  Teams link are lost, and the result of the undo says so in `now.lost`.
+
 ### Added: write commands are off by default
 
 - Each command that changes Microsoft 365 is off until you turn it on. The 3

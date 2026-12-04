@@ -145,15 +145,16 @@ before the checks of the command, and its text goes into `--body-content`,
 
 | Kind | Change | What the check compares | What the undo does |
 |:--|:--|:--|:--|
-| `delete-created-calendar-draft` | create a calendar draft | the guard (below), the fields that the run set and the body text that it wrote | deletes the event |
-| `restore-calendar-draft-fields` | update a calendar draft | the guard, the fields that the run set and the body text that it wrote | writes the fields of before back (the body of before as HTML, with its Teams block) |
-| `recreate-calendar-draft` | delete a calendar draft | none | creates the event again from the copy in the journal, with the mark (new id) |
+| `delete-created-calendar-draft` | create a calendar draft | the guard (below), the fields that the run set (with the recurrence) and the body text that it wrote | deletes the event, or the whole series |
+| `restore-calendar-draft-fields` | update a calendar draft | the guard, the fields that the run set (with the recurrence) and the body text that it wrote | writes the fields of before back (the body of before as HTML, with its Teams block, and the recurrence of before, or `null` for a single event) |
+| `recreate-calendar-draft` | delete a calendar draft | none | creates the event again from the copy in the journal, with the mark (new id). A series comes back with the same recurrence, and `now.lost` says that the changes of single dates and the old Teams link are lost |
 
 The guard (`write/src/use-cases/commands/calendar-draft-reader.ts`) reads the
 event with its hidden mark, an extended property of this CLI
 (`String {6b1f3c2e-9d47-4e8a-a5c1-3f20d7b9e461} Name askMarcelCalendarDraft`).
 It refuses an event with no mark, with one attendee or more, of another
-organizer, of a series, or with no prefix `[DRAFT] `. In a check, a refusal of
+organizer, one date of a series (an occurrence or an exception), or with no
+prefix `[DRAFT] `. It accepts a series master. In a check, a refusal of
 the guard is `changed`: the undo never changes or deletes a meeting with
 attendees. The mark stays on the event, so the guard needs no run journal and
 holds after 30 days.

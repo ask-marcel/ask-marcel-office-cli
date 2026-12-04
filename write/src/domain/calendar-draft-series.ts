@@ -5,7 +5,7 @@ import { z } from 'zod';
  * patterns: daily, weekly on given days, monthly on the day of the start
  * (`absoluteMonthly`) and yearly on the day and the month of the start
  * (`absoluteYearly`). The series starts on `startDate`, a day in the time zone
- * of the recurrence, and ends on a day, after a count of dates, or never.
+ * of the recurrence. It ends on a day, after a count of dates, or never.
  */
 
 /** How a series of this CLI repeats. */

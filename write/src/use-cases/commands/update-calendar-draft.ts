@@ -21,12 +21,13 @@ import { readTimeZone } from './todo-reader.ts';
 
 /*
  * Changes the fields of a calendar draft that create-calendar-draft made. The
- * plan reads the event first and refuses, before any write, an event with
- * attendees, with no mark, with no prefix "[DRAFT] ", of another organizer,
- * or one date of a series. A new body text keeps the planned attendees and the
- * Teams link of before, and new planned attendees keep the text. On a series,
- * the recurrence flags change only what they give. The undo writes the fields
- * of before back, only if the event did not change after the run.
+ * plan reads the event first. Before any write, it refuses an event with
+ * attendees, with no mark, with no prefix "[DRAFT] ", or of another organizer.
+ * It also refuses one date of a series. A new body text keeps the planned
+ * attendees and the Teams link of before, and new planned attendees keep the
+ * text. On a series, the recurrence flags change only what they give. The undo
+ * writes the fields of before back, only if the event did not change after
+ * the run.
  */
 
 const schema = z.object({ eventId: z.string().min(1), ...draftFieldShape });
@@ -47,7 +48,7 @@ const bodyChange = async (reads: GraphReads, draft: CalendarDraft, params: Draft
 
 const nothing: GraphError = { type: 'validation_error', code: 'nothing_to_update', message: 'Give at least one field to change, for example --subject or --start.' };
 
-// The time fields of the options, checked with the times and the all-day form of the event, and the recurrence merged with the series of before.
+// The time fields of the options, checked with the times and the all-day form of the event. The recurrence merges with the series of before.
 const timesOf = (params: DraftParams, draft: CalendarDraft, timeZone: string): Result<Record<string, unknown>, GraphError> => {
   const allDay = params.allDay === undefined ? draft.isAllDay : params.allDay === 'true';
   const times = timeFieldsOf(params, allDay, timeZone, draft);

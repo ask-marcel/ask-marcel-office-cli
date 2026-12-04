@@ -83,7 +83,7 @@ gives the reasons.
 | `ask-marcel-office-write remove-todo-task-attachment` | Removes a file attachment of a To Do task. |
 | `ask-marcel-office-write create-todo-list` | Creates a To Do list. |
 | `ask-marcel-office-write update-todo-list` | Gives a To Do list a new name. |
-| `ask-marcel-office-write create-calendar-draft` | Creates a DRAFT event with no attendees: the planned attendees go into the body as text. |
+| `ask-marcel-office-write create-calendar-draft` | Creates a DRAFT event, or a DRAFT series with `--repeat`, with no attendees: the planned attendees go into the body as text. |
 | `ask-marcel-office-write update-calendar-draft` | Changes the fields of a calendar draft that this CLI made. |
 | `ask-marcel-office-write delete-calendar-draft` | Deletes a calendar draft that this CLI made. |
 | `ask-marcel-office-write create-planner-bucket` | Adds a bucket to a Planner plan. |
@@ -127,9 +127,10 @@ state, a flag or categories get their old value, a new mail folder is deleted
 while it is empty, a new To Do task or step is
 deleted, and a deleted To Do task, step or attachment comes back with a new id.
 An attachment added to a draft is removed, and a removed one comes back from
-the run journal with a new id. A new calendar draft is deleted, an updated one
-gets its old fields back, and a deleted one comes back with a new id (and a new
-Teams link). A Planner change gets its old values back, a new bucket or task is
+the run journal with a new id. A new calendar draft or series is deleted, an
+updated one gets its old fields back, and a deleted one comes back with a new
+id (and a new Teams link). A deleted series comes back with the same pattern and
+range, but without the changes of its single dates. A Planner change gets its old values back, a new bucket or task is
 deleted, and a deleted task or empty bucket comes back with a new id.
 `delete-planner-bucket` refuses a bucket that has tasks: delete or move them
 first.
@@ -163,7 +164,9 @@ No command creates a plan or writes a comment.
 `create-calendar-draft` made (it has a hidden mark of this CLI), that has no
 attendees and the prefix `[DRAFT] `, and of which you are the organizer. They
 read the event first and refuse any other event before a write, so no update
-and no cancellation is sent.
+and no cancellation is sent. `create-calendar-draft --repeat` makes a series
+(daily, weekly, monthly or yearly). The two commands change or delete a whole
+series by the id of its series master, and refuse one date of a series.
 
 A PDF conversion of a file attachment uploads it to a temporary file in the
 `.ask-marcel-temp` folder of your OneDrive. Then it tries to delete that file. A
