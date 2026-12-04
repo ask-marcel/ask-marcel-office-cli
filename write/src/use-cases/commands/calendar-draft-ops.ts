@@ -31,6 +31,7 @@ export const DRAFT_FIELDS: ReadonlySet<string> = new Set([
   'reminderMinutesBeforeStart',
   'isOnlineMeeting',
   'onlineMeetingProvider',
+  'recurrence',
 ]);
 
 // The fields that Exchange changes on its own after a write (the Teams join block in the body, the provider of the link), so no undo check compares them.

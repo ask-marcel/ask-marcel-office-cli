@@ -5,6 +5,7 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { WriteCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import type { GraphReads, PlanWrite, WritePlan } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
 import { draftBodyText, htmlBodyWith, ownTextOf, plannedInBody, teamsBlockOf } from '../../domain/calendar-draft-body.ts';
+import { seriesOf } from '../../domain/calendar-draft-series.ts';
 import { parseGraphId } from '../../domain/graph-id.ts';
 import { CALENDAR_DRAFT_RESPONSE, DRAFT_BODY_FILE, EVENT_ID_OPTION } from './calendar-draft-texts.ts';
 import { updateDraftOp } from './calendar-draft-ops.ts';
@@ -12,7 +13,7 @@ import type { DraftParams } from './calendar-draft-options.ts';
 import { checkPlanned, DRAFT_FIELD_OPTIONS, draftFieldShape, plainFieldsOf, plannedParam, timeFieldsOf } from './calendar-draft-options.ts';
 import type { CalendarDraft } from './calendar-draft-reader.ts';
 import { readDraft, readHtmlBody } from './calendar-draft-reader.ts';
-import { RECURRENCE_TEMPLATE } from './calendar-draft-recurrence.ts';
+import { RECURRENCE_TEMPLATE, recurrenceFieldOf } from './calendar-draft-recurrence.ts';
 import { createBodyFilePlan } from './draft-body-file.ts';
 import { createExecute, parseParams } from './mail-state-command.ts';
 import { todoPlan } from './todo-batch.ts';
@@ -20,11 +21,12 @@ import { readTimeZone } from './todo-reader.ts';
 
 /*
  * Changes the fields of a calendar draft that create-calendar-draft made. The
- * plan reads the event first and refuses an event with attendees, with no
- * mark, with no prefix "[DRAFT] ", of a series, or of another organizer,
- * before any write. A new body text keeps the planned attendees and the Teams
- * link of before, and new planned attendees keep the text. The undo writes
- * the fields of before back, only if the event did not change after the run.
+ * plan reads the event first and refuses, before any write, an event with
+ * attendees, with no mark, with no prefix "[DRAFT] ", of another organizer,
+ * or one date of a series. A new body text keeps the planned attendees and the
+ * Teams link of before, and new planned attendees keep the text. On a series,
+ * the recurrence flags change only what they give. The undo writes the fields
+ * of before back, only if the event did not change after the run.
  */
 
 const schema = z.object({ eventId: z.string().min(1), ...draftFieldShape });
@@ -45,10 +47,14 @@ const bodyChange = async (reads: GraphReads, draft: CalendarDraft, params: Draft
 
 const nothing: GraphError = { type: 'validation_error', code: 'nothing_to_update', message: 'Give at least one field to change, for example --subject or --start.' };
 
-// The time fields of the options, checked with the times and the all-day form of the event.
+// The time fields of the options, checked with the times and the all-day form of the event, and the recurrence merged with the series of before.
 const timesOf = (params: DraftParams, draft: CalendarDraft, timeZone: string): Result<Record<string, unknown>, GraphError> => {
   const allDay = params.allDay === undefined ? draft.isAllDay : params.allDay === 'true';
-  return timeFieldsOf(params, allDay, timeZone, draft);
+  const times = timeFieldsOf(params, allDay, timeZone, draft);
+  if (!times.ok) return times;
+  const start = { day: (params.start ?? draft.start).slice(0, 10), moved: params.start !== undefined };
+  const recurrence = recurrenceFieldOf(params, seriesOf(draft.fields['recurrence']), start, timeZone);
+  return recurrence.ok ? ok({ ...times.value, ...recurrence.value }) : recurrence;
 };
 
 // The value of each field before the run: a field that Graph did not give is empty; the body is the HTML of before.
