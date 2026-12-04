@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /*
  * A series of calendar drafts and its Graph `recurrence`. This CLI makes four
  * patterns: daily, weekly on given days, monthly on the day of the start
@@ -59,3 +61,29 @@ export const graphRecurrenceOf = (series: Series, timeZone: string): Record<stri
     recurrenceTimeZone: timeZone,
   },
 });
+
+const REPEAT_OF = { daily: 'daily', weekly: 'weekly', absoluteMonthly: 'monthly', absoluteYearly: 'yearly' } as const;
+
+const rangeSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('endDate'), startDate: z.string(), endDate: z.string() }).loose(),
+  z.object({ type: z.literal('numbered'), startDate: z.string(), numberOfOccurrences: z.number() }).loose(),
+  z.object({ type: z.literal('noEnd'), startDate: z.string() }).loose(),
+]);
+
+const recurrenceSchema = z.object({
+  pattern: z.object({ type: z.enum(['daily', 'weekly', 'absoluteMonthly', 'absoluteYearly']), interval: z.number(), daysOfWeek: z.array(z.string()).optional() }).loose(),
+  range: rangeSchema,
+});
+
+const endOfRange = (range: z.infer<typeof rangeSchema>): SeriesEnd => {
+  if (range.type === 'endDate') return { kind: 'until', day: range.endDate };
+  return range.type === 'numbered' ? { kind: 'count', count: range.numberOfOccurrences } : NO_END;
+};
+
+/** The series of a Graph `recurrence`; undefined for no recurrence, or for a pattern that this CLI does not make. */
+export const seriesOf = (recurrence: unknown): Series | undefined => {
+  const read = recurrenceSchema.safeParse(recurrence);
+  if (!read.success) return undefined;
+  const { pattern, range } = read.data;
+  return { repeat: REPEAT_OF[pattern.type], interval: pattern.interval, days: pattern.daysOfWeek ?? [], startDate: range.startDate, end: endOfRange(range) };
+};
