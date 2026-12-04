@@ -72,7 +72,40 @@ const FIELD_OPTIONS: ReadonlyArray<CommandOptionMeta> = [
     description: 'The categories, separated by commas: they replace the categories of before. An empty value removes all categories.',
   },
   { name: 'reminder', key: 'reminder', required: false, description: 'The minutes of the reminder before the start, for example 15. `none` turns the reminder off.' },
+  {
+    name: 'repeat',
+    key: 'repeat',
+    required: false,
+    description:
+      'How the event repeats: `daily`, `weekly` (on the days of --days), `monthly` (on the day of the month of the start), `yearly` (on the day and the month of the start), or `none` for a single event. On a series, a change changes all its dates, and `none` makes it a single event.',
+    argumentHint: { kind: 'magicValue', values: ['daily', 'weekly', 'monthly', 'yearly', 'none'] },
+  },
+  {
+    name: 'interval',
+    key: 'interval',
+    required: false,
+    description: 'The number of days, weeks, months or years from one date of the series to the next, from 1 to 99. The default is 1.',
+  },
+  {
+    name: 'days',
+    key: 'days',
+    required: false,
+    description:
+      'The days of the week of a weekly series, separated by commas, for example "monday,wednesday". A weekly series must have them, and only a weekly series can have them.',
+  },
+  {
+    name: 'until',
+    key: 'until',
+    required: false,
+    description:
+      'The last day of the series: YYYY-MM-DD in the time zone of the mailbox. It must not be before the first day of the series. Not with --count. With no --until and no --count, the series has no end.',
+    argumentHint: { kind: 'iso8601' },
+  },
+  { name: 'count', key: 'count', required: false, description: 'The number of dates of the series, from 1 to 999. Not with --until.' },
 ];
+
+const RECURRENCE =
+  "recurrence?: { pattern: { type: 'daily', 'weekly', 'absoluteMonthly' or 'absoluteYearly' (from {repeat}), interval: {interval}, daysOfWeek?: [{days}], dayOfMonth?: <the day of the start>, month?: <the month of the start> }, range: { type: 'endDate', 'numbered' or 'noEnd', startDate: <the day of the start>, endDate?: '{until}', numberOfOccurrences?: {count}, recurrenceTimeZone: <time zone of the mailbox> } }";
 
 const REQUIRED = new Set(['subject', 'start', 'end']);
 
@@ -81,18 +114,17 @@ const RESPONSE =
 
 describe('the docs of the calendar draft commands', () => {
   it('give create-calendar-draft its required fields and --teams', () => {
-    expect(createMeta).toEqual({
+    expect(createMeta).toStrictEqual({
       ...{
         summary:
-          'Create a DRAFT event in your calendar: the subject gets the prefix "[DRAFT] ", and the event has NO attendees, so no invitation is sent. The planned attendees go into the body as text only. --teams true adds a Teams link. You send the invitation yourself from Outlook.',
+          'Create a DRAFT event in your calendar, or a DRAFT series with --repeat: the subject gets the prefix "[DRAFT] ", and the event has NO attendees, so no invitation is sent. The planned attendees go into the body as text only. --teams true adds a Teams link. You send the invitation yourself from Outlook.',
         category: 'calendar',
         graphMethod: 'POST',
         graphPathTemplate: '/me/events',
         graphDocsUrl: 'https://learn.microsoft.com/en-us/graph/api/user-post-events',
         example:
           '{write-bin} create-calendar-draft --subject "Budget review" --start 2026-11-20T14:00 --end 2026-11-20T15:00 --planned-attendees "a@example.com; b@example.com" --teams true --dry-run',
-        bodyTemplate:
-          "{ subject: '[DRAFT] {subject}', start: { dateTime: '{start}:00', timeZone: <time zone of the mailbox> }, end: { dateTime: '{end}:00', timeZone: <time zone of the mailbox> }, body: { contentType: 'text', content: '{body}' (or the text of {body-file}), then a line 'Planned attendees (NOT invited): {planned-attendees}' }, isAllDay?: {all-day}, location?: { displayName: '{location}' }, showAs?: '{show-as}', categories?: [{categories}], isReminderOn?: true, reminderMinutesBeforeStart?: {reminder}, isOnlineMeeting?: true, onlineMeetingProvider?: 'teamsForBusiness' (with {teams} true), singleValueExtendedProperties: [<the mark of this CLI>] }",
+        bodyTemplate: `{ subject: '[DRAFT] {subject}', start: { dateTime: '{start}:00', timeZone: <time zone of the mailbox> }, end: { dateTime: '{end}:00', timeZone: <time zone of the mailbox> }, body: { contentType: 'text', content: '{body}' (or the text of {body-file}), then a line 'Planned attendees (NOT invited): {planned-attendees}' }, isAllDay?: {all-day}, location?: { displayName: '{location}' }, showAs?: '{show-as}', categories?: [{categories}], isReminderOn?: true, reminderMinutesBeforeStart?: {reminder}, isOnlineMeeting?: true, onlineMeetingProvider?: 'teamsForBusiness' (with {teams} true), ${RECURRENCE}, singleValueExtendedProperties: [<the mark of this CLI>] }`,
         effect: 'calendar-draft',
         undo: 'deletes the event, only if it has no attendees and the fields and the body text that the run set did not change',
         scopesRequired: ['Calendars.ReadWrite', 'MailboxSettings.Read'],
@@ -112,7 +144,7 @@ describe('the docs of the calendar draft commands', () => {
   });
 
   it('give update-calendar-draft the event and each field, none of them required', () => {
-    expect(updateMeta).toEqual({
+    expect(updateMeta).toStrictEqual({
       ...{
         summary:
           'Change the fields of a DRAFT event that create-calendar-draft made: the subject (it keeps the prefix "[DRAFT] "), the times, the location, the body, the planned attendees (as text) and the other options. An event with attendees is refused before any write, so no update or invitation is sent.',
@@ -121,8 +153,7 @@ describe('the docs of the calendar draft commands', () => {
         graphPathTemplate: '/me/events/{event-id}',
         graphDocsUrl: 'https://learn.microsoft.com/en-us/graph/api/event-update',
         example: '{write-bin} update-calendar-draft --event-id "AAMkAD..." --start 2026-11-20T15:00 --end 2026-11-20T16:00 --dry-run',
-        bodyTemplate:
-          "{ subject?: '[DRAFT] {subject}', start?: { dateTime: '{start}:00', timeZone: <time zone of the mailbox> }, end?: { dateTime: '{end}:00', timeZone: <time zone of the mailbox> }, isAllDay?: {all-day}, location?: { displayName: '{location}' }, body?: { contentType: 'text', content: '{body}' (or the text of {body-file}), then a line 'Planned attendees (NOT invited): {planned-attendees}' } (HTML with the Teams block of before on an online meeting), showAs?: '{show-as}', categories?: [{categories}], isReminderOn?: true or false, reminderMinutesBeforeStart?: {reminder} }",
+        bodyTemplate: `{ subject?: '[DRAFT] {subject}', start?: { dateTime: '{start}:00', timeZone: <time zone of the mailbox> }, end?: { dateTime: '{end}:00', timeZone: <time zone of the mailbox> }, isAllDay?: {all-day}, location?: { displayName: '{location}' }, body?: { contentType: 'text', content: '{body}' (or the text of {body-file}), then a line 'Planned attendees (NOT invited): {planned-attendees}' } (HTML with the Teams block of before on an online meeting), showAs?: '{show-as}', categories?: [{categories}], isReminderOn?: true or false, reminderMinutesBeforeStart?: {reminder}, ${RECURRENCE} (the series of before with only the flags given changed), or recurrence: null (with {repeat} none) }`,
         effect: 'calendar-draft',
         undo: 'writes the fields of before back, only if the event has no attendees and the fields and the body text that the run set did not change',
         scopesRequired: ['Calendars.ReadWrite', 'MailboxSettings.Read'],
@@ -133,7 +164,7 @@ describe('the docs of the calendar draft commands', () => {
   });
 
   it('put delete-calendar-draft on the delete class, with the limits of its undo', () => {
-    expect(deleteMeta).toEqual({
+    expect(deleteMeta).toStrictEqual({
       ...{
         summary:
           'Delete a DRAFT event that create-calendar-draft made. An event with attendees is refused before any write, so no cancellation is sent. The undo makes the event again from the run journal, with a new id and, for an online meeting, a new Teams link. Over MCP it runs on run-destructive-command.',
