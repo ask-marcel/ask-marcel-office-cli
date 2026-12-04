@@ -11,10 +11,10 @@ import { todoPlan } from './todo-batch.ts';
 
 /*
  * Deletes a calendar draft that create-calendar-draft made. The plan reads the
- * event first and refuses an event with attendees (its delete would send them
- * a cancellation), with no mark or no prefix "[DRAFT] ", one date of a series, or of
- * another organizer, before any write. The delete of a series master deletes
- * the whole series. The run journal keeps a copy of the event, so the undo can
+ * event first. Before any write, it refuses an event with attendees (its
+ * delete would send them a cancellation), with no mark or no prefix
+ * "[DRAFT] ", or of another organizer. It also refuses one date of a series.
+ * The delete of a series master deletes the whole series. The run journal keeps a copy of the event, so the undo can
  * make it again: Graph gives it a new id, and a new Teams link to an online
  * meeting. A series comes back with the same pattern and range.
  */

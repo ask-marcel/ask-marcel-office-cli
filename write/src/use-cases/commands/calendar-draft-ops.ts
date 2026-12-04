@@ -116,7 +116,7 @@ export const updateDraftOp = (draft: CalendarDraft, fields: Readonly<Record<stri
 
 const onlineOf = (draft: CalendarDraft): Record<string, unknown> => (draft.isOnlineMeeting ? { isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness' } : {});
 
-// The recurrence of a series master, as Graph gave it; a single event has none.
+// The recurrence of a series master, as Graph gave it. A single event has none.
 const seriesCopyOf = (draft: CalendarDraft): Record<string, unknown> => (draft.fields['recurrence'] ? { recurrence: draft.fields['recurrence'] } : {});
 
 /** The fields that make the event again: its text body without the old Teams block, a new Teams link if it had one, and its recurrence. */
