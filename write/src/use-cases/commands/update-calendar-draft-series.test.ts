@@ -116,3 +116,58 @@ describe('update-calendar-draft on a series', () => {
     expect(calendar.calls.filter((call) => !call.startsWith('GET'))).toEqual([]);
   });
 });
+
+const range = (fields: Record<string, unknown>): Record<string, unknown> => ({ ...fields, startDate: '2026-12-07', recurrenceTimeZone: CALENDAR_ZONE });
+
+const KEPT_ENDS: ReadonlyArray<[string, Record<string, unknown>, Record<string, unknown>]> = [
+  [
+    'an end day',
+    { pattern: WEEKLY.pattern, range: range({ type: 'endDate', endDate: '2026-12-31' }) },
+    { pattern: { type: 'weekly', interval: 3, daysOfWeek: ['monday', 'wednesday'] }, range: range({ type: 'endDate', endDate: '2026-12-31' }) },
+  ],
+  [
+    'a count',
+    { pattern: { type: 'absoluteYearly', interval: 1, dayOfMonth: 7, month: 12 }, range: range({ type: 'numbered', numberOfOccurrences: 4 }) },
+    { pattern: { type: 'absoluteYearly', interval: 3, dayOfMonth: 7, month: 12 }, range: range({ type: 'numbered', numberOfOccurrences: 4 }) },
+  ],
+  ['no end', { pattern: { type: 'daily', interval: 1 }, range: range({ type: 'noEnd' }) }, { pattern: { type: 'daily', interval: 3 }, range: range({ type: 'noEnd' }) }],
+];
+
+describe('an update that changes only --interval', () => {
+  it.each(KEPT_ENDS)('keeps the end of the series: %s', async (_name, recurrence, sent) => {
+    const calendar = series(recurrence);
+    const patched = patching(calendar);
+    expect(await runWrite(patched.graph, 'update-calendar-draft', { eventId: 'ev-s', interval: '3' })).toMatchObject({ done: 1 });
+    expect(patched.bodies).toStrictEqual([{ recurrence: sent }]);
+  });
+});
+
+describe('an update of a series that does not give --repeat', () => {
+  it('keeps a daily series daily with no days, and a weekly series with its days', async () => {
+    const daily = series({ pattern: { type: 'daily', interval: 2 }, range: range({ type: 'noEnd' }) });
+    const dailySent = patching(daily);
+    await runWrite(dailySent.graph, 'update-calendar-draft', { eventId: 'ev-s', count: '5' });
+    expect(dailySent.bodies).toStrictEqual([{ recurrence: { pattern: { type: 'daily', interval: 2 }, range: range({ type: 'numbered', numberOfOccurrences: 5 }) } }]);
+    const weekly = series(WEEKLY);
+    const weeklySent = patching(weekly);
+    await runWrite(weeklySent.graph, 'update-calendar-draft', { eventId: 'ev-s', count: '5' });
+    expect(weeklySent.bodies).toStrictEqual([
+      { recurrence: { pattern: { type: 'weekly', interval: 1, daysOfWeek: ['monday', 'wednesday'] }, range: range({ type: 'numbered', numberOfOccurrences: 5 }) } },
+    ]);
+  });
+});
+
+describe('an update of a series with a pattern that this CLI does not make', () => {
+  it('is refused before any write', async () => {
+    const calendar = series({ pattern: { type: 'relativeMonthly', interval: 1, daysOfWeek: ['tuesday'], index: 'second' }, range: range({ type: 'noEnd' }) });
+    const flags: ReadonlyArray<Record<string, string>> = [{ subject: 'Moved' }, { until: '2027-06-30' }, { repeat: 'monthly' }];
+    for (const flag of flags) {
+      expect((await runWrite(calendar.graph, 'update-calendar-draft', { eventId: 'ev-s', ...flag }))['error']).toMatchObject({
+        source: 'validation',
+        code: 'calendar_series_pattern_unknown',
+        message: '--event-id: the series repeats in a way that this CLI does not make. Change it in Outlook.',
+      });
+    }
+    expect(calendar.calls.filter((call) => !call.startsWith('GET'))).toEqual([]);
+  });
+});

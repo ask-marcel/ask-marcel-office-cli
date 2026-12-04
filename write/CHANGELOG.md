@@ -20,7 +20,8 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   series (`calendar_series`), and the refusal gives the id of the series.
 - `update-calendar-draft` changes only the recurrence flags that you give. A
   new `--start` moves the first day of the series. `--repeat none` makes a
-  series a single event.
+  series a single event. It refuses a series of a pattern that this CLI does
+  not make (`calendar_series_pattern_unknown`).
 - The undo of a create deletes the series, the undo of an update writes the
   recurrence of before back, and the undo of a delete makes the series again
   with the same pattern and range. The changes of single dates and the old
