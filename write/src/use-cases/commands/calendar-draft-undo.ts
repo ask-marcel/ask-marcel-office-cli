@@ -18,7 +18,9 @@ import { canonical, createTodoUndoHandler, notThere } from './todo-undo-handler.
  * attendees, is `changed`, so the undo never deletes or changes a meeting. The
  * check compares the fields that the run set, as Graph gave them back, and the
  * body text that the run wrote. The undo of a delete makes the event again:
- * Graph gives it a new id, and a new Teams link to an online meeting.
+ * Graph gives it a new id, and a new Teams link to an online meeting. A
+ * series comes back with the same pattern and range, as a new series: the
+ * undo says that the changes of single dates and the old Teams link are lost.
  */
 
 const fieldsSchema = z.record(z.string(), z.unknown()).refine((fields) => Object.keys(fields).every((key) => DRAFT_FIELDS.has(key)));
@@ -37,6 +39,9 @@ const checkDraft = async (reads: GraphReads, eventId: GraphId, set: Readonly<Rec
 };
 
 const idSchema = z.object({ id: z.string() });
+
+// What a series that the undo makes again does not get back.
+const LOST = { lost: 'the changes of single dates of the series, and the old Teams link of an online meeting' };
 
 /** The handler of each kind of undo of a calendar draft. */
 export const CALENDAR_UNDO_HANDLERS: UndoHandlers = {
@@ -57,7 +62,8 @@ export const CALENDAR_UNDO_HANDLERS: UndoHandlers = {
       const created = await graph.post('/me/events', { ...data.copy, singleValueExtendedProperties: [DRAFT_MARK] });
       if (!created.ok) return created;
       const event = idSchema.safeParse(created.value);
-      return event.success && isGraphId(event.data.id) ? ok({ now: { eventId: event.data.id } }) : err(unreadable('the event it made again'));
+      if (!event.success || !isGraphId(event.data.id)) return err(unreadable('the event it made again'));
+      return ok({ now: { eventId: event.data.id, ...(data.copy['recurrence'] === undefined ? {} : LOST) } });
     }
   ),
 };
