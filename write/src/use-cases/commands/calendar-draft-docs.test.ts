@@ -174,7 +174,7 @@ describe('the docs of the calendar draft commands', () => {
         graphDocsUrl: 'https://learn.microsoft.com/en-us/graph/api/event-delete',
         example: '{write-bin} delete-calendar-draft --event-id "AAMkAD..." --dry-run',
         effect: 'delete',
-        undo: 'makes the event again from the copy in the run journal: Graph gives it a new id, a new Teams link to an online meeting, and a plain-text body (the formatting of the body and the old Teams link are lost)',
+        undo: 'makes the event again from the copy in the run journal: Graph gives it a new id, a new Teams link to an online meeting, and a plain-text body (the formatting of the body and the old Teams link are lost). A series comes back with the same pattern and range, but the changes of single dates of the series are lost.',
         scopesRequired: ['Calendars.ReadWrite'],
       },
       options: [EVENT_ID],
