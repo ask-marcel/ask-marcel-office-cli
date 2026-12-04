@@ -5,6 +5,7 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { CommandOptionMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { draftSubject, plannedOf } from '../../domain/calendar-draft-body.ts';
 import { eventTimeOf, isEventTime, minuteOf } from '../../domain/calendar-draft-times.ts';
+import { RECURRENCE_OPTIONS, recurrenceShape } from './calendar-draft-recurrence.ts';
 import { BODY_FILE_FIELD, bodyFileOption } from './draft-body-file.ts';
 import { categoriesOf } from './set-mail-categories.ts';
 import { ADDRESS_RULE, refuseAddresses } from './parse-recipients.ts';
@@ -14,7 +15,8 @@ import { NONE } from './todo-task-options.ts';
  * The options of a calendar draft and their Graph fields. The times are in
  * the time zone of the mailbox. The planned attendees go into the body as text
  * only: no option gives the event attendees. An empty --location or
- * --categories removes it, and `--reminder none` turns the reminder off.
+ * --categories removes it, and `--reminder none` turns the reminder off. The
+ * recurrence options are in calendar-draft-recurrence.ts.
  */
 
 /** The values of `showAs` that Graph takes. */
@@ -37,6 +39,7 @@ export const draftFieldShape = {
   showAs: z.enum(SHOW_AS).optional(),
   categories: z.string().optional(),
   reminder: reminder.optional(),
+  ...recurrenceShape,
 };
 
 export type DraftParams = z.infer<z.ZodObject<typeof draftFieldShape>>;
@@ -135,4 +138,5 @@ export const DRAFT_FIELD_OPTIONS: ReadonlyArray<CommandOptionMeta> = [
   option('show-as', 'showAs', 'How the time shows in your calendar.', { kind: 'magicValue', values: SHOW_AS }),
   option('categories', 'categories', 'The categories, separated by commas: they replace the categories of before. An empty value removes all categories.'),
   option('reminder', 'reminder', 'The minutes of the reminder before the start, for example 15. `none` turns the reminder off.'),
+  ...RECURRENCE_OPTIONS,
 ];
