@@ -12,6 +12,7 @@ import type { DraftParams } from './calendar-draft-options.ts';
 import { checkPlanned, DRAFT_FIELD_OPTIONS, draftFieldShape, plainFieldsOf, plannedParam, timeFieldsOf } from './calendar-draft-options.ts';
 import type { CalendarDraft } from './calendar-draft-reader.ts';
 import { readDraft, readHtmlBody } from './calendar-draft-reader.ts';
+import { RECURRENCE_TEMPLATE } from './calendar-draft-recurrence.ts';
 import { createBodyFilePlan } from './draft-body-file.ts';
 import { createExecute, parseParams } from './mail-state-command.ts';
 import { todoPlan } from './todo-batch.ts';
@@ -90,8 +91,7 @@ const meta: WriteCommandMeta = {
   graphDocsUrl: 'https://learn.microsoft.com/en-us/graph/api/event-update',
   options: [EVENT_ID_OPTION, ...DRAFT_FIELD_OPTIONS],
   example: '{write-bin} update-calendar-draft --event-id "AAMkAD..." --start 2026-11-20T15:00 --end 2026-11-20T16:00 --dry-run',
-  bodyTemplate:
-    "{ subject?: '[DRAFT] {subject}', start?: { dateTime: '{start}:00', timeZone: <time zone of the mailbox> }, end?: { dateTime: '{end}:00', timeZone: <time zone of the mailbox> }, isAllDay?: {all-day}, location?: { displayName: '{location}' }, body?: { contentType: 'text', content: '{body}' (or the text of {body-file}), then a line 'Planned attendees (NOT invited): {planned-attendees}' } (HTML with the Teams block of before on an online meeting), showAs?: '{show-as}', categories?: [{categories}], isReminderOn?: true or false, reminderMinutesBeforeStart?: {reminder} }",
+  bodyTemplate: `{ subject?: '[DRAFT] {subject}', start?: { dateTime: '{start}:00', timeZone: <time zone of the mailbox> }, end?: { dateTime: '{end}:00', timeZone: <time zone of the mailbox> }, isAllDay?: {all-day}, location?: { displayName: '{location}' }, body?: { contentType: 'text', content: '{body}' (or the text of {body-file}), then a line 'Planned attendees (NOT invited): {planned-attendees}' } (HTML with the Teams block of before on an online meeting), showAs?: '{show-as}', categories?: [{categories}], isReminderOn?: true or false, reminderMinutesBeforeStart?: {reminder}, ${RECURRENCE_TEMPLATE} (the series of before with only the flags given changed), or recurrence: null (with {repeat} none) }`,
   effect: 'calendar-draft',
   undo: 'writes the fields of before back, only if the event has no attendees and the fields and the body text that the run set did not change',
   scopesRequired: ['Calendars.ReadWrite', 'MailboxSettings.Read'],
