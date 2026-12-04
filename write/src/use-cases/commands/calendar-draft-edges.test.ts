@@ -120,7 +120,7 @@ describe('the read of a calendar draft', () => {
     await runWrite(calendar.graph, 'update-calendar-draft', { eventId: 'ev-a', body: 'x' }, { dryRun: true });
     expect(calendar.paths).toEqual([
       '/me/mailboxSettings/timeZone',
-      `/me/events/ev-a?$select=id,subject,start,end,isAllDay,location,showAs,categories,isReminderOn,reminderMinutesBeforeStart,isOnlineMeeting,onlineMeetingProvider,attendees,isOrganizer,type,body,lastModifiedDateTime&$expand=${MARK_FILTER}`,
+      `/me/events/ev-a?$select=id,subject,start,end,isAllDay,location,showAs,categories,isReminderOn,reminderMinutesBeforeStart,isOnlineMeeting,onlineMeetingProvider,attendees,isOrganizer,type,seriesMasterId,recurrence,body,lastModifiedDateTime&$expand=${MARK_FILTER}`,
       '/me/events/ev-a?$select=body',
     ]);
   });

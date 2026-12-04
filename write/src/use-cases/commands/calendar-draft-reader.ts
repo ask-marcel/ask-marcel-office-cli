@@ -13,8 +13,9 @@ import { unreadable } from './todo-reader.ts';
  * not show and which a person cannot set by hand. It stays on the event, so
  * the proof holds after the run journal removes the run (30 days). An update
  * or a delete runs only on an event with the mark, the prefix `[DRAFT] `, no
- * attendees, the user as its organizer, and no series: a change of an event
- * with attendees can send them an update, and its delete a cancellation.
+ * attendees, and the user as its organizer: a change of an event with
+ * attendees can send them an update, and its delete a cancellation. The event
+ * is a single event or the master of a series, never one date of a series.
  */
 
 /** The hidden mark of a calendar draft: a single-value extended property of this CLI. */
@@ -37,7 +38,7 @@ export type CalendarDraft = {
 export const eventPath = (id: GraphId): string => `/me/events/${id}`;
 
 const SELECT =
-  'id,subject,start,end,isAllDay,location,showAs,categories,isReminderOn,reminderMinutesBeforeStart,isOnlineMeeting,onlineMeetingProvider,attendees,isOrganizer,type,body,lastModifiedDateTime';
+  'id,subject,start,end,isAllDay,location,showAs,categories,isReminderOn,reminderMinutesBeforeStart,isOnlineMeeting,onlineMeetingProvider,attendees,isOrganizer,type,seriesMasterId,recurrence,body,lastModifiedDateTime';
 
 const MARK_FILTER = encodeURI(`singleValueExtendedProperties($filter=id eq '${DRAFT_MARK.id}')`);
 
@@ -51,6 +52,7 @@ const eventSchema = z
     isOnlineMeeting: z.boolean(),
     isOrganizer: z.boolean(),
     type: z.string(),
+    seriesMasterId: z.string().nullish(),
     attendees: z.array(z.unknown()),
     body: z.object({ content: z.string() }),
     singleValueExtendedProperties: z.array(z.object({ id: z.string(), value: z.string() })).optional(),
@@ -66,6 +68,9 @@ const REFUSALS: ReadonlySet<string | undefined> = new Set([
   'calendar_series',
   'calendar_draft_prefix_missing',
 ]);
+
+// A single event, or the master of a series: a change of the master changes each date of the series.
+const WHOLE_EVENTS: ReadonlySet<string> = new Set(['singleInstance', 'seriesMaster']);
 
 const refused = (code: string, message: string): GraphError => ({ type: 'validation_error', code, message });
 
@@ -85,8 +90,11 @@ const ruleBroken = (event: EventAnswer): GraphError | undefined => {
       `--event-id: the event has ${event.attendees.length} attendee(s). A change can send them an update and a delete a cancellation, so this command does not change it. Change it in Outlook.`
     );
   if (!event.isOrganizer) return refused('not_calendar_organizer', '--event-id: you are not the organizer of this event, so this command does not change it.');
-  if (event.type !== 'singleInstance')
-    return refused('calendar_series', `--event-id: the event is a part of a series (${event.type}). create-calendar-draft makes no series, so this command does not change it.`);
+  if (!WHOLE_EVENTS.has(event.type))
+    return refused(
+      'calendar_series',
+      `--event-id: the event is one date of a series (${event.type}), and this command does not change one date. To change the whole series, use --event-id ${event.seriesMasterId ?? '<the id of the series>'}. To change only this date, use Outlook.`
+    );
   if (!hasDraftPrefix(event.subject))
     return refused(
       'calendar_draft_prefix_missing',

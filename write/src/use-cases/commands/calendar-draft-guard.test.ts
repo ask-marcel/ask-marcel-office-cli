@@ -6,7 +6,7 @@ import { runWrite } from '../../test-helpers/run-write.ts';
  * No invitation and no cancellation, ever. update-calendar-draft and
  * delete-calendar-draft read the event first and refuse, before any write, an
  * event that this CLI did not make (no mark), an event with attendees, an
- * event of another organizer, a part of a series, and an event with no prefix
+ * event of another organizer, one date of a series, and an event with no prefix
  * "[DRAFT] ". The read again just before the write passes over an event that
  * got attendees after the plan. No request of the three commands has
  * attendees.
@@ -47,9 +47,18 @@ const RULES: ReadonlyArray<[string, Record<string, unknown>, string, string]> = 
     `--event-id: the event has 1 attendee(s). A change can send them an update and a delete a cancellation, ${WHY} Change it in Outlook.`,
   ],
   ['another organizer', { isOrganizer: false }, 'not_calendar_organizer', `--event-id: you are not the organizer of this event, ${WHY}`],
-  ['a series', { type: 'seriesMaster' }, 'calendar_series', `--event-id: the event is a part of a series (seriesMaster). create-calendar-draft makes no series, ${WHY}`],
-  ['an occurrence', { type: 'occurrence' }, 'calendar_series', `--event-id: the event is a part of a series (occurrence). create-calendar-draft makes no series, ${WHY}`],
-  ['an exception', { type: 'exception' }, 'calendar_series', `--event-id: the event is a part of a series (exception). create-calendar-draft makes no series, ${WHY}`],
+  [
+    'an occurrence',
+    { type: 'occurrence', seriesMasterId: 'ev-master' },
+    'calendar_series',
+    '--event-id: the event is one date of a series (occurrence), and this command does not change one date. To change the whole series, use --event-id ev-master. To change only this date, use Outlook.',
+  ],
+  [
+    'an exception',
+    { type: 'exception', seriesMasterId: 'ev-master' },
+    'calendar_series',
+    '--event-id: the event is one date of a series (exception), and this command does not change one date. To change the whole series, use --event-id ev-master. To change only this date, use Outlook.',
+  ],
   [
     'no prefix',
     { subject: 'Budget review' },
@@ -71,6 +80,11 @@ describe.each(COMMANDS)('%s refuses, before any write, an event with', (name, pa
     const calendar = createCalendarStoreFake([seededDraft('ev-a', fields)]);
     expect((await runWrite(calendar.graph, name, params))['error']).toMatchObject({ code, message });
     expect(writes(calendar.calls)).toEqual([]);
+  });
+
+  it('accepts a series master: the series of a calendar draft', async () => {
+    const calendar = createCalendarStoreFake([seededDraft('ev-a', { type: 'seriesMaster' })]);
+    expect(await runWrite(calendar.graph, name, params)).toMatchObject({ done: 1, skipped: [], failed: [] });
   });
 
   it('two attendees, with their count', async () => {

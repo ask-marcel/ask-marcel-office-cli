@@ -13,7 +13,10 @@ import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.t
  * of the request, and a read in UTC; an online meeting gets a Teams join block at the
  * end of its body, and loses its meeting when a new body has no block; a GET
  * gives the body in text with `Prefer: outlook.body-content-type="text"`, else
- * in HTML, and the extended properties only with `$expand`.
+ * in HTML, and the extended properties only with `$expand`. A recurrence
+ * gets the fields that Graph adds to its pattern and its range, and the event
+ * the type `seriesMaster` (or `singleInstance` with no recurrence); a seed
+ * that gives a type keeps it.
  *
  * `calls` logs each request as `<METHOD> <path without query>`, and `prefers`
  * the `Prefer` header of each GET. `failures` and `answers` change the answer
@@ -66,9 +69,21 @@ const timeOf = (value: unknown): unknown => {
   return time?.dateTime === undefined ? value : { dateTime: time.dateTime.length === 19 ? `${time.dateTime}.0000000` : time.dateTime, timeZone: 'UTC' };
 };
 
+const PATTERN_DEFAULTS = { interval: 1, month: 0, dayOfMonth: 0, daysOfWeek: [], firstDayOfWeek: 'sunday', index: 'first' };
+const RANGE_DEFAULTS = { endDate: '0001-01-01', numberOfOccurrences: 0, recurrenceTimeZone: '' };
+
+// The recurrence as Graph keeps it, and the type of the event that it gives.
+const seriesOf = (body: Record<string, unknown>): Record<string, unknown> => {
+  if (body['recurrence'] === undefined) return {};
+  const recurrence = body['recurrence'] as { pattern: object; range: object } | null;
+  if (recurrence === null) return { recurrence: null, type: 'singleInstance' };
+  return { recurrence: { pattern: { ...PATTERN_DEFAULTS, ...recurrence.pattern }, range: { ...RANGE_DEFAULTS, ...recurrence.range } }, type: 'seriesMaster' };
+};
+
 // The stored fields of a write, as Graph keeps them.
 const keptOf = (body: Record<string, unknown>): Record<string, unknown> => ({
   ...body,
+  ...seriesOf(body),
   ...(body['start'] === undefined ? {} : { start: timeOf(body['start']) }),
   ...(body['end'] === undefined ? {} : { end: timeOf(body['end']) }),
   ...(body['location'] === undefined ? {} : { location: { ...(body['location'] as object), locationType: 'default', uniqueId: 'loc-1' } }),
@@ -95,11 +110,14 @@ const DEFAULTS = {
   attendees: [],
   isOrganizer: true,
   type: 'singleInstance',
+  recurrence: null,
   body: { contentType: 'text', content: '' },
 };
 
 export const createCalendarStoreFake = (seed: ReadonlyArray<Event> = []): CalendarStoreFake => {
-  const events = new Map<string, Event>(seed.map((event) => [event.id, { ...DEFAULTS, ...event }]));
+  const events = new Map<string, Event>(
+    seed.map((event) => [event.id, { ...DEFAULTS, ...event, ...seriesOf(event), ...(event['type'] === undefined ? {} : { type: event['type'] }) }])
+  );
   const calls: string[] = [];
   const prefers: string[] = [];
   const paths: string[] = [];
