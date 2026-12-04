@@ -25,6 +25,9 @@ export type Series = {
 
 export const NO_END: SeriesEnd = { kind: 'none' };
 
+/** A series as a read of Graph gives it: the days of a series that is not weekly can be missing. */
+export type ReadSeries = Omit<Series, 'days'> & { readonly days: ReadonlyArray<string> | undefined };
+
 const GRAPH_TYPE = {
   daily: 'daily',
   weekly: 'weekly',
@@ -44,8 +47,14 @@ const PATTERN_FIELDS: Readonly<Record<Repeat, (series: Series) => Record<string,
 };
 
 const rangeEndOf = (end: SeriesEnd): Record<string, unknown> => {
-  if (end.kind === 'until') return { type: 'endDate', endDate: end.day };
-  return end.kind === 'count' ? { type: 'numbered', numberOfOccurrences: end.count } : { type: 'noEnd' };
+  switch (end.kind) {
+    case 'until':
+      return { type: 'endDate', endDate: end.day };
+    case 'count':
+      return { type: 'numbered', numberOfOccurrences: end.count };
+    case 'none':
+      return { type: 'noEnd' };
+  }
 };
 
 /** The Graph `recurrence` of the series, in the time zone `timeZone`. */
@@ -81,9 +90,9 @@ const endOfRange = (range: z.infer<typeof rangeSchema>): SeriesEnd => {
 };
 
 /** The series of a Graph `recurrence`; undefined for no recurrence, or for a pattern that this CLI does not make. */
-export const seriesOf = (recurrence: unknown): Series | undefined => {
+export const seriesOf = (recurrence: unknown): ReadSeries | undefined => {
   const read = recurrenceSchema.safeParse(recurrence);
   if (!read.success) return undefined;
   const { pattern, range } = read.data;
-  return { repeat: REPEAT_OF[pattern.type], interval: pattern.interval, days: pattern.daysOfWeek ?? [], startDate: range.startDate, end: endOfRange(range) };
+  return { repeat: REPEAT_OF[pattern.type], interval: pattern.interval, days: pattern.daysOfWeek, startDate: range.startDate, end: endOfRange(range) };
 };

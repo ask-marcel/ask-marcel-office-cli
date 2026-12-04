@@ -3,7 +3,7 @@ import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { CommandOptionMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
-import type { Repeat, Series, SeriesEnd } from '../../domain/calendar-draft-series.ts';
+import type { ReadSeries, Repeat, Series, SeriesEnd } from '../../domain/calendar-draft-series.ts';
 import { graphRecurrenceOf, NO_END } from '../../domain/calendar-draft-series.ts';
 import { isDay } from '../../domain/todo-fields.ts';
 
@@ -53,7 +53,7 @@ const flagRefusal = (params: RecurrenceParams, repeat: Repeat): Result<never, Gr
   return undefined;
 };
 
-const daysFor = (params: RecurrenceParams, repeat: Repeat, current: Series | undefined): Result<ReadonlyArray<string>, GraphError> => {
+const daysFor = (params: RecurrenceParams, repeat: Repeat, current: ReadSeries | undefined): Result<ReadonlyArray<string>, GraphError> => {
   const days = params.days === undefined ? (current?.days ?? []) : params.days.split(',').map((day) => day.trim().toLowerCase());
   if (!days.every((day) => DAYS.has(day)))
     return refused('calendar_day_unknown', '--days must be English names of days of the week, separated by commas, for example "monday,wednesday".');
@@ -61,13 +61,13 @@ const daysFor = (params: RecurrenceParams, repeat: Repeat, current: Series | und
   return ok(days);
 };
 
-const endOf = (params: RecurrenceParams, current: Series | undefined): SeriesEnd => {
+const endOf = (params: RecurrenceParams, current: ReadSeries | undefined): SeriesEnd => {
   if (params.until !== undefined) return { kind: 'until', day: params.until };
   return params.count === undefined ? (current?.end ?? NO_END) : { kind: 'count', count: Number(params.count) };
 };
 
 // The series of the flags, merged with the series of before.
-const seriesFrom = (params: RecurrenceParams, repeat: Repeat, current: Series | undefined, start: SeriesStart): Result<Series, GraphError> => {
+const seriesFrom = (params: RecurrenceParams, repeat: Repeat, current: ReadSeries | undefined, start: SeriesStart): Result<Series, GraphError> => {
   const refusal = flagRefusal(params, repeat);
   if (refusal !== undefined) return refusal;
   const days = daysFor(params, repeat, current);
@@ -79,7 +79,7 @@ const seriesFrom = (params: RecurrenceParams, repeat: Repeat, current: Series | 
   return ok({ repeat, interval, days: days.value, startDate, end });
 };
 
-const singleField = (params: RecurrenceParams, current: Series | undefined): Result<Record<string, unknown>, GraphError> => {
+const singleField = (params: RecurrenceParams, current: ReadSeries | undefined): Result<Record<string, unknown>, GraphError> => {
   if (hasSeriesFlag(params))
     return refused('calendar_repeat_missing', '--interval, --days, --until and --count change a series: give --repeat with them, or use them on an event that is a series.');
   return ok(current === undefined ? {} : { recurrence: null });
@@ -90,7 +90,7 @@ const singleField = (params: RecurrenceParams, current: Series | undefined): Res
  * none when they change nothing, `null` to make a series a single event.
  * `current` is the series of the event, or undefined for a single event or a create.
  */
-export const recurrenceFieldOf = (params: RecurrenceParams, current: Series | undefined, start: SeriesStart, timeZone: string): Result<Record<string, unknown>, GraphError> => {
+export const recurrenceFieldOf = (params: RecurrenceParams, current: ReadSeries | undefined, start: SeriesStart, timeZone: string): Result<Record<string, unknown>, GraphError> => {
   const repeat = params.repeat ?? current?.repeat;
   if (repeat === undefined || repeat === 'none') return singleField(params, current);
   if (params.repeat === undefined && !hasSeriesFlag(params) && !start.moved) return ok({});

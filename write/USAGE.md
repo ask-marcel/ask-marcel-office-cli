@@ -440,6 +440,11 @@ of the series master changes or deletes all the dates of the series:
   monthly or yearly series. `--repeat` on a single draft makes it a series,
   and `--repeat none` makes a series a single event. A recurrence flag other
   than `--repeat` on a single draft is refused (`calendar_repeat_missing`).
+- `update-calendar-draft` refuses a series that repeats in a way that this CLI
+  does not make, for example "the second Tuesday of the month" set in Outlook
+  (`calendar_series_pattern_unknown`). Change it in Outlook.
+  `delete-calendar-draft` accepts it, and its undo makes it again with the
+  recurrence that Graph gave.
 - The undo of `update-calendar-draft` writes the recurrence of before back.
 - The undo of `delete-calendar-draft` makes the series again from the run
   journal, with the same pattern and range. It is a new series: the changes of
