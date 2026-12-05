@@ -233,7 +233,7 @@ const HINT_RULES: ReadonlyArray<HintRule> = [
   {
     source: 'graph',
     matchCode: (c) => c === 'accessDenied' || c === 'Forbidden' || c === 'AccessDenied' || c === 'ErrorAccessDenied',
-    hint: "The signed-in user doesn't have access to this resource. For shared mailboxes this usually means no delegated read access; for SharePoint files / lists it means no view permission; for Teams chats it can mean the chat substrate dropped the token tier — try `{auth-bin} login` to refresh. Also run `{auth-bin} status` to confirm the cached token actually includes the scope this endpoint needs.",
+    hint: 'The signed-in user doesn\'t have access to this resource. For shared mailboxes this usually means no delegated read access; for SharePoint files / lists it means no view permission; for Teams chats it can mean the chat substrate dropped the token tier — try `{auth-bin} login` to refresh. Also run `{auth-bin} status` to confirm the cached token actually includes the scope this endpoint needs. For a OneDrive or SharePoint sharing link (`{read-bin} resolve-drive-share-link`), the link can be only for specified persons, the owner can remove it, or it can expire. Open the link in a browser with the same account. If the browser shows "You need access", Graph is correct: ask the owner for access.',
   },
   // ─── Graph: unknown $select / $orderby field (RequestBroker--ParseUri) ───
   // pattern-matched on errorCode because the
