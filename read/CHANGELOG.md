@@ -21,6 +21,14 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - The command has no OData option (`--select`, `--top` and the others).
 - Read package now: 205 commands, 208 entries in `help-json`.
 
+### Fixed: the hint of a refused sharing link
+
+The `accessDenied` hint names the causes of a refused OneDrive or SharePoint
+sharing link (`resolve-drive-share-link`): the link is only for specified
+persons, the owner removed it, or it expired. The hint tells you to open the
+link in a browser with the same account. If the browser shows "You need
+access", get access from the owner. The error code stays `accessDenied`.
+
 ### Changed: the hint of a sign-in session that ended
 
 When the token helper of `@ask-marcel/office-auth` says that the sign-in session

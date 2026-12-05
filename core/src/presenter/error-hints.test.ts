@@ -184,6 +184,15 @@ describe('findErrorHint — Graph error translation', () => {
     expect(result?.hint).toContain('delegated read access');
   });
 
+  it('names the causes of a refused sharing link in the `accessDenied` hint and tells the user to open the link in a browser', () => {
+    const result = findErrorHint('Access denied.', 'accessDenied');
+    expect(result?.hint).toContain('`{read-bin} resolve-drive-share-link`');
+    expect(result?.hint).toContain('only for specified persons');
+    expect(result?.hint).toContain('Open the link in a browser with the same account.');
+    expect(result?.hint).toContain('"You need access"');
+    expect(result?.hint).toContain('ask the owner for access');
+  });
+
   it('maps `InvalidAuthenticationToken` to a `login` instruction (the actionable remedy)', () => {
     const result = findErrorHint('Lifetime validation failed.', 'InvalidAuthenticationToken');
     expect(result?.source).toBe('graph');

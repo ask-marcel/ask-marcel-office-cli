@@ -106,6 +106,14 @@ data from Microsoft 365 and do not change.
   as its bytes. Before, the client parsed these bytes as a Graph answer, and
   the conversion failed with "unexpected envelope".
 
+### Fixed: the hint of a refused sharing link
+
+The `accessDenied` hint names the causes of a refused OneDrive or SharePoint
+sharing link (`resolve-drive-share-link` of the read bin): the link is only for
+specified persons, the owner removed it, or it expired. The hint tells you to
+open the link in a browser with the same account. If the browser shows "You
+need access", get access from the owner. The error code stays `accessDenied`.
+
 ### Changed: the hint of a sign-in session that ended
 
 When the token helper of `@ask-marcel/office-auth` says that the sign-in session
