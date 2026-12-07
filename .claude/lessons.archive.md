@@ -4,6 +4,133 @@ Entries that the atelier compaction pass retired from `.claude/LESSONS.md`, verb
 
 ---
 
+## [gotcha] 2026-11-24 | a write into `node_modules` can change the Bun install cache
+
+Bun can hard-link an installed file to its install cache. The control step of `scripts/check-packed-package.ts` wrote a new `index.d.ts` into the installed package, and the write went through the link: the cached copy of that tarball got the control text, and the next run with the same build failed ("expected 4:TS2322, not reported"). CI did not show it, because each job starts with an empty cache. The same day showed two more Windows faults of that script: an absolute `C:` path given to a GNU `tar`, and a `tar` list split on `\n` only.
+Rule for next time: remove an installed file before you write it again (`rmSync`, then `Bun.write`), give `tar` a name relative to its folder, and split the output of a command on `/\r?\n/`.
+Archived 2026-12-08: graduate, `scripts/check-packed-package.ts:275-278` and `:302`, `CONTRIBUTING.md:139`.
+
+## [gotcha] 2026-11-20 | the strict lint, the per-file mutation gate and the smoke counts fail only in CI
+
+The pre-commit hook runs the fast lint and the typecheck, and it runs no mutation. CI runs `lint:strict`, the mutation gate for each changed file (90 or more) and `scripts/qa-write-bundle-smoke.ts`, which pins the count of the commands and of the `help-json` entries. Three write steps had a red CI for one of these after a green local run.
+Rule for next time: before the push, run `bun run lint:strict` in the folder. When a step adds a command, raise the counts in `scripts/qa-write-bundle-smoke.ts` in the same commit. On Windows, read the mutation score from CI.
+Archived 2026-12-08: graduate, `CONTRIBUTING.md:126-127`, `scripts/qa-write-bundle-smoke.ts:211-217`.
+
+## [decision] 2026-11-15 | a hint for a token helper failure matches the helper message, not the error code alone
+
+After the split, the read and write bins named only the helper command to run by hand when the token helper gave no token, and 2.8.0 named `login`. `d21ef06` gives the `login` instruction back with two hint rules, for `not_authenticated` and `secondary_token_unavailable`. The auth bin gives the same two codes with a message that already names `login`, so a rule on the code alone adds the remedy a second time.
+Rule for next time: match a hint on the error message and the code. Add a hint only when the message does not already name the remedy.
+Archived 2026-12-08: graduate, `core/src/presenter/error-hints.ts:300-303`.
+
+## [gotcha] 2026-11-13 | on Windows, Bun gives backslash paths in `Bun.Glob.scan` and in the coverage report, and `join` gives them too
+
+The CI then ran the suites on Linux only, so about 50 tests failed on Windows and nobody saw it (since `e0c6937` the `windows-helper` job runs the tests of each folder). Three causes were the path separator: `Bun.Glob.scan` gave `src\infra\x.ts`, so `path.startsWith('src/test-helpers/')` in the bin placeholder sweeps matched nothing, and the coverage report gave the same paths, so `scripts/check-coverage.ts` found no tier for each file. Tests seeded `createFileSystemFake` with `/virtual/home/.ask-marcel/...`, but `resolveAuthPaths` builds the path with `join`, which gives backslashes on Windows, so the fake answered `not_found`. The other causes were POSIX file modes, signals and pid 1, which Windows does not have.
+Rule for next time: change `\` to `/` in a path that Bun reports before a prefix check, and prove it with a Windows row in the selftest. Build each expected or seeded path of a test with `join`, as production does. Skip on `win32` only the check that Windows cannot do (a file mode, a signal), not the full test: the infra tier needs 100 % coverage on Windows too.
+Archived 2026-12-08: graduate, `CONTRIBUTING.md:139`, `.github/workflows/ci.yml:312-319` (the `windows-helper` job runs the tests of each folder).
+
+## [gotcha] 2026-11-13 | on Windows, a `spawn` call of Bun 1.4.4 sometimes blocks for 5 to 10 seconds, more than the default test timeout
+
+The process runner tests failed at random on Windows. With Bun as the parent, the synchronous `spawn` call (`Bun.spawn` and `node:child_process` of Bun) blocked for about 5 s or 10 s, some times in the first 45 s of the parent, with each child (`bun.exe`, `sh.exe`, `cmd.exe`, `node.exe`). With Node 26 as the parent, 1219 starts had no slow call. The cause in Bun is not identified. The tests also started `sh`, `yes`, `cat`, `sleep` and `true`, which PowerShell does not have on PATH, so the result changed with the shell.
+Rule for next time: a test that starts a real process uses `process.execPath -e <script>` as the child and a timeout of 30 s, and applies a bound on the elapsed time only off Windows. When a process test is unstable, measure the `spawn` call alone, with Node as a second parent, before you change the adapter.
+Archived 2026-12-08: graduate, `core/src/test-helpers/process-runner-contract.ts:9-17`, `auth/src/infra/token-cache-lock.test.ts:132`.
+
+## [gotcha] 2026-10-25 | a failed `import()` of `--package` crashed bun with exit 1, which is also the exit code of a stale doc
+
+`gen-docs.ts --check` gives exit 1 for a stale `COMMANDS.md` and exit 2 for a usage error, but with a wrong `--package` path the dynamic import threw and bun stopped with exit 1, so a typo looked like a stale doc. Commit 9 made the import of `scripts/command-packages.ts` return a `Result` error, and both scripts now give exit 2. The CI red fixture requires exit 1 exactly, after a control run of the same copy that must give exit 0, and it fails when the `sed` changed no count (`cmp -s`). The `gates` job builds nothing, so the fixture gives no `--manifest`, because a missing manifest would make each run stale for the wrong reason.
+Rule for next time: give each failure of a gate its own exit code, and catch a crash of an import as a usage error. A red fixture requires the exact code of its fault, after a control run that passes.
+Archived 2026-12-08: graduate, `.github/workflows/ci.yml:125-138` (red fixture, control run, exit 1 exactly).
+
+## [gotcha] 2026-10-24 | When a move lands on the entry paths of a skeleton, delete the skeleton entries in the move commit
+
+`read/package.json` names `src/main.ts` and `src/index.ts` in `bin` and `exports`, and the workspace job of read builds and packs them on each push, so the 11-line skeleton entries could not go before the move and the root files could not stay after it. Commit 15 deleted the two skeleton entries and renamed the root files onto their paths, and the skeleton `bin.ts` and its test, at other paths, stayed until the commit that replaced the bin. Plain `git diff -M` shows two deletions and two edits, while `git diff -B -M` shows the root files renamed onto the skeleton paths at 100%.
+Rule for next time: in a move onto a folder that has entry files at the same paths, delete those entries in the move commit, and prove the purity with `-B -M`. Keep each skeleton file that has no collision until a later commit.
+Archived 2026-12-08: archive, the package split is done (`CONTRIBUTING.md:9-10`), and no skeleton is left.
+
+## [gotcha] 2026-10-24 | A test that reads a file outside its folder fails in that folder's Stryker sandbox
+
+The root bin sweep also read `docs/commands.json` and `docs/COMMANDS.md`. After the move it would read `read/docs/` (no such folder), and read's Stryker sandbox holds only the folder, so the dry run fails before a mutant runs. Commit 5 moved that check to `check:docs` (`--manifest`, the bin placeholders), and commit 6 deleted the case from the sweep before the move.
+Rule for next time: a folder test reads only files under its folder. A check of repository files (docs, workflows, other folders) goes in a script that the `gates` job runs.
+Archived 2026-12-08: graduate, `core/stryker.conf.json:33`, `CONTRIBUTING.md:135`.
+
+## [gotcha] 2026-10-24 | When a manifest loses its dependencies, a package that no workspace declares leaves bun.lock
+
+Read imports `diff`, and only the root `dependencies` declared it. A `bun install --lockfile-only` with the root dependencies deleted dropped `diff` from `bun.lock`, and read then failed its typecheck, its tests and its build on a clean install. The hoisted install hid the gap until then. Commit 17 put `diff`, `commander`, the MCP SDK and `docx` in read's `devDependencies`, and `zod`, the MCP SDK, `commander` and `winston` in core's.
+Rule for next time: before you delete dependencies from a manifest, list the imports of each workspace and make sure that a workspace declares each package. Then do `bun install --frozen-lockfile` on a clean `node_modules` and run the typecheck in each folder.
+Archived 2026-12-08: archive, about the root dependencies; the root holds no package since phase 6.
+
+## [gotcha] 2026-10-24 | A longer bin name moves the line breaks of commander's `--help`
+
+The read bin `ask-marcel-office-read` is 5 characters longer than `ask-marcel-office`. Commander wraps option texts at a fixed width, so in 67 `--help` texts a line break moved, and a break can come right after the bin. A comparison that changes the bin only before a space, a quote or a backtick reports these calls as defects.
+Rule for next time: when you compare the output of two bin names, change the bin also before a line end and an escaped quote, and compare `--help` with each run of white space as one space.
+Archived 2026-12-08: archive, it compared the 2.8.0 bin with the read bin, and 2.8.0 is gone.
+
+## [gotcha] 2026-10-24 | The unit tests run under bun, so only a smoke under node proves a library's runtime pick and its export list
+
+The read library picks the file system and the process runner of the runtime that loads it (`onBun() ? createBun… : createNode…`). With the Bun pick forced, all read tests, the build, `check:packed` and both smokes passed, but a node caller got `token_helper_unavailable` ("Bun is not defined"). With two exports deleted from `read/src/index.ts`, every gate passed too: `check:packed` reads the exports that exist, and the tests import only `commands` and the types. Commit 28 now loads the library by name under node and bun, checks the exact export list, and gets a token from a stub helper that `ASKMARCEL_TOKEN_COMMAND` names. The stub builds its token at run time.
+Rule for next time: when a package exports a library, its bundle smoke loads it by name under node and under bun, checks the exact export list, and calls each export that picks a runtime. A unit test under bun cannot prove a node branch.
+Archived 2026-12-08: graduate, `scripts/qa-bundle-smoke.ts:336-370`, `scripts/qa-write-bundle-smoke.ts:323-338`.
+
+## [gotcha] 2026-10-18 | The token helper now records the version of auth (1.0.0), not the root's 2.8.0
+
+`src/token.ts` imports the version from `../package.json`, which after the move to `auth/src/token.ts` is `auth/package.json`, so the helper and the auth bin write `version: "1.0.0"` in `~/.ask-marcel/token-helper.json`, while a locator that the root wrote before phase 4 says `2.8.0`. Such an old locator names the `src/token.ts` or `dist/token.js` of a checkout (removed in phase 4) or the helper of an installed 2.8.0, which still runs and answers in the same protocol. No reader compares the version, and `token-helper-locator.ts` passes over a locator whose entry or runtime is gone, so the old file does no damage until an auth run replaces it.
+Rule for next time: in a locator, expect the version of the package that owns the helper. Expect an old locator to name a file that is gone, or the helper of the old package. Do not add a version check to the reader for this.
+Archived 2026-12-08: archive, about 2.8.0 and the phase-4 locators; that package is gone.
+
+## [gotcha] 2026-10-18 | A dependency that a bundle reaches only through a dynamic import must be external before the first build of that entry
+
+`bun build` follows dynamic imports. The browser ladder of `auth/src/token.ts` reaches `playwright-loader.ts` through dynamic imports, so the first build of `dist/token.js` tried to inline playwright and failed on `electron`. The update notifier spawns its own `check.js`, which a bundle cannot inline. `scripts/build-package.ts` leaves external exactly the keys of `dependencies`, so `auth/package.json` declared `playwright` and `update-notifier` one commit before the first build that reaches them. The Windows round trip builds the helper itself and takes the same list from `auth/package.json`.
+Rule for next time: before you add a bundle entry or a dynamic import in a published folder, list the packages that the entry can reach. Include the dynamic imports. Declare each one that the bundle cannot inline in `dependencies` in the same or an earlier commit, and build the entry before you commit.
+Archived 2026-12-08: graduate, `scripts/build-package.ts:16-19`, `CONTRIBUTING.md:136`.
+
+## [gotcha] 2026-10-18 | bun writes its transpiler cache under HOME, so a "no file under HOME" probe must allow `.bun/install/cache/`
+
+The write bundle smoke checks that a run of the bin leaves no file under its temporary HOME except the update-notifier configstore. Under bun, each probe failed: bun itself writes `.bun/install/cache/` under HOME. The bin wrote no token cache and no locator.
+Rule for next time: a probe that looks for files under HOME allows bun's own cache folder, and names each other allowed path. Do the test under node and under bun.
+Archived 2026-12-08: graduate, `scripts/qa-write-bundle-smoke.ts:127-128`, `scripts/qa-bundle-smoke.ts:219`.
+
+## [gotcha] 2026-10-16 | In a linked git worktree, a hook gets an absolute GIT_DIR, so a git command in a subfolder sees no path prefix
+
+During a hook, git sets `GIT_DIR` to an absolute path. In a linked worktree, `git diff --relative` that runs from `core/` then does not remove the `core/` prefix from the staged paths. In phase 2, the staged lint gave ESLint paths such as `core/src/x.ts` from inside `core/`, and ESLint stopped with exit 123. The commit worked in the main checkout and failed in the worktree. `scripts/lint-staged.sh` now finds its folder from its own location and does not ask git for the prefix.
+Rule for next time: a hook script must not use git's idea of the current folder. Find the folder from the script's own path, and give git explicit paths. Do a test of each hook in a linked worktree and with `GIT_DIR` set by hand.
+Archived 2026-12-08: graduate, `scripts/lint-staged.sh:16-19`.
+
+## [gotcha] 2026-10-01 | errexit is off inside `$(...)`, so a failing `git diff` in a grouped command substitution read as "nothing changed" and the mutation gate passed
+
+`mutate-changed.sh` built its scope as `files=$( { diff1; diff2; diff3; untracked; } | filter )` under `set -euo pipefail`. Inside a command substitution bash turns errexit off and the group returns its last command's status, so a diff that failed (no merge base on a shallow checkout, a base from rewritten history) printed git's error, then "no files in mutation scope changed", and exited 0 having mutated nothing; the script had the flaw before the split work too. The sources are now chained with `&&`, and `mutation-scope-selftest.sh` runs the real caller against an unrelated base and expects a non-zero exit.
+Rule for next time: inside `$(...)`, chain commands with `&&` or give each its own assignment, and test a gate script's failure path through its caller, not only through its helpers.
+Archived 2026-12-08: graduate, `scripts/mutation-scope.sh:29-30`, `scripts/mutation-scope-selftest.sh:18-19`.
+
+## [gotcha] 2026-10-01 | `git diff -I` hands its pattern to the platform regex, and macOS has no `\b`, so an import filter written with `\b` matches nothing there
+
+The mutation scope drops files whose only change is import lines with `git diff -I<regex>`. The plan's first pattern used `\b`; on macOS (Apple git 2.39 and Homebrew git 2.55 alike) a pure path change still reported `1 1`, so the filter silently did nothing. The shipped pattern in `scripts/mutation-scope.sh` is plain POSIX ERE that anchors the whole statement and allows no quote before ` from `, checked on both macOS gits and against GNU ERE. `mutation-scope-selftest.sh` pins it both ways: an import-only move mutates nothing, and an exported string that reads like an import stays in scope.
+Rule for next time: write patterns handed to git (`-I`, `-G`, `--grep`, `log -E`) in POSIX ERE without `\b`, `\d` or lookarounds, and prove them in a selftest that runs on macOS and Linux.
+Archived 2026-12-08: graduate, `scripts/mutation-scope.sh:34-38`, `scripts/mutation-scope-selftest.sh:11-15`.
+
+## [decision] 2026-09-03 | Group posts ride the mail markdown pipeline through `renderMessageAsMarkdown(graph, resourcePath, options)`; post attachment commands are deferred
+
+`convert-mail-to-markdown.ts` had `/me/messages/{id}` hardwired in three places, so instead of a second copy for posts the pipeline now takes the resource path (attachments always live at `${resourcePath}/attachments`), a header renderer and the attachment fetch hint, and the mail output stayed byte-identical (suite and mutation gate green, 92.56 on that file with only old survivors). `fetchInlineImageBytes` takes the resource path too, which cost `get-mail-signature` one line. Rejected: a `**Sender:**` line in the shared header renderer (it changes mail output for on-behalf-of messages), a thread fetch for the topic as a subject (one more call per post for a value the caller has), and `list-group-post-attachments` / `get-group-post-attachment` (not asked for, and `get-group-post --expand attachments` returns every attachment with its bytes, as the markdown footer says). The new commands have their own test files, not rows in the `commands.test.ts` tables, so an unattended run never edits an existing test file.
+Rule for next time: when a second resource shape needs an existing multi-call pipeline, parameterize the resource path and the one rendering hook that differs, keep the output of the first caller byte-identical, and let the tests of the second caller kill the shared mutants of the pipeline.
+Archived 2026-12-08: archive, a finished one-off design, held in `read/src/use-cases/commands/convert-group-post-to-markdown.ts:7` and `:44`.
+
+## [gotcha] 2026-08-31 | The mutation gate reported scores it had not measured, in three separate ways
+
+The gate let pushes through and reported scores it had not measured, in three ways. (1) On a main push CI ran `BASE=HEAD~1`, so a push of three commits mutated only the files of the tip, and CI now bases on `github.event.before`. (2) `mutate-changed.sh` filters `*.test.ts`, so a tests-only commit gave ZERO files, and the gate printed "no files in mutation scope changed" and passed, which hides a test WEAKENED against untouched source, and a changed `X.test.ts` now pulls in `X.ts`. (3) `--force` re-tests every mutant but still READS the incremental file and scores the whole report, so one tree scored 95.77 locally and 89.14 in CI, and `--incremental false` does not exist (Stryker declares `--incremental` as a valueless flag, so a value is read as a config path and the run stops on `Invalid config file "false"`), so both scripts point `--incrementalFile` at a throwaway under `mktemp`. The inflated number was reported as fact before CI contradicted it.
+Rule for next time: a gate that can silently measure NOTHING is worse than no gate, because it reports success either way. When one run disagrees with another on the same tree, find the mechanism before you believe either number, and check what the gate does with an empty input set. Before a design names a tool flag, read the entries and the scripts that use that tool: on 2026-10-24 the phase 6 design asked for `--incremental false` again (Stryker 9.6.1), and the run gave each shard a new, empty `--incrementalFile`.
+Merges: 2026-08-31 (gotcha), 2026-10-24 (mistake).
+Archived 2026-12-08: graduate, `.github/workflows/ci.yml:15-22`, `scripts/mutate-changed.sh:57-60` and `:85-99`.
+
+## [mistake] 2026-07-13 | QA audit read package.json `p.prepublishOnly` (top-level, undefined) not `p.scripts.prepublishOnly`, producing a false-positive "no publish guard" P2
+
+The 2026-07-13 QA run nearly shipped a P2 ("npm publish can ship a shebang-less unrunnable CLI, no prepublish guard") because the verification script read `p.prepublishOnly` on the parsed package.json, which is `undefined`: npm lifecycle scripts live under `p.scripts`. The guard exists. `scripts.prepublishOnly` runs `bun run build && bun test && lint:strict && typecheck && coverage` before every publish, which is why the published 2.0.0 tarball carries its shebang. The broken binary observed at audit start was a local `npm i -g .` after a partial `build:js`, not a shipped defect. Reading the actual package.json before "fixing" caught it (atelier verify-before-edit).
+Rule for next time: when auditing for an npm lifecycle guard (`prepublishOnly` / `prepack` / `prepare`), read the nested `.scripts.<name>` path, and confirm against the published tarball (`npm pack <pkg>@<ver>`) before ranking a "missing guard" finding.
+Archived 2026-12-08: archive, about the 2.x single package; the packages use `check:packed`.
+
+## [decision] 2026-05-29 | `--include-metadata` appends for docx/xlsx, stands alone for pptx
+
+The flag surfaces side-channel content (authored-but-not-rendered: properties, comments, tracked changes, speaker notes, hidden slides, defined names, VBA-macro presence). For formats with a convertible markdown body (docx via mammoth, xlsx via sheetjs) the metadata is appended as a `## … metadata` section. pptx has no markdown body in this CLI (it 415s toward `*-as-pdf`), so with the flag it returns the metadata as a *standalone* document and without it keeps the 415. Macro-enabled (`.docm`/`.xlsm`/`.pptm`) and template (`.dotx`/…) variants alias onto their base format via `office-extensions.ts`. New format metadata follows the same rule: append if there is a body, standalone if not.
+Applies to: `office-to-markdown.ts`, `convert-mail-attachment-to-markdown.ts`, the `extract-*-images` family.
+Archived 2026-12-08: archive, superseded: `read/src/use-cases/commands/markdown-dispatch.ts:114` sends pptx to `pptxToMarkdown` with `includeMetadata`.
+
 ## [gotcha] 2026-11-20 | the strict lint, the per-file mutation gate and the smoke counts fail only in CI
 
 The pre-commit hook runs the fast lint and the mutation of the staged files. CI runs `lint:strict`, the mutation gate for each changed file (90 or more) and `scripts/qa-write-bundle-smoke.ts`, which pins the count of the commands and of the `help-json` entries. Three write steps had a red CI for one of these after a green local run.
