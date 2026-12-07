@@ -9,8 +9,10 @@ import { REQUEST_TIMEOUT_MS, timeoutMsFor } from './network-error.ts';
 import { cancelUnsigned, uploadChunks } from './upload-chunks.ts';
 
 /*
- * The upload of an attachment to a mail draft or a To Do task. The two upload
- * sessions differ (Graph docs, checked 2026-11-17): the Outlook upload URL is
+ * The upload of an attachment to a mail draft, a calendar draft or a To Do
+ * task. The Outlook upload session of a message and of an event is the same
+ * (Graph docs, checked 2026-12-07); the To Do one differs (checked
+ * 2026-11-17): the Outlook upload URL is
  * pre-authenticated on outlook.office.com and takes no Authorization header;
  * the To Do upload URL is on Graph itself, takes the bearer, and each range
  * goes to `<uploadUrl>/content`. Both take ranges under 4 MB, answer 200 while
@@ -46,10 +48,10 @@ const cancelSigned = async (core: GraphRequestCore, uploadUrl: string): Promise<
   }
 };
 
-const mailProtocol = (messageId: string, fetchFn: FetchFn): Protocol => ({
-  collection: `/me/messages/${messageId}/attachments`,
+const outlookProtocol = (collection: string, label: string, fetchFn: FetchFn): Protocol => ({
+  collection,
   fileType: '#microsoft.graph.fileAttachment',
-  label: 'an attachment of a mail draft',
+  label,
   sessionBody: (item) => ({ AttachmentItem: item }),
   allowsUploadUrl: (url) => url.protocol === 'https:' && MAIL_UPLOAD_HOSTS.has(url.host),
   sendRange: async (uploadUrl, headers, chunk) =>
@@ -68,14 +70,17 @@ const todoProtocol = (listId: string, taskId: string, core: GraphRequestCore): P
   cancel: (uploadUrl) => cancelSigned(core, uploadUrl),
 });
 
-const protocolOf = (target: AttachmentTarget, core: GraphRequestCore, fetchFn: FetchFn): Protocol =>
-  target.kind === 'mail-draft' ? mailProtocol(target.messageId, fetchFn) : todoProtocol(target.listId, target.taskId, core);
+const protocolOf = (target: AttachmentTarget, core: GraphRequestCore, fetchFn: FetchFn): Protocol => {
+  if (target.kind === 'mail-draft') return outlookProtocol(`/me/messages/${target.messageId}/attachments`, 'an attachment of a mail draft', fetchFn);
+  if (target.kind === 'calendar-draft') return outlookProtocol(`/me/events/${target.eventId}/attachments`, 'an attachment of a calendar draft', fetchFn);
+  return todoProtocol(target.listId, target.taskId, core);
+};
 
 const contentTypeOf = (file: AttachmentFile): Readonly<Record<string, string>> => (file.contentType === undefined ? {} : { contentType: file.contentType });
 
 const uploaded = (file: AttachmentFile, id: unknown): UploadedAttachment => ({ ...(typeof id === 'string' ? { id } : {}), name: file.name, size: file.bytes.byteLength });
 
-// The id in the Location of the attachment made: `.../Attachments('ID')` (Outlook) or `.../Attachments/ID` (To Do).
+// The id in the Location of the attachment made: `.../Attachments('ID')` (Outlook, a message or an event) or `.../Attachments/ID` (To Do).
 const idFromLocation = (location: string | null): string | undefined => {
   const match = /\/attachments(?:\('([^']+)'\)|\/([^/?#]+))/i.exec(location ?? '');
   return match?.[1] ?? match?.[2];
