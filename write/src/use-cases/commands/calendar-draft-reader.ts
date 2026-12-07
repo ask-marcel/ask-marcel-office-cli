@@ -38,7 +38,7 @@ export type CalendarDraft = {
 export const eventPath = (id: GraphId): string => `/me/events/${id}`;
 
 const SELECT =
-  'id,subject,start,end,isAllDay,location,showAs,categories,isReminderOn,reminderMinutesBeforeStart,isOnlineMeeting,onlineMeetingProvider,attendees,isOrganizer,type,seriesMasterId,recurrence,body,lastModifiedDateTime';
+  'id,subject,start,end,isAllDay,location,showAs,categories,isReminderOn,reminderMinutesBeforeStart,isOnlineMeeting,onlineMeetingProvider,attendees,isOrganizer,type,seriesMasterId,recurrence,body,hasAttachments,lastModifiedDateTime';
 
 const MARK_FILTER = encodeURI(`singleValueExtendedProperties($filter=id eq '${DRAFT_MARK.id}')`);
 
