@@ -53,6 +53,10 @@ After the end, no token renews itself, and a plain `login` starts a new
 session. To start a new session before the end, run
 `ask-marcel-office-auth login --renew`. It keeps the browser cookies.
 
+On a Linux server with no screen, sign in through a VNC viewer and renew from
+cron. The steps are in
+[USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#a-linux-server-with-no-screen).
+
 The basic token refreshes itself while the token cache holds a good refresh
 token, until the sign-in session ends. The elevated token
 has no refresh token, and it lapses after about an hour. Only `login` can
