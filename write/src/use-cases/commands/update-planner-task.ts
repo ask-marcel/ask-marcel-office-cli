@@ -23,7 +23,8 @@ import { refused } from './planner-reader.ts';
  * labels of before), the bucket (in the same plan) and the people. A change
  * of the assignment of another person needs --notify-others true: Planner
  * notifies that person, and the undo of a removal assigns the person again.
- * The undo writes the fields of before back.
+ * A new person must be able to open the plan (planner-members.ts). The undo
+ * writes the fields of before back.
  */
 
 const schema = z.object({
@@ -68,7 +69,7 @@ const plan: PlanWrite = async (reads, params) => {
   if (!labels.ok) return labels;
   const bucket = await bucketOf(reads, planId, p.bucket);
   if (!bucket.ok) return bucket;
-  const people = await assignmentChangeOf(reads, p, recordOf(item.fields['assignments']));
+  const people = await assignmentChangeOf(reads, p, recordOf(item.fields['assignments']), planId);
   if (!people.ok) return people;
   const assignments = Object.keys(people.value.entries).length === 0 ? {} : { assignments: people.value.entries };
   const body = { ...fields.value, ...labels.value, ...bucket.value, ...assignments };
@@ -81,7 +82,7 @@ const execute = createExecute(plan);
 
 const meta: WriteCommandMeta = {
   summary:
-    'Change a Planner task: its title, days, progress, priority, labels, bucket (in the same plan) and people. A change of the assignment of another person needs --notify-others true (Planner notifies that person). The undo writes the fields of before back.',
+    'Change a Planner task: its title, days, progress, priority, labels, bucket (in the same plan) and people. A change of the assignment of another person needs --notify-others true (Planner notifies that person), and a new person must be able to open the plan. The undo writes the fields of before back.',
   category: 'tasks',
   graphMethod: 'PATCH',
   graphPathTemplate: '/planner/tasks/{task-id}',
@@ -115,7 +116,7 @@ const meta: WriteCommandMeta = {
     "{ title?: '{title}', dueDateTime?: '{due}T10:00:00Z', startDateTime?: '{start}T10:00:00Z', percentComplete?: <{status} or {percent}>, priority?: <{priority}>, bucketId?: <id of {bucket}>, appliedCategories?: { categoryN: true | false } (from {labels}), assignments?: { <user id of {assign}>: { orderHint: ' !' }, <user id of {unassign}>: null } } with If-Match: <ETag of the task>. Another person than you needs {notify-others} true",
   effect: 'task-write',
   undo: 'writes the fields, the labels, the bucket and the people of before back, only if the values that the run set did not change',
-  scopesRequired: [...PLANNER_SCOPES, 'User.ReadBasic.All'],
+  scopesRequired: [...PLANNER_SCOPES, 'User.ReadBasic.All', 'GroupMember.Read.All'],
   responseShape: PLANNER_RESPONSE,
 };
 

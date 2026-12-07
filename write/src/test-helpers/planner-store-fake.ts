@@ -14,7 +14,10 @@ import type { PatchOptions, WriteGraph } from '@ask-marcel/office-core/use-cases
  * its tasks; a new task gets empty details. A map field of a PATCH
  * (assignments, labels, checklist, references, label names) changes only the
  * entries it names, and `null` removes one. `/me`, `/users/{mail or id}`,
- * the plans of the user and the OneDrive folder of the attachments are there.
+ * the plans of the user, the members of the group of `plan-g` and the OneDrive
+ * folder of the attachments are there. As Graph does, a container type after
+ * `unknownFutureValue` in the enum (`user`, `roster`) reads as
+ * `unknownFutureValue` without `Prefer: include-unknown-enum-members`.
  *
  * `calls` logs `<METHOD> <path>` (with ` [beta]` for a beta PATCH), `failures`
  * and `answers` change the answer of `<METHOD> <path>`, `afterRead` runs after
@@ -36,6 +39,8 @@ export type PlannerStoreFake = {
 
 export const ME = { id: '11111111-1111-4111-8111-111111111111', displayName: 'Robin Doe' };
 export const ANN = { id: '22222222-2222-4222-8222-222222222222', displayName: 'Ann Lee', mail: 'ann@example.com' };
+/** The group of `plan-g`: Robin and Ann are its members. */
+export const GROUP = { id: '33333333-3333-4333-8333-333333333333', members: [ME.id, ANN.id] };
 
 const notFound: GraphError = { type: 'api_error', status: 404, code: 'NotFound', message: 'The requested item is not found.' };
 const precondition: GraphError = { type: 'api_error', status: 412, code: 'PreconditionFailed', message: 'The If-Match header does not match.' };
@@ -68,11 +73,11 @@ const textOf = (html: string): string =>
     .map((part, index) => (index === 0 ? part : part.slice(part.indexOf('>') + 1)))
     .join('');
 
-/** The seed: a plan of the user with two labels and two buckets, a task with details, and a plan of a group. */
+/** The seed: a plan of the user (shared with Ann) with two labels and two buckets, a task with details, and a plan of a group. */
 export const seedPlanner = (): Array<[string, Item]> => [
-  ['/planner/plans/plan-1', { id: 'plan-1', title: 'Launch', container: { type: 'user' } }],
-  ['/planner/plans/plan-1/details', { id: 'plan-1', categoryDescriptions: { category1: 'Red', category2: 'Blue' } }],
-  ['/planner/plans/plan-g', { id: 'plan-g', title: 'Team', container: { type: 'group' } }],
+  ['/planner/plans/plan-1', { id: 'plan-1', title: 'Launch', container: { type: 'user', containerId: ME.id } }],
+  ['/planner/plans/plan-1/details', { id: 'plan-1', categoryDescriptions: { category1: 'Red', category2: 'Blue' }, sharedWith: { [ME.id]: true, [ANN.id]: true } }],
+  ['/planner/plans/plan-g', { id: 'plan-g', title: 'Team', container: { type: 'group', containerId: GROUP.id } }],
   ['/planner/buckets/bucket-a', { id: 'bucket-a', name: 'To do', planId: 'plan-1', orderHint: 'a' }],
   ['/planner/buckets/bucket-b', { id: 'bucket-b', name: 'Doing', planId: 'plan-1', orderHint: 'b' }],
   [
@@ -145,6 +150,9 @@ export const createPlannerStoreFake = (seed: Array<[string, Item]> = seedPlanner
     return spec === ANN.id || spec === ANN.mail ? ok({ id: ANN.id, displayName: ANN.displayName }) : err(notFound);
   };
 
+  const group = (path: string): Result<unknown, GraphError> | undefined =>
+    path === `/groups/${GROUP.id}/members` ? ok({ value: GROUP.members.map((id) => ({ id })) }) : undefined;
+
   const drive = new Map<string, Item>();
 
   const file = (path: string): Result<unknown, GraphError> | undefined => {
@@ -164,7 +172,7 @@ export const createPlannerStoreFake = (seed: Array<[string, Item]> = seedPlanner
 
   const getAt = (path: string): Result<unknown, GraphError> => {
     const item = items.get(path);
-    return list(path) ?? user(path) ?? file(path) ?? (item === undefined ? err(notFound) : ok(structuredClone(item)));
+    return list(path) ?? user(path) ?? group(path) ?? file(path) ?? (item === undefined ? err(notFound) : ok(structuredClone(item)));
   };
 
   const create = (path: string, body: Item): Result<unknown, GraphError> => {
@@ -219,10 +227,18 @@ export const createPlannerStoreFake = (seed: Array<[string, Item]> = seedPlanner
     return answers.has(key) ? ok(answers.get(key)) : result;
   };
 
+  // A container type after `unknownFutureValue` in the enum, without the Prefer header.
+  const evolvable = (result: Result<unknown, GraphError>, headers: Record<string, string> | undefined): Result<unknown, GraphError> => {
+    if (!result.ok || headers?.['Prefer'] === 'include-unknown-enum-members') return result;
+    const container = (result.value as Item)['container'] as Item | null | undefined;
+    if (container === undefined || container === null || container['type'] === 'group') return result;
+    return ok({ ...(result.value as Item), container: { ...container, type: 'unknownFutureValue' } });
+  };
+
   const graph = fakeWriteGraph({
-    get: async (raw) => {
+    get: async (raw, headers) => {
       const path = raw.split('?')[0] ?? '';
-      const result = answer(`GET ${path}`, () => getAt(path));
+      const result = answer(`GET ${path}`, () => evolvable(getAt(path), headers));
       hooks.afterRead?.(++reads, path);
       return result;
     },
