@@ -6,6 +6,20 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Changed: the people of a Planner task are checked before the write
+
+- `create-planner-task` and `update-planner-task` read the plan before they
+  assign a person other than you, in the dry-run and in the run. On a group
+  plan, the person must be a member of the group. On a personal plan, the plan
+  must be shared with the person (`sharedWith` of the plan details).
+- A person who fails the check is refused before any write, with the code
+  `planner_assignee_not_in_plan` and exit code 1. Before this change, the
+  dry-run passed and the write failed (a live run of 2026-12-04).
+- The dry-run shows the kind of the plan (`planKind`) and the result of the
+  check (`assigneeCheck`). When no read can prove the right of a person, it
+  says `the assignee was not checked: <reason>`.
+- The two commands also declare the scope `GroupMember.Read.All`.
+
 ### Added: files on calendar drafts
 
 - `add-calendar-draft-attachment --event-id --file` attaches a local file to a

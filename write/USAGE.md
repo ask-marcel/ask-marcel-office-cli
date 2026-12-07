@@ -502,6 +502,20 @@ ask-marcel-office-write delete-planner-task --task-id "01gzSlKk..." --dry-run
    assignment to you needs nothing. Planner sends a notification to each other
    person, so a change of the assignment of another person is refused without
    `--notify-others true`. The dry-run shows each person.
+
+   Before the write, and in the dry-run, `create-planner-task` and
+   `update-planner-task` read the plan and check each other person that they
+   assign. The dry-run shows the kind of the plan (`planKind`) and the result
+   of the check (`assigneeCheck`).
+   - On a group plan, each person must be a member of the group.
+   - On a personal plan, the plan must be shared with each person (`sharedWith`
+     of the plan details). The owner of the plan passes.
+   - A person who fails the check is refused before any write
+     (`planner_assignee_not_in_plan`, exit code 1). Share the plan with the
+     person, or give no assignee for this person.
+   - When no read can prove the right of a person (a roster plan, a group of
+     more than 999 members, a group whose members the token cannot read), the
+     dry-run says `the assignee was not checked: <reason>`.
 5. `--description` is plain text on Graph v1.0. `--notes-html` is HTML on Graph
    beta, the one beta path of this CLI. Planner keeps the plain text of the
    notes as the description. Graph refuses both in one request, so the command
