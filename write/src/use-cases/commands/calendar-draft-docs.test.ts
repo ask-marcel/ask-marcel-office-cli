@@ -167,14 +167,14 @@ describe('the docs of the calendar draft commands', () => {
     expect(deleteMeta).toStrictEqual({
       ...{
         summary:
-          'Delete a DRAFT event that create-calendar-draft made. An event with attendees is refused before any write, so no cancellation is sent. The undo makes the event again from the run journal, with a new id and, for an online meeting, a new Teams link. Over MCP it runs on run-destructive-command.',
+          'Delete a DRAFT event that create-calendar-draft made. An event with attendees is refused before any write, so no cancellation is sent. The undo makes the event again from the run journal, with a new id and, for an online meeting, a new Teams link, but without its files: the dry-run warns of an event with files. Over MCP it runs on run-destructive-command.',
         category: 'calendar',
         graphMethod: 'DELETE',
         graphPathTemplate: '/me/events/{event-id}',
         graphDocsUrl: 'https://learn.microsoft.com/en-us/graph/api/event-delete',
         example: '{write-bin} delete-calendar-draft --event-id "AAMkAD..." --dry-run',
         effect: 'delete',
-        undo: 'makes the event again from the copy in the run journal: Graph gives it a new id, a new Teams link to an online meeting, and a plain-text body (the formatting of the body and the old Teams link are lost). A series comes back with the same pattern and range, but the changes of single dates of the series are lost.',
+        undo: 'makes the event again from the copy in the run journal: Graph gives it a new id, a new Teams link to an online meeting, and a plain-text body (the formatting of the body and the old Teams link are lost). A series comes back with the same pattern and range, but the changes of single dates of the series are lost. The files of the event are lost: the undo does not attach them again.',
         scopesRequired: ['Calendars.ReadWrite'],
       },
       options: [EVENT_ID],

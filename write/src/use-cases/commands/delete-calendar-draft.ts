@@ -16,7 +16,8 @@ import { todoPlan } from './todo-batch.ts';
  * "[DRAFT] ", or of another organizer. It also refuses one date of a series.
  * The delete of a series master deletes the whole series. The run journal keeps a copy of the event, so the undo can
  * make it again: Graph gives it a new id, and a new Teams link to an online
- * meeting. A series comes back with the same pattern and range.
+ * meeting. A series comes back with the same pattern and range. The copy has
+ * no files: the plan warns that the undo does not bring the files back.
  */
 
 const schema = z.object({ eventId: z.string().min(1) });
@@ -40,7 +41,7 @@ const execute = createExecute(plan);
 
 const meta: WriteCommandMeta = {
   summary:
-    'Delete a DRAFT event that create-calendar-draft made. An event with attendees is refused before any write, so no cancellation is sent. The undo makes the event again from the run journal, with a new id and, for an online meeting, a new Teams link. Over MCP it runs on run-destructive-command.',
+    'Delete a DRAFT event that create-calendar-draft made. An event with attendees is refused before any write, so no cancellation is sent. The undo makes the event again from the run journal, with a new id and, for an online meeting, a new Teams link, but without its files: the dry-run warns of an event with files. Over MCP it runs on run-destructive-command.',
   category: 'calendar',
   graphMethod: 'DELETE',
   graphPathTemplate: '/me/events/{event-id}',
@@ -48,7 +49,7 @@ const meta: WriteCommandMeta = {
   options: [EVENT_ID_OPTION],
   example: '{write-bin} delete-calendar-draft --event-id "AAMkAD..." --dry-run',
   effect: 'delete',
-  undo: 'makes the event again from the copy in the run journal: Graph gives it a new id, a new Teams link to an online meeting, and a plain-text body (the formatting of the body and the old Teams link are lost). A series comes back with the same pattern and range, but the changes of single dates of the series are lost.',
+  undo: 'makes the event again from the copy in the run journal: Graph gives it a new id, a new Teams link to an online meeting, and a plain-text body (the formatting of the body and the old Teams link are lost). A series comes back with the same pattern and range, but the changes of single dates of the series are lost. The files of the event are lost: the undo does not attach them again.',
   scopesRequired: ['Calendars.ReadWrite'],
   responseShape: CALENDAR_DRAFT_RESPONSE,
 };

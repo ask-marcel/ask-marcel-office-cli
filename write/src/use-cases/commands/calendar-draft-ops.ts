@@ -131,9 +131,13 @@ export const copyOf = (draft: CalendarDraft): Record<string, unknown> => {
   };
 };
 
-/** Deletes the event. The run journal keeps its copy, so the undo can make it again (new id). */
+// The copy in the run journal has no files: the warning of an event with files.
+const filesWarning = (draft: CalendarDraft): ItemIds =>
+  draft.fields['hasAttachments'] === true ? { warning: 'The event has files. The undo makes the event again without its files: they are lost.' } : {};
+
+/** Deletes the event. The run journal keeps its copy, so the undo can make it again (new id), with no files. */
 export const deleteDraftOp = (draft: CalendarDraft): TodoOp => {
-  const change: PlannedChange = { action: 'delete-calendar-draft', target: eventPath(draft.id), before: draftIds(draft.id, draft) };
+  const change: PlannedChange = { action: 'delete-calendar-draft', target: eventPath(draft.id), before: { ...draftIds(draft.id, draft), ...filesWarning(draft) } };
   return {
     change,
     recheck: async (reads) => sameDraft(reads, draft),
