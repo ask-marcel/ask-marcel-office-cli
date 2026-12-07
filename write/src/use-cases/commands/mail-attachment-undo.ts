@@ -22,7 +22,7 @@ import { checkRead, createTodoUndoHandler, notThere } from './todo-undo-handler.
 export type AddedFile = { readonly host: DraftHost; readonly attachmentId: GraphId; readonly name: string };
 
 /** The undo data of a removed file, with the host that the ids of the journal name. */
-export type RemovedFile = { readonly host: DraftHost; readonly file: { readonly name: string; readonly contentType?: string | undefined; readonly contentBytes: string } };
+export type RemovedFile = { readonly host: DraftHost; readonly file: { readonly name: string; readonly contentType?: string; readonly contentBytes: string } };
 
 /** The file that the run journal keeps for the undo of a remove. */
 export const savedFileSchema = z.object({ name: z.string(), contentType: z.string().optional(), contentBytes: z.string() });
