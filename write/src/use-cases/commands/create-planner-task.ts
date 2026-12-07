@@ -13,8 +13,9 @@ import { todoPlan } from './todo-batch.ts';
 /*
  * Adds a task to a bucket of a plan, as the add op of the user's script. An
  * assignment to the user needs nothing; an assignment to another person needs
- * --notify-others true, as Planner sends that person a notification. The
- * dry-run shows each person. The undo deletes the task, only if the fields
+ * --notify-others true, as Planner sends that person a notification, and the
+ * person must be able to open the plan (planner-members.ts). The dry-run shows
+ * each person and the kind of the plan. The undo deletes the task, only if the fields
  * that the run set did not change and nobody added a checklist item, a
  * reference or a description to it.
  */
@@ -47,7 +48,7 @@ const plan: PlanWrite = async (reads, params) => {
   if (!bucket.ok) return bucket;
   const labels = await resolveLabels(reads, planId, parsed.value.labels ?? '');
   if (!labels.ok) return labels;
-  const people = await assignmentChangeOf(reads, parsed.value, {});
+  const people = await assignmentChangeOf(reads, parsed.value, {}, planId);
   if (!people.ok) return people;
   const body = { planId, bucketId: bucket.value.id, ...fields.value, ...labelsAndPeople(labels.value, people.value.entries) };
   const before = {
@@ -66,7 +67,7 @@ const execute = createExecute(plan);
 
 const meta: WriteCommandMeta = {
   summary:
-    'Add a task to a bucket of a Planner plan, with its dates, progress, priority, labels and people. An assignment to another person needs --notify-others true (Planner notifies that person). The undo deletes the task if nobody changed it.',
+    'Add a task to a bucket of a Planner plan, with its dates, progress, priority, labels and people. An assignment to another person needs --notify-others true (Planner notifies that person), and that person must be able to open the plan. The undo deletes the task if nobody changed it.',
   category: 'tasks',
   graphMethod: 'POST',
   graphPathTemplate: '/planner/tasks',
@@ -88,7 +89,7 @@ const meta: WriteCommandMeta = {
     "{ planId: <id of {plan}>, bucketId: <id of {bucket}>, title: '{title}', dueDateTime?: '{due}T10:00:00Z', startDateTime?: '{start}T10:00:00Z', percentComplete?: <{status} or {percent}>, priority?: <{priority}>, appliedCategories?: { categoryN: true } (from {labels}), assignments?: { <user id of {assign}>: { orderHint: ' !' } } }. Another person than you needs {notify-others} true",
   effect: 'task-write',
   undo: 'deletes the task, only if the fields that the run set did not change and nobody added a checklist item, a reference or a description to it',
-  scopesRequired: [...PLANNER_SCOPES, 'User.ReadBasic.All'],
+  scopesRequired: [...PLANNER_SCOPES, 'User.ReadBasic.All', 'GroupMember.Read.All'],
   responseShape: PLANNER_RESPONSE,
 };
 

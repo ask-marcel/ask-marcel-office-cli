@@ -38,7 +38,15 @@ describe('create-planner-task', () => {
         {
           action: 'create-planner-task',
           target: '/planner/tasks',
-          before: { planId: 'plan-1', plan: 'Launch', bucketId: 'bucket-b', bucket: 'Doing', title: 'Book the room', assign: 'Robin Doe (you)' },
+          before: {
+            planId: 'plan-1',
+            plan: 'Launch',
+            bucketId: 'bucket-b',
+            bucket: 'Doing',
+            title: 'Book the room',
+            assign: 'Robin Doe (you)',
+            planKind: 'personal plan shared with 1 person(s)',
+          },
           after: { taskId: 'task-new-1', title: 'Book the room', planId: 'plan-1', bucketId: 'bucket-b' },
         },
       ],

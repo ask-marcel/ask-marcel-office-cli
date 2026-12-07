@@ -13,7 +13,7 @@ describe('the docs of the Planner task commands', () => {
   it('pins the meta of create-planner-task', () => {
     expect(createPlannerTask).toStrictEqual({
       summary:
-        'Add a task to a bucket of a Planner plan, with its dates, progress, priority, labels and people. An assignment to another person needs --notify-others true (Planner notifies that person). The undo deletes the task if nobody changed it.',
+        'Add a task to a bucket of a Planner plan, with its dates, progress, priority, labels and people. An assignment to another person needs --notify-others true (Planner notifies that person), and that person must be able to open the plan. The undo deletes the task if nobody changed it.',
       category: 'tasks',
       graphMethod: 'POST',
       graphPathTemplate: '/planner/tasks',
@@ -113,7 +113,7 @@ describe('the docs of the Planner task commands', () => {
         "{ planId: <id of {plan}>, bucketId: <id of {bucket}>, title: '{title}', dueDateTime?: '{due}T10:00:00Z', startDateTime?: '{start}T10:00:00Z', percentComplete?: <{status} or {percent}>, priority?: <{priority}>, appliedCategories?: { categoryN: true } (from {labels}), assignments?: { <user id of {assign}>: { orderHint: ' !' } } }. Another person than you needs {notify-others} true",
       effect: 'task-write',
       undo: 'deletes the task, only if the fields that the run set did not change and nobody added a checklist item, a reference or a description to it',
-      scopesRequired: ['Tasks.ReadWrite', 'User.ReadBasic.All'],
+      scopesRequired: ['Tasks.ReadWrite', 'User.ReadBasic.All', 'GroupMember.Read.All'],
       responseShape:
         '`{ done, skipped: [{ target, before, reason }], failed: [{ target, before, reason }], runId, changes: [{ action, target, before, after }] }`. `before` has the ids and the name of the item before the change, and `after` the ids after it: a new item shows its new id there. An item that changed between the plan and the write is in `skipped`; a write that Planner refused is in `failed` (an item changed after the read gives the code `planner_item_changed`: run the command again). With --dry-run: `{ dryRun: true, changes, skipped }`, and nothing changes.',
     });
@@ -122,7 +122,7 @@ describe('the docs of the Planner task commands', () => {
   it('pins the meta of update-planner-task', () => {
     expect(updatePlannerTask).toStrictEqual({
       summary:
-        'Change a Planner task: its title, days, progress, priority, labels, bucket (in the same plan) and people. A change of the assignment of another person needs --notify-others true (Planner notifies that person). The undo writes the fields of before back.',
+        'Change a Planner task: its title, days, progress, priority, labels, bucket (in the same plan) and people. A change of the assignment of another person needs --notify-others true (Planner notifies that person), and a new person must be able to open the plan. The undo writes the fields of before back.',
       category: 'tasks',
       graphMethod: 'PATCH',
       graphPathTemplate: '/planner/tasks/{task-id}',
@@ -228,7 +228,7 @@ describe('the docs of the Planner task commands', () => {
         "{ title?: '{title}', dueDateTime?: '{due}T10:00:00Z', startDateTime?: '{start}T10:00:00Z', percentComplete?: <{status} or {percent}>, priority?: <{priority}>, bucketId?: <id of {bucket}>, appliedCategories?: { categoryN: true | false } (from {labels}), assignments?: { <user id of {assign}>: { orderHint: ' !' }, <user id of {unassign}>: null } } with If-Match: <ETag of the task>. Another person than you needs {notify-others} true",
       effect: 'task-write',
       undo: 'writes the fields, the labels, the bucket and the people of before back, only if the values that the run set did not change',
-      scopesRequired: ['Tasks.ReadWrite', 'User.ReadBasic.All'],
+      scopesRequired: ['Tasks.ReadWrite', 'User.ReadBasic.All', 'GroupMember.Read.All'],
       responseShape:
         '`{ done, skipped: [{ target, before, reason }], failed: [{ target, before, reason }], runId, changes: [{ action, target, before, after }] }`. `before` has the ids and the name of the item before the change, and `after` the ids after it: a new item shows its new id there. An item that changed between the plan and the write is in `skipped`; a write that Planner refused is in `failed` (an item changed after the read gives the code `planner_item_changed`: run the command again). With --dry-run: `{ dryRun: true, changes, skipped }`, and nothing changes.',
     });
