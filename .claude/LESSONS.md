@@ -21,20 +21,10 @@ Rule for next time: do not name a variable `bin` in the source of a package. Use
 The new `config` entry in `write-lifecycle-entries.ts` gave 23 of the 41 survivors of one CI run (score 86.82). Stryker empties each text of the entry (summary, endpoint note, docs link, example, response shape, and the name, key and description of each option), and no test read them. The two entries of 2026-11-20 give the rules for a registry command, and a lifecycle entry needs the same tests. On Windows `mutate:changed` gives no valid result. A small script can apply each survivor of the CI log as a text replacement, run the tests of the folder, and expect a failure: that run showed 30 kills of 31, and the last survivor was redundant code.
 Rule for next time: with a new lifecycle entry, add a test that compares its options with `toStrictEqual` and asserts each text through `buildManifest` and `renderSingleCommand`. Before the push of a mutation fix, prove each kill from the CI log by hand.
 
-## [gotcha] 2026-11-24 | a write into `node_modules` can change the Bun install cache
-
-Bun can hard-link an installed file to its install cache. The control step of `scripts/check-packed-package.ts` wrote a new `index.d.ts` into the installed package, and the write went through the link: the cached copy of that tarball got the control text, and the next run with the same build failed ("expected 4:TS2322, not reported"). CI did not show it, because each job starts with an empty cache. The same day showed two more Windows faults of that script: an absolute `C:` path given to a GNU `tar`, and a `tar` list split on `\n` only.
-Rule for next time: remove an installed file before you write it again (`rmSync`, then `Bun.write`), give `tar` a name relative to its folder, and split the output of a command on `/\r?\n/`.
-
 ## [gotcha] 2026-11-20 | a test of a command meta must use `toStrictEqual`, and a refusal test must assert its `source`
 
 An option with `argumentHint: undefined` passes `toEqual`, so a mutant that removes the hint stays alive. The runner of a command hides the `type` of a refusal but gives its `source`, so a test that asserts only the code does not kill the mutant of the type (Planner step, 2026-11-20).
 Rule for next time: compare a meta with `toStrictEqual`, and assert `source: 'validation'` together with the code of a refusal.
-
-## [gotcha] 2026-11-20 | the strict lint, the per-file mutation gate and the smoke counts fail only in CI
-
-The pre-commit hook runs the fast lint and the typecheck, and it runs no mutation. CI runs `lint:strict`, the mutation gate for each changed file (90 or more) and `scripts/qa-write-bundle-smoke.ts`, which pins the count of the commands and of the `help-json` entries. Three write steps had a red CI for one of these after a green local run.
-Rule for next time: before the push, run `bun run lint:strict` in the folder. When a step adds a command, raise the counts in `scripts/qa-write-bundle-smoke.ts` in the same commit. On Windows, read the mutation score from CI.
 
 ## [mistake] 2026-11-19 | `gh pr merge --delete-branch` removed the local worktree of the branch
 
@@ -61,71 +51,16 @@ Rule for next time: the key that a doc or an error message shows must be a key t
 `--output-dir` makes the file name of an image from the path of the image, and for a zip result also from the path of the archive entry. `withDestinations` replaced only `/`, so an entry named `..\..\x.docx` put its image outside the directory on Windows. The media pattern of the OOXML extractor (`[^/]+`) permits `\` in a part name too, so the `extract-*-images` commands had the same gap. The review of pull request 31 found it, not a test, and `media-items.ts` now replaces `/` and `\`.
 Rule for next time: when a name from inside a file becomes a part of a path on disk, replace the two separators, and write the test with a `..\` name. A test that uses only `/` paths passes on all platforms and proves nothing for Windows.
 
-## [decision] 2026-11-15 | a hint for a token helper failure matches the helper message, not the error code alone
-
-After the split, the read and write bins named only the helper command to run by hand when the token helper gave no token, and 2.8.0 named `login`. `d21ef06` gives the `login` instruction back with two hint rules, for `not_authenticated` and `secondary_token_unavailable`. The auth bin gives the same two codes with a message that already names `login`, so a rule on the code alone adds the remedy a second time.
-Rule for next time: match a hint on the error message and the code. Add a hint only when the message does not already name the remedy.
-
-## [gotcha] 2026-11-13 | on Windows, Bun gives backslash paths in `Bun.Glob.scan` and in the coverage report, and `join` gives them too
-
-The CI then ran the suites on Linux only, so about 50 tests failed on Windows and nobody saw it (since `e0c6937` the `windows-helper` job runs the tests of each folder). Three causes were the path separator: `Bun.Glob.scan` gave `src\infra\x.ts`, so `path.startsWith('src/test-helpers/')` in the bin placeholder sweeps matched nothing, and the coverage report gave the same paths, so `scripts/check-coverage.ts` found no tier for each file. Tests seeded `createFileSystemFake` with `/virtual/home/.ask-marcel/...`, but `resolveAuthPaths` builds the path with `join`, which gives backslashes on Windows, so the fake answered `not_found`. The other causes were POSIX file modes, signals and pid 1, which Windows does not have.
-Rule for next time: change `\` to `/` in a path that Bun reports before a prefix check, and prove it with a Windows row in the selftest. Build each expected or seeded path of a test with `join`, as production does. Skip on `win32` only the check that Windows cannot do (a file mode, a signal), not the full test: the infra tier needs 100 % coverage on Windows too.
-
-## [gotcha] 2026-11-13 | on Windows, a `spawn` call of Bun 1.4.4 sometimes blocks for 5 to 10 seconds, more than the default test timeout
-
-The process runner tests failed at random on Windows. With Bun as the parent, the synchronous `spawn` call (`Bun.spawn` and `node:child_process` of Bun) blocked for about 5 s or 10 s, some times in the first 45 s of the parent, with each child (`bun.exe`, `sh.exe`, `cmd.exe`, `node.exe`). With Node 26 as the parent, 1219 starts had no slow call. The cause in Bun is not identified. The tests also started `sh`, `yes`, `cat`, `sleep` and `true`, which PowerShell does not have on PATH, so the result changed with the shell.
-Rule for next time: a test that starts a real process uses `process.execPath -e <script>` as the child and a timeout of 30 s, and applies a bound on the elapsed time only off Windows. When a process test is unstable, measure the `spawn` call alone, with Node as a second parent, before you change the adapter.
-
-## [gotcha] 2026-10-25 | a failed `import()` of `--package` crashed bun with exit 1, which is also the exit code of a stale doc
-
-`gen-docs.ts --check` gives exit 1 for a stale `COMMANDS.md` and exit 2 for a usage error, but with a wrong `--package` path the dynamic import threw and bun stopped with exit 1, so a typo looked like a stale doc. Commit 9 made the import of `scripts/command-packages.ts` return a `Result` error, and both scripts now give exit 2. The CI red fixture requires exit 1 exactly, after a control run of the same copy that must give exit 0, and it fails when the `sed` changed no count (`cmp -s`). The `gates` job builds nothing, so the fixture gives no `--manifest`, because a missing manifest would make each run stale for the wrong reason.
-Rule for next time: give each failure of a gate its own exit code, and catch a crash of an import as a usage error. A red fixture requires the exact code of its fault, after a control run that passes.
-
 ## [gotcha] 2026-10-25 | `parseArgs` keeps only the last value of a repeated plain option and gives no error
 
 Commit 22 made `gen-docs.ts` and `check-doc-numbers.ts` take one package per run. With `--package` as a plain string option, `node:util` `parseArgs` silently keeps the last of two `--package` values, so a run with two packages documents the second one only. The option keeps `multiple: true`, and the scripts refuse a second value with exit 2.
 Rule for next time: when a script takes an option once, declare it `multiple: true` and refuse more than one value. Do not trust `parseArgs` to refuse a repeated option.
-
-## [gotcha] 2026-10-24 | When a move lands on the entry paths of a skeleton, delete the skeleton entries in the move commit
-
-`read/package.json` names `src/main.ts` and `src/index.ts` in `bin` and `exports`, and the workspace job of read builds and packs them on each push, so the 11-line skeleton entries could not go before the move and the root files could not stay after it. Commit 15 deleted the two skeleton entries and renamed the root files onto their paths, and the skeleton `bin.ts` and its test, at other paths, stayed until the commit that replaced the bin. Plain `git diff -M` shows two deletions and two edits, while `git diff -B -M` shows the root files renamed onto the skeleton paths at 100%.
-Rule for next time: in a move onto a folder that has entry files at the same paths, delete those entries in the move commit, and prove the purity with `-B -M`. Keep each skeleton file that has no collision until a later commit.
-
-## [gotcha] 2026-10-24 | A test that reads a file outside its folder fails in that folder's Stryker sandbox
-
-The root bin sweep also read `docs/commands.json` and `docs/COMMANDS.md`. After the move it would read `read/docs/` (no such folder), and read's Stryker sandbox holds only the folder, so the dry run fails before a mutant runs. Commit 5 moved that check to `check:docs` (`--manifest`, the bin placeholders), and commit 6 deleted the case from the sweep before the move.
-Rule for next time: a folder test reads only files under its folder. A check of repository files (docs, workflows, other folders) goes in a script that the `gates` job runs.
-
-## [gotcha] 2026-10-24 | When a manifest loses its dependencies, a package that no workspace declares leaves bun.lock
-
-Read imports `diff`, and only the root `dependencies` declared it. A `bun install --lockfile-only` with the root dependencies deleted dropped `diff` from `bun.lock`, and read then failed its typecheck, its tests and its build on a clean install. The hoisted install hid the gap until then. Commit 17 put `diff`, `commander`, the MCP SDK and `docx` in read's `devDependencies`, and `zod`, the MCP SDK, `commander` and `winston` in core's.
-Rule for next time: before you delete dependencies from a manifest, list the imports of each workspace and make sure that a workspace declares each package. Then do `bun install --frozen-lockfile` on a clean `node_modules` and run the typecheck in each folder.
-
-## [gotcha] 2026-10-24 | A longer bin name moves the line breaks of commander's `--help`
-
-The read bin `ask-marcel-office-read` is 5 characters longer than `ask-marcel-office`. Commander wraps option texts at a fixed width, so in 67 `--help` texts a line break moved, and a break can come right after the bin. A comparison that changes the bin only before a space, a quote or a backtick reports these calls as defects.
-Rule for next time: when you compare the output of two bin names, change the bin also before a line end and an escaped quote, and compare `--help` with each run of white space as one space.
-
-## [gotcha] 2026-10-24 | The unit tests run under bun, so only a smoke under node proves a library's runtime pick and its export list
-
-The read library picks the file system and the process runner of the runtime that loads it (`onBun() ? createBun… : createNode…`). With the Bun pick forced, all read tests, the build, `check:packed` and both smokes passed, but a node caller got `token_helper_unavailable` ("Bun is not defined"). With two exports deleted from `read/src/index.ts`, every gate passed too: `check:packed` reads the exports that exist, and the tests import only `commands` and the types. Commit 28 now loads the library by name under node and bun, checks the exact export list, and gets a token from a stub helper that `ASKMARCEL_TOKEN_COMMAND` names. The stub builds its token at run time.
-Rule for next time: when a package exports a library, its bundle smoke loads it by name under node and under bun, checks the exact export list, and calls each export that picks a runtime. A unit test under bun cannot prove a node branch.
 
 ## [gotcha] 2026-10-18 | in a root container (a cloud session), seven chmod tests fail and Stryker cannot start: measure through a scratchpad config, or run as `nobody` on a copy
 
 A cloud session runs `bun test` as uid 0, and root ignores the `chmod` modes that seven tests in `src/infra/filesystem-bun.test.ts` and `filesystem-node.test.ts` use to expect `io_failed`, so they fail on an untouched tree while CI (an ordinary user) stays green, and the Stryker dry run, which needs a green suite, stops `mutate:changed` and `mutate:staged`. On 2026-10-04 a scratchpad copy of `stryker.conf.json` whose command ran `bun test $(find ./src -name "*.test.ts" ! -name filesystem-bun.test.ts ! -name filesystem-node.test.ts)` measured `docs.ts` at 126 of 126 killed, and CI passed on the same commit: a left-out test can only let a mutant survive, so such a score is a lower bound. For the full suite, run as `nobody` on a copy of the tree that `nobody` owns: copy the `bun` binary out of `/root/.bun/bin` to a readable directory, make `bunx` a symlink to that copy, and put `/opt/node22/bin` on PATH, because Stryker starts Node children. The proxy CA bundle is in `/root/.ccr/`, which `nobody` cannot read, so bun warns on stderr for each network run, and `scripts/check-packed-package.ts`, which then joined the stdout and stderr of `bun pm pack`, took the warning as the tarball path, until a copy at `/opt/nbbun/ca-bundle.crt` in `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE` and `CURL_CA_BUNDLE` made the run clean.
 Rule for next time: when `id -u` prints 0, count the failures before you trust a gate, and if only the seven filesystem `io_failed` tests fail, read them as the environment and measure through a scratchpad config, never by an edit of the tests or of the shared `stryker.conf.json`. A script that reads a result from a child reads stdout only and gives stderr to the person.
 Merges: 2026-10-04 (gotcha, mutate:changed as root), 2026-10-04 (gotcha, seven chmod tests), 2026-10-10 (gotcha, nobody), 2026-10-18 (gotcha, CA bundle).
-
-## [gotcha] 2026-10-18 | The token helper now records the version of auth (1.0.0), not the root's 2.8.0
-
-`src/token.ts` imports the version from `../package.json`, which after the move to `auth/src/token.ts` is `auth/package.json`, so the helper and the auth bin write `version: "1.0.0"` in `~/.ask-marcel/token-helper.json`, while a locator that the root wrote before phase 4 says `2.8.0`. Such an old locator names the `src/token.ts` or `dist/token.js` of a checkout (removed in phase 4) or the helper of an installed 2.8.0, which still runs and answers in the same protocol. No reader compares the version, and `token-helper-locator.ts` passes over a locator whose entry or runtime is gone, so the old file does no damage until an auth run replaces it.
-Rule for next time: in a locator, expect the version of the package that owns the helper. Expect an old locator to name a file that is gone, or the helper of the old package. Do not add a version check to the reader for this.
-
-## [gotcha] 2026-10-18 | A dependency that a bundle reaches only through a dynamic import must be external before the first build of that entry
-
-`bun build` follows dynamic imports. The browser ladder of `auth/src/token.ts` reaches `playwright-loader.ts` through dynamic imports, so the first build of `dist/token.js` tried to inline playwright and failed on `electron`. The update notifier spawns its own `check.js`, which a bundle cannot inline. `scripts/build-package.ts` leaves external exactly the keys of `dependencies`, so `auth/package.json` declared `playwright` and `update-notifier` one commit before the first build that reaches them. The Windows round trip builds the helper itself and takes the same list from `auth/package.json`.
-Rule for next time: before you add a bundle entry or a dynamic import in a published folder, list the packages that the entry can reach. Include the dynamic imports. Declare each one that the bundle cannot inline in `dependencies` in the same or an earlier commit, and build the entry before you commit.
 
 ## [gotcha] 2026-10-18 | The MCP SDK answers a call of an unregistered tool by itself, so a server cannot name the server that has the tool
 
@@ -141,16 +76,6 @@ Rule for next time: a deps type written as `Omit<CliShellDeps, …>` takes the d
 
 The hook runs `gitleaks protect --staged` only when `gitleaks` is installed. In phase 4 it was not installed, every hook passed, and CI found a token-shaped fixture after the merge (`a296c26`). In phase 5 gitleaks was first on PATH for every commit, and each hook log showed "no leaks found". A token-shaped fixture must have a shape that gitleaks does not flag. Do not add it to `.gitleaksignore` on your own.
 Rule for next time: before the first commit of a session, run `command -v gitleaks`. After each commit, look for "no leaks found" in the hook output, and run `gitleaks detect --redact --no-banner` before a push.
-
-## [gotcha] 2026-10-18 | bun writes its transpiler cache under HOME, so a "no file under HOME" probe must allow `.bun/install/cache/`
-
-The write bundle smoke checks that a run of the bin leaves no file under its temporary HOME except the update-notifier configstore. Under bun, each probe failed: bun itself writes `.bun/install/cache/` under HOME. The bin wrote no token cache and no locator.
-Rule for next time: a probe that looks for files under HOME allows bun's own cache folder, and names each other allowed path. Do the test under node and under bun.
-
-## [gotcha] 2026-10-16 | In a linked git worktree, a hook gets an absolute GIT_DIR, so a git command in a subfolder sees no path prefix
-
-During a hook, git sets `GIT_DIR` to an absolute path. In a linked worktree, `git diff --relative` that runs from `core/` then does not remove the `core/` prefix from the staged paths. In phase 2, the staged lint gave ESLint paths such as `core/src/x.ts` from inside `core/`, and ESLint stopped with exit 123. The commit worked in the main checkout and failed in the worktree. `scripts/lint-staged.sh` now finds its folder from its own location and does not ask git for the prefix.
-Rule for next time: a hook script must not use git's idea of the current folder. Find the folder from the script's own path, and give git explicit paths. Do a test of each hook in a linked worktree and with `GIT_DIR` set by hand.
 
 ## [decision] 2026-10-15 | the lint options live in eslint.base.js: format with `bunx eslint --fix`, and change rule severity there, never inline
 
@@ -214,16 +139,6 @@ Rule for next time: read rule 17's "once in src/main.ts" as "once per entry poin
 Git runs `.githooks/pre-commit` only when `core.hooksPath` points at it, and that setting lives in the local config of each clone, so a fresh clone (a cloud session included) commits with none of the five fast gates and prints nothing. It cost three times: 29 `lint:strict` errors piled up unseen (2026-06-16), a commit shipped at 304 lines past the 300 limit (2026-07-17), and on 2026-10-01 a session reported "the pre-commit hook passed" for the QA-script flag fix when the hook had never run, found only when `git config core.hooksPath` came back empty before the push to main. `docs/USAGE.md` documented the one-time setup (now `CONTRIBUTING.md:29`), and since 2026-10-28 `scripts/check-commit-range.sh` in CI refuses an oversized commit, but nothing checks the local setting.
 Rule for next time: before the first commit of a session, run `git config --get core.hooksPath`, and if it prints nothing, run `git config core.hooksPath .githooks`. Never report that a hook passed without its own output (`pre-commit: fast gates passed.`).
 
-## [gotcha] 2026-10-01 | errexit is off inside `$(...)`, so a failing `git diff` in a grouped command substitution read as "nothing changed" and the mutation gate passed
-
-`mutate-changed.sh` built its scope as `files=$( { diff1; diff2; diff3; untracked; } | filter )` under `set -euo pipefail`. Inside a command substitution bash turns errexit off and the group returns its last command's status, so a diff that failed (no merge base on a shallow checkout, a base from rewritten history) printed git's error, then "no files in mutation scope changed", and exited 0 having mutated nothing; the script had the flaw before the split work too. The sources are now chained with `&&`, and `mutation-scope-selftest.sh` runs the real caller against an unrelated base and expects a non-zero exit.
-Rule for next time: inside `$(...)`, chain commands with `&&` or give each its own assignment, and test a gate script's failure path through its caller, not only through its helpers.
-
-## [gotcha] 2026-10-01 | `git diff -I` hands its pattern to the platform regex, and macOS has no `\b`, so an import filter written with `\b` matches nothing there
-
-The mutation scope drops files whose only change is import lines with `git diff -I<regex>`. The plan's first pattern used `\b`; on macOS (Apple git 2.39 and Homebrew git 2.55 alike) a pure path change still reported `1 1`, so the filter silently did nothing. The shipped pattern in `scripts/mutation-scope.sh` is plain POSIX ERE that anchors the whole statement and allows no quote before ` from `, checked on both macOS gits and against GNU ERE. `mutation-scope-selftest.sh` pins it both ways: an import-only move mutates nothing, and an exported string that reads like an import stays in scope.
-Rule for next time: write patterns handed to git (`-I`, `-G`, `--grep`, `log -E`) in POSIX ERE without `\b`, `\d` or lookarounds, and prove them in a selftest that runs on macOS and Linux.
-
 ## [mistake] 2026-09-28 | a value from a live probe or a real dump in a test fixture put real directory ids in a public repo
 
 On 2026-08-27 the identity test in `pptx-comments.test.ts` copied `S::<UPN>::<Entra object id>` triples from a diagnostic dump of a real deck with only the emails swapped for `contoso.com`, so two real Entra object ids (`5c1a3800-...`, `b83acc04-...`) shipped in `e61f1e0`, and on 2026-09-19 the chat commits took the object id of the signed-in user from a live substrate probe as the `OID` fixture of three chat tests, public for nine days. Every gate passed both times, because gitleaks does not flag a bare GUID and no test asserts on one, and they were found only by a later visit to the fixture and by a reviewer who saw a GUID unlike the patterned placeholders (confirmed against `get-current-user` in the shell with neither id printed). Recovery without `rebase -i`: `git stash`, synthesize the ids, `git reset --soft HEAD~1`, `git commit --amend`, `git push --force-with-lease` (2026-08-27), and a targeted history rewrite of every commit since, force-pushed (2026-09-28), while old commits stay fetchable by SHA on the host until its GC, and npm never had them (tests are outside the `files` of the package). A replacement of only the recognisable half of a composite identifier reads as sanitised on review while the other half travels untouched.
@@ -240,22 +155,11 @@ Rule for next time: when a feature needs a secondary token on one path only, spl
 `read-mail-attachment.ts` rebuilt the filename of a mislabelled attachment with its original stem across four branches (no dot, empty name, an already-correct extension, the normal case), but the result reached only `extensionOf` in the dispatch, so `report.csv` and `attachment.csv` routed to the same converter and 14 survivors stayed whatever tests were added. The fix was a refactor, never a skip list: the helper now returns `attachment.${ext}` (`extensionOf` lowercases, so an uppercase extension still works), which moved the file from 75.93 to 88.06, and tests of the six untested map entries reached 93.28. When the gate cannot tell two outputs apart, the code computes something that no caller consumes, and the deletion of that part is both the simplification and the fix. A negative assertion passes on a rejected input (`expect(text).not.toContain('## DOCX metadata')` stayed green when an enum mutant made `--include-metadata false` invalid), so the false case must first assert that the call succeeded. A flag that goes into a shared pipeline needs its own test, because `--include-metadata` had no test on this command or on the group-post converter.
 Rule for next time: read a stubborn survivor as a question about the production code, not about the test. If a mutation of a value cannot change an output that a caller can see, do not add tests: delete the value.
 
-## [decision] 2026-09-03 | Group posts ride the mail markdown pipeline through `renderMessageAsMarkdown(graph, resourcePath, options)`; post attachment commands are deferred
-
-`convert-mail-to-markdown.ts` had `/me/messages/{id}` hardwired in three places, so instead of a second copy for posts the pipeline now takes the resource path (attachments always live at `${resourcePath}/attachments`), a header renderer and the attachment fetch hint, and the mail output stayed byte-identical (suite and mutation gate green, 92.56 on that file with only old survivors). `fetchInlineImageBytes` takes the resource path too, which cost `get-mail-signature` one line. Rejected: a `**Sender:**` line in the shared header renderer (it changes mail output for on-behalf-of messages), a thread fetch for the topic as a subject (one more call per post for a value the caller has), and `list-group-post-attachments` / `get-group-post-attachment` (not asked for, and `get-group-post --expand attachments` returns every attachment with its bytes, as the markdown footer says). The new commands have their own test files, not rows in the `commands.test.ts` tables, so an unattended run never edits an existing test file.
-Rule for next time: when a second resource shape needs an existing multi-call pipeline, parameterize the resource path and the one rendering hook that differs, keep the output of the first caller byte-identical, and let the tests of the second caller kill the shared mutants of the pipeline.
-
 ## [gotcha] 2026-08-31 | elevated re-capture was slower than its 20s cap, and the fallback wipe made each prompt cause the next (corrects 2026-07-19 and 2026-08-15)
 
 `acquireElevatedToken` polled for `elevatedRecaptureTimeoutMs` (20s), but a capture that SUCCEEDS took 41s through the bundled binary and 104s from source, so it always timed out, `login.ts` fell back to `getAccessToken({ force: true })`, and the `clearCookies()` of that dance deleted ESTSAUTHPERSISTENT. Two older entries then concluded that conditional access on this tenant ignores a valid persistent SSO cookie, but our own forced logins deleted that cookie each time. Since `71c8e6d` the caller chooses the deadline, and the facts of the capture are in `auth/TOKEN-TIERS.md`.
 Rule for next time: before you conclude that a tenant or a service refuses something, check whether OUR OWN code destroyed it. When a timeout guards a path, measure the path SUCCEEDING at least once, because a cap shorter than the happy case looks like a broken feature, and its fallback is where the damage happens.
 Merges: 2026-07-19 (gotcha), 2026-08-15 (gotcha), 2026-08-31 (gotcha).
-
-## [gotcha] 2026-08-31 | The mutation gate reported scores it had not measured, in three separate ways
-
-The gate let pushes through and reported scores it had not measured, in three ways. (1) On a main push CI ran `BASE=HEAD~1`, so a push of three commits mutated only the files of the tip, and CI now bases on `github.event.before`. (2) `mutate-changed.sh` filters `*.test.ts`, so a tests-only commit gave ZERO files, and the gate printed "no files in mutation scope changed" and passed, which hides a test WEAKENED against untouched source, and a changed `X.test.ts` now pulls in `X.ts`. (3) `--force` re-tests every mutant but still READS the incremental file and scores the whole report, so one tree scored 95.77 locally and 89.14 in CI, and `--incremental false` does not exist (Stryker declares `--incremental` as a valueless flag, so a value is read as a config path and the run stops on `Invalid config file "false"`), so both scripts point `--incrementalFile` at a throwaway under `mktemp`. The inflated number was reported as fact before CI contradicted it.
-Rule for next time: a gate that can silently measure NOTHING is worse than no gate, because it reports success either way. When one run disagrees with another on the same tree, find the mechanism before you believe either number, and check what the gate does with an empty input set. Before a design names a tool flag, read the entries and the scripts that use that tool: on 2026-10-24 the phase 6 design asked for `--incremental false` again (Stryker 9.6.1), and the run gave each shard a new, empty `--incrementalFile`.
-Merges: 2026-08-31 (gotcha), 2026-10-24 (mistake).
 
 ## [gotcha] 2026-08-30 | `mail-editor-reference-message-container` wraps AUTHORED text on Outlook mobile, so the id alone cut a structured message down to its greeting
 
@@ -361,11 +265,6 @@ On 2026-06-23 the `find-chats-with-user` cross-tenant fix passed its unit suite 
 Rule for next time: for any command whose behaviour depends on Graph or substrate response shapes, or on how Graph composes or merges a body (createReply / createForward, PATCH body replacement, temp-upload transforms), a green unit suite is necessary but NOT sufficient: run it live and inspect the RESULT. Live-smoke a write command to the own address of the signed-in user and delete the draft after, because a fake mirrors your assumption of the API, never the API.
 Merges: 2026-06-23 (mistake), 2026-07-13 (mistake).
 
-## [mistake] 2026-07-13 | QA audit read package.json `p.prepublishOnly` (top-level, undefined) not `p.scripts.prepublishOnly`, producing a false-positive "no publish guard" P2
-
-The 2026-07-13 QA run nearly shipped a P2 ("npm publish can ship a shebang-less unrunnable CLI, no prepublish guard") because the verification script read `p.prepublishOnly` on the parsed package.json, which is `undefined`: npm lifecycle scripts live under `p.scripts`. The guard exists. `scripts.prepublishOnly` runs `bun run build && bun test && lint:strict && typecheck && coverage` before every publish, which is why the published 2.0.0 tarball carries its shebang. The broken binary observed at audit start was a local `npm i -g .` after a partial `build:js`, not a shipped defect. Reading the actual package.json before "fixing" caught it (atelier verify-before-edit).
-Rule for next time: when auditing for an npm lifecycle guard (`prepublishOnly` / `prepack` / `prepare`), read the nested `.scripts.<name>` path, and confirm against the published tarball (`npm pack <pkg>@<ver>`) before ranking a "missing guard" finding.
-
 ## [gotcha] 2026-07-13 | Running QA gates concurrently manufactures false timeouts on the wall-clock tests; run heavy gates sequentially
 
 The suite has real-timer tests that flake under CPU starvation: browser-auth's poll-progress test (120ms deadline / 5ms interval, ~2x margin) fails its assertion, and the calendar-attachment + convert-drive-item-zip conversions hit the 5s test timeout. Running several `bun test` invocations plus lint plus typecheck at once (or a live sweep during a Stryker run) reliably reddens them; an isolated re-run is 20/20 green. Stryker's own 4-worker concurrency also produced 12 false-timeout mutants on files that contain no loops (a mutant with no loop cannot self-time-out, so the timeout is external). The poll-progress test was de-flaked to a 500ms deadline (10x margin) in `84181ed`.
@@ -411,11 +310,6 @@ Affects: the last few points to a 90% mutation gate on files with compound boole
 
 docx/xlsx/pptx are all ZIP packages with byte-identical `docProps/{core,app,custom}.xml` and the same `*.rels` relationship graph. The metadata + image features share four format-agnostic modules: `src/infra/ooxml-zip-adapter.ts` (`openOoxmlZip`), `src/use-cases/commands/ooxml-xml-walker.ts` (fast-xml-parser traversal), `ooxml-metadata.ts` (core/app/custom props + all-`*.rels` external-link scan + VBA-macro flag), and `ooxml-metadata-to-markdown.ts` (render primitives). Per-format modules (`docx-metadata`, `xlsx-metadata`, `pptx-metadata`, …) own only body-specific extractors and compose the shared core. New OOXML work (ODF is the next zip-based candidate) must reuse these, not re-parse the zip.
 Applies to: any future Office-document content/metadata feature.
-
-## [decision] 2026-05-29 | `--include-metadata` appends for docx/xlsx, stands alone for pptx
-
-The flag surfaces side-channel content (authored-but-not-rendered: properties, comments, tracked changes, speaker notes, hidden slides, defined names, VBA-macro presence). For formats with a convertible markdown body (docx via mammoth, xlsx via sheetjs) the metadata is appended as a `## … metadata` section. pptx has no markdown body in this CLI (it 415s toward `*-as-pdf`), so with the flag it returns the metadata as a *standalone* document and without it keeps the 415. Macro-enabled (`.docm`/`.xlsm`/`.pptm`) and template (`.dotx`/…) variants alias onto their base format via `office-extensions.ts`. New format metadata follows the same rule: append if there is a body, standalone if not.
-Applies to: `office-to-markdown.ts`, `convert-mail-attachment-to-markdown.ts`, the `extract-*-images` family.
 
 ## [gotcha] 2026-05-29 | binary parts need a separate adapter from the metadata zip adapter
 
