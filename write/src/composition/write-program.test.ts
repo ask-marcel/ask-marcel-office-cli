@@ -5,7 +5,7 @@ import { fakeWriteGraph } from '@ask-marcel/office-core/test-helpers/write-graph
 import { switchesAllOn } from '../test-helpers/switch-store-fake.ts';
 import { buildWriteCli } from './write-program.ts';
 
-// The CLI of the write package `@ask-marcel/office-write`: its 47 commands
+// The CLI of the write package `@ask-marcel/office-write`: its 49 commands
 // and its lifecycle commands under the bin `ask-marcel-office-write`, on the
 // write graph alone. The help cases call the bare command: commander ends the
 // process on `--help`, and the test runner then stops with no report.
@@ -50,10 +50,11 @@ describe('the CLI of the write package', () => {
     expect(await run(['--version'])).toBe('1.0.0\n');
   });
 
-  it('lists the 19 write commands, help-json and docs in its help, and not mcp, which the bin serves before commander', async () => {
+  it('lists the 21 write commands, help-json and docs in its help, and not mcp, which the bin serves before commander', async () => {
     const help = await run([]);
     expect(help).toContain('Usage: ask-marcel-office-write');
     expect([...listedUnder(help, 'Mail:'), ...listedUnder(help, 'Calendar:')].toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'add-calendar-draft-attachment',
       'add-mail-draft-attachment',
       'convert-calendar-event-attachment-to-pdf',
       'convert-group-post-attachment-to-pdf',
@@ -68,6 +69,7 @@ describe('the CLI of the write package', () => {
       'mark-mail-message',
       'move-mail-message',
       'move-mail-thread',
+      'remove-calendar-draft-attachment',
       'remove-mail-draft-attachment',
       'set-mail-categories',
       'set-mail-flag',
@@ -79,18 +81,18 @@ describe('the CLI of the write package', () => {
     expect(help).not.toMatch(/^ {2}mcp\b/m);
   });
 
-  it('says that all 47 commands write, and gives no sentence on GET endpoints', async () => {
+  it('says that all 49 commands write, and gives no sentence on GET endpoints', async () => {
     const help = (await run([])).replaceAll(/\s+/g, ' ');
     expect(help).toContain('Microsoft Graph write commands for agents');
-    expect(help).toContain('All 47 commands write.');
+    expect(help).toContain('All 49 commands write.');
     expect(help).not.toContain('GET endpoints');
     expect(help).not.toContain('ONLY writes');
   });
 
-  it('lists the 47 commands and docs, help-json and mcp in help-json, under the write package', async () => {
+  it('lists the 49 commands and docs, help-json and mcp in help-json, under the write package', async () => {
     const manifest = JSON.parse(await run(['help-json'])) as Manifest;
     expect(manifest.package).toBe('@ask-marcel/office-write');
-    expect(manifest.commands).toHaveLength(52);
+    expect(manifest.commands).toHaveLength(54);
     expect(manifest.commands.map((command) => command.name).filter((name) => ['docs', 'help-json', 'mcp'].includes(name))).toEqual(['docs', 'help-json', 'mcp']);
   });
 

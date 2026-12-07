@@ -124,10 +124,11 @@ describe('the cycle of a draft command: dry-run, run, undo', () => {
     expect(await cli('undo', RUN_1)).toMatchObject({ ok: false, errorCode: 'run_not_found' });
   });
 
-  it('gives --dry-run to the four draft commands, add-mail-draft-attachment, remove-mail-draft-attachment, the seven mail state commands, the 14 To Do commands, the three calendar draft commands and the 14 Planner commands only', () => {
+  it('gives --dry-run to the four draft commands, add-mail-draft-attachment, remove-mail-draft-attachment, the seven mail state commands, the 14 To Do commands, the five calendar draft commands and the 14 Planner commands only', () => {
     const program = buildWriteCli({ graph: createMailboxFake().graph, logger: createLoggerFake(), fs: createFileSystemFake(), switches: switchesAllOn() });
     const withDryRun = program.commands.filter((command) => command.options.some((option) => option.long === '--dry-run')).map((command) => command.name());
     expect(withDryRun.toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'add-calendar-draft-attachment',
       'add-mail-draft-attachment',
       'add-planner-checklist-item',
       'add-planner-task-file',
@@ -156,6 +157,7 @@ describe('the cycle of a draft command: dry-run, run, undo', () => {
       'move-mail-message',
       'move-mail-thread',
       'move-todo-task',
+      'remove-calendar-draft-attachment',
       'remove-mail-draft-attachment',
       'remove-planner-checklist-item',
       'remove-planner-task-link',
