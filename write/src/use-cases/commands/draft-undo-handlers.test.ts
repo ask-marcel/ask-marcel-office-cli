@@ -87,6 +87,7 @@ describe('the docs of the draft commands', () => {
   it('give a plan exactly to the commands whose docs say what the undo does, and to no PDF conversion', () => {
     const planned = Object.entries(commands).filter(([, command]) => command.plan !== undefined);
     expect(planned.map(([name]) => name).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'add-calendar-draft-attachment',
       'add-mail-draft-attachment',
       'add-planner-checklist-item',
       'add-planner-task-file',
@@ -115,6 +116,7 @@ describe('the docs of the draft commands', () => {
       'move-mail-message',
       'move-mail-thread',
       'move-todo-task',
+      'remove-calendar-draft-attachment',
       'remove-mail-draft-attachment',
       'remove-planner-checklist-item',
       'remove-planner-task-link',
