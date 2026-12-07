@@ -2,7 +2,7 @@
 
 This guide tells how the sign-in of `@ask-marcel/office-auth` works: the token
 tiers, the files under `~/.ask-marcel/`, the token helper, the MCP server, the
-variables and the error codes. To install the package and sign in, read
+sign-in on a Linux server with no screen, the variables and the error codes. To install the package and sign in, read
 [README.md](README.md). The list of commands is in [COMMANDS.md](COMMANDS.md).
 
 ## The token tiers
@@ -179,6 +179,123 @@ To prevent this, do one of these steps:
 - Set `ASKMARCEL_TOKEN_COMMAND` to the absolute path of a `dist/token.js` that
   stays on the disk.
 - Run `npx -y @ask-marcel/office-auth status` again. It writes the new path.
+
+## A Linux server with no screen
+
+The sign-in opens a browser window that must show on a screen. A Linux server
+(for example an Ubuntu VPS) has no screen, so it gets a virtual screen (Xvfb).
+You look at that screen from your computer with a VNC viewer, through an SSH
+tunnel. You do this only for a sign-in that needs your password or MFA. After
+that, the browser cookies make the sign-in silent.
+
+The CI of this project does not test Linux. The steps below come from one
+Ubuntu server.
+
+### Install a browser
+
+The sign-in tries Edge, then Chrome, then the Chromium of Playwright. A server
+usually has none of them. Install the Chromium of the Playwright version that
+the auth package uses. The version of the latest Playwright is usually not the
+same, and then the sign-in fails with `Executable doesn't exist at
+.../ms-playwright/chromium-<build>/...`.
+
+1. Find the Playwright version. For a global install with Bun:
+
+   ```bash
+   grep '"version"' ~/.bun/install/global/node_modules/playwright/package.json
+   ```
+
+2. Install its Chromium and the Linux libraries that Chromium needs. Use the
+   version of step 1 in place of `1.59.1`:
+
+   ```bash
+   bunx playwright@1.59.1 install --with-deps chromium
+   ```
+
+3. Install the virtual screen and the VNC server:
+
+   ```bash
+   sudo apt install -y xvfb x11vnc
+   ```
+
+### Sign in through VNC
+
+1. On the server, start a virtual screen and a VNC server on it:
+
+   ```bash
+   Xvfb :99 -screen 0 1280x900x24 &
+   ```
+
+   ```bash
+   x11vnc -display :99 -localhost -nopw -forever -bg
+   ```
+
+   `-localhost` keeps the VNC server off the network: only the SSH tunnel can
+   connect to it. Do not remove `-localhost`, because `-nopw` sets no VNC
+   password.
+
+2. On your computer, open the SSH tunnel and keep its terminal open. Use the
+   user and the address of your server:
+
+   ```bash
+   ssh -L 5900:localhost:5900 <user>@<server-address>
+   ```
+
+3. On your computer, open a VNC viewer (for example TigerVNC or RealVNC
+   Viewer) and connect to `localhost:5900`. The screen is black.
+
+4. On the server, start the sign-in on the virtual screen:
+
+   ```bash
+   DISPLAY=:99 ask-marcel-office-auth login
+   ```
+
+   The browser window shows in the VNC viewer. Sign in to Microsoft 365 and
+   complete the MFA prompt. The command stops when the sign-in is complete.
+   It waits 5 minutes at most.
+
+5. On the server, make sure that the session is good. `session.endsAt` shows
+   the end of the session:
+
+   ```bash
+   ask-marcel-office-auth status
+   ```
+
+6. On the server, stop the VNC server and the virtual screen:
+
+   ```bash
+   pkill x11vnc; pkill Xvfb
+   ```
+
+   Then close the SSH tunnel.
+
+### Renew the session
+
+The session ends about 24 hours after the browser sign-in. `login --renew`
+starts a new session with the cookies of the browser profile, so it asks for no
+password. It still opens a browser window, so it needs a screen. `xvfb-run`
+gives it a virtual screen that nobody looks at.
+
+1. Run the renewal one time by hand:
+
+   ```bash
+   xvfb-run -a ask-marcel-office-auth login --renew
+   ```
+
+2. Run it from cron before each end of the session, for example every 12
+   hours. Cron does not read your shell profile, so the line puts the folder
+   of Bun on `PATH`. Add this line with `crontab -e`:
+
+   ```bash
+   0 */12 * * * PATH="$HOME/.bun/bin:$PATH" xvfb-run -a ask-marcel-office-auth login --renew
+   ```
+
+If Microsoft asks for the password or MFA again, the renewal under `xvfb-run`
+waits 5 minutes and fails. This occurs when the cookies expire, when your
+password changes, or when a rule of your organization asks again. Then do the
+steps of "Sign in through VNC" again. A rule of your organization can also
+refuse a sign-in from a server that it does not manage. The CLI cannot change
+that.
 
 ## Variables
 

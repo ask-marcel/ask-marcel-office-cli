@@ -6,6 +6,14 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: the sign-in on a Linux server with no screen
+
+USAGE.md tells how to sign in on a Linux server with no screen: the Chromium of
+the Playwright version that the package uses, a virtual screen (Xvfb), a VNC
+viewer through an SSH tunnel for the first sign-in, and `login --renew` under
+`xvfb-run` from cron. The steps come from one Ubuntu server. The CI does not
+test Linux.
+
 ### Added: the end of the sign-in session of about 24 hours
 
 On 2026-11-19 Entra refused the refresh token 24 hours after the browser
