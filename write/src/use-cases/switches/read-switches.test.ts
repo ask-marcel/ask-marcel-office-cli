@@ -27,6 +27,13 @@ describe('the report of the switches', () => {
   it('holds the commands of the variable, then those of the program', async () => {
     const { processNames } = await report({ environment: 'calendar', enabledInCode: 'create-todo-task' });
 
-    expect(processNames).toStrictEqual(['create-calendar-draft', 'update-calendar-draft', 'delete-calendar-draft', 'create-todo-task']);
+    expect(processNames).toStrictEqual([
+      'create-calendar-draft',
+      'update-calendar-draft',
+      'delete-calendar-draft',
+      'add-calendar-draft-attachment',
+      'remove-calendar-draft-attachment',
+      'create-todo-task',
+    ]);
   });
 });

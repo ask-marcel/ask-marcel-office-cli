@@ -51,7 +51,7 @@ describe('the config tool of the write MCP server', () => {
 
     expect(answer.failed).toBe(false);
     expect(answer.text).toContain('on: 1');
-    expect(answer.text).toContain('off: 43');
+    expect(answer.text).toContain('off: 45');
     expect(answer.text).toContain('name: create-mail-draft');
   });
 
@@ -93,10 +93,10 @@ describe('list-commands of the write MCP server', () => {
     const on = await call((await bench(['create-mail-draft', 'create-todo-task'])).client, 'list-commands', { category: 'mail' });
 
     expect(off.text).toEndWith(
-      '\nSwitches: 0 of the 44 commands that change Microsoft 365 are on. A command that is off is refused. The tool `config` with {"action":"list"} gives the state of each command.\n'
+      '\nSwitches: 0 of the 46 commands that change Microsoft 365 are on. A command that is off is refused. The tool `config` with {"action":"list"} gives the state of each command.\n'
     );
     expect(on.text).toEndWith(
-      '\nSwitches: 2 of the 44 commands that change Microsoft 365 are on (create-mail-draft, create-todo-task). A command that is off is refused. The tool `config` with {"action":"list"} gives the state of each command.\n'
+      '\nSwitches: 2 of the 46 commands that change Microsoft 365 are on (create-mail-draft, create-todo-task). A command that is off is refused. The tool `config` with {"action":"list"} gives the state of each command.\n'
     );
   });
 

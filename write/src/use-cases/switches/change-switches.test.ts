@@ -33,10 +33,10 @@ const changed = async (store: SwitchStoreFake, change: SwitchChange, environment
 const onNames = (listing: SwitchListing): ReadonlyArray<string> => listing.commands.filter((item) => item.state === 'on').map((item) => item.name);
 
 describe('the list of the switches', () => {
-  it('shows each of the 44 commands off, with its group and its effect, when the user chose nothing', async () => {
+  it('shows each of the 46 commands off, with its group and its effect, when the user chose nothing', async () => {
     const listing = await listed(createSwitchStoreFake());
 
-    expect([listing.file, listing.on, listing.off, listing.commands.length]).toStrictEqual([SWITCH_FILE, 0, 44, 44]);
+    expect([listing.file, listing.on, listing.off, listing.commands.length]).toStrictEqual([SWITCH_FILE, 0, 46, 46]);
     expect(listing.commands[0]).toStrictEqual({ name: 'create-mail-draft', group: 'mail-drafts', effect: 'draft', state: 'off', source: 'default' });
     expect(listing.warning).toBeUndefined();
   });
@@ -44,12 +44,14 @@ describe('the list of the switches', () => {
   it('says where each state comes from: the file, the variable or the default', async () => {
     const listing = await listed(createSwitchStoreFake(['create-mail-draft']), 'calendar');
 
-    expect([listing.on, listing.off]).toStrictEqual([4, 40]);
+    expect([listing.on, listing.off]).toStrictEqual([6, 40]);
     expect(listing.commands.filter((item) => item.state === 'on').map((item) => [item.name, item.source])).toStrictEqual([
       ['create-mail-draft', 'file'],
       ['create-calendar-draft', 'environment'],
       ['update-calendar-draft', 'environment'],
       ['delete-calendar-draft', 'environment'],
+      ['add-calendar-draft-attachment', 'environment'],
+      ['remove-calendar-draft-attachment', 'environment'],
     ]);
   });
 
@@ -75,7 +77,15 @@ describe('a change of the switches', () => {
 
     const listing = await changed(store, { enable: 'calendar,create-mail-draft' });
 
-    expect(store.enabled()).toStrictEqual(['create-mail-draft', 'create-todo-task', 'create-calendar-draft', 'update-calendar-draft', 'delete-calendar-draft']);
+    expect(store.enabled()).toStrictEqual([
+      'create-mail-draft',
+      'create-todo-task',
+      'create-calendar-draft',
+      'update-calendar-draft',
+      'delete-calendar-draft',
+      'add-calendar-draft-attachment',
+      'remove-calendar-draft-attachment',
+    ]);
     expect(onNames(listing)).toStrictEqual(store.enabled());
     expect(listing.commands.find((item) => item.name === 'create-mail-draft')?.source).toBe('file');
   });
@@ -86,7 +96,7 @@ describe('a change of the switches', () => {
     const listing = await changed(store, { disable: 'todo' });
 
     expect(store.enabled()).toStrictEqual(['create-mail-draft']);
-    expect([listing.on, listing.off]).toStrictEqual([1, 43]);
+    expect([listing.on, listing.off]).toStrictEqual([1, 45]);
   });
 
   it('turns on first and off second when one change does both', async () => {

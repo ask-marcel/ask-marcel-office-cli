@@ -6,8 +6,8 @@ import { WRITE_SWITCH_SET } from './write-switch-set.ts';
 const namesOf = (group: string): ReadonlyArray<string> => WRITE_SWITCH_SET.switches.filter((item) => item.group === group).map((item) => item.name);
 
 describe('the switches of the write registry', () => {
-  it('gives a switch to each of the 44 commands that change the tenant, and none to the 3 PDF conversions', () => {
-    expect(WRITE_SWITCH_SET.switches).toHaveLength(44);
+  it('gives a switch to each of the 46 commands that change the tenant, and none to the 3 PDF conversions', () => {
+    expect(WRITE_SWITCH_SET.switches).toHaveLength(46);
     expect(WRITE_SWITCH_SET.alwaysOn).toStrictEqual(['convert-mail-attachment-to-pdf', 'convert-calendar-event-attachment-to-pdf', 'convert-group-post-attachment-to-pdf']);
     expect([...WRITE_SWITCH_SET.switches.map((item) => item.name), ...WRITE_SWITCH_SET.alwaysOn].toSorted((a, b) => a.localeCompare(b))).toStrictEqual(
       Object.keys(commands).toSorted((a, b) => a.localeCompare(b))
@@ -25,7 +25,13 @@ describe('the switches of the write registry', () => {
       'remove-mail-draft-attachment',
     ]);
     expect(namesOf('mail-state')).toStrictEqual(['move-mail-message', 'move-mail-thread', 'mark-mail-message', 'set-mail-flag', 'set-mail-categories', 'create-mail-folder']);
-    expect(namesOf('calendar')).toStrictEqual(['create-calendar-draft', 'update-calendar-draft', 'delete-calendar-draft']);
+    expect(namesOf('calendar')).toStrictEqual([
+      'create-calendar-draft',
+      'update-calendar-draft',
+      'delete-calendar-draft',
+      'add-calendar-draft-attachment',
+      'remove-calendar-draft-attachment',
+    ]);
   });
 
   it('puts the 14 To Do commands in todo and the 14 Planner commands in planner', () => {

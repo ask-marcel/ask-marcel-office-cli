@@ -63,7 +63,7 @@ describe('config --list', () => {
   it('prints each command with its group, its effect, its state and the source of the state', async () => {
     const { data } = await bench(['create-mail-draft']).json('config', '--list');
 
-    expect([data?.file, data?.on, data?.off, data?.commands.length]).toStrictEqual([SWITCH_FILE, 1, 43, 44]);
+    expect([data?.file, data?.on, data?.off, data?.commands.length]).toStrictEqual([SWITCH_FILE, 1, 45, 46]);
     expect(data?.commands.slice(0, 2)).toStrictEqual([
       { name: 'create-mail-draft', group: 'mail-drafts', effect: 'draft', state: 'on', source: 'file' },
       { name: 'create-reply-draft', group: 'mail-drafts', effect: 'draft', state: 'off', source: 'default' },
@@ -84,8 +84,15 @@ describe('config with a change option', () => {
 
     const { data } = await json('config', '--enable', 'calendar,create-mail-draft');
 
-    expect(store.enabled()).toStrictEqual(['create-mail-draft', 'create-calendar-draft', 'update-calendar-draft', 'delete-calendar-draft']);
-    expect([data?.on, data?.commands[0]?.['state']]).toStrictEqual([4, 'on']);
+    expect(store.enabled()).toStrictEqual([
+      'create-mail-draft',
+      'create-calendar-draft',
+      'update-calendar-draft',
+      'delete-calendar-draft',
+      'add-calendar-draft-attachment',
+      'remove-calendar-draft-attachment',
+    ]);
+    expect([data?.on, data?.commands[0]?.['state']]).toStrictEqual([6, 'on']);
   });
 
   it('turns commands off with --disable, and each one off with --reset', async () => {
