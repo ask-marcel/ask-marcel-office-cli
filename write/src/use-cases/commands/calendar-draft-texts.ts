@@ -21,3 +21,7 @@ export const DRAFT_BODY_FILE: BodyFileSpec = { key: 'body', required: false, exc
 /** The words of the output that each calendar draft command shares. */
 export const CALENDAR_DRAFT_RESPONSE =
   '`{ done, skipped: [{ target, before, reason }], failed: [{ target, before, reason }], runId, changes: [{ action, target, before, after }] }`. `before` has the `eventId`, the `subject`, the `start` and the `end` of the event before the change (for a create: the subject, the times and the time zone that the run will give it), and `after` the same ids after it: a new event shows its new `eventId` there. An event that changed or got attendees between the plan and the write is in `skipped`; a write that Graph refused is in `failed`. With --dry-run: `{ dryRun: true, changes, skipped }`, and nothing changes. No invitation is sent: the event has no attendees.';
+
+/** The words of the output of the two attachment commands of a calendar draft. */
+export const CALENDAR_ATTACHMENT_RESPONSE =
+  '`{ done, skipped: [{ target, before, reason }], failed: [{ target, before, reason }], runId, changes: [{ action, target, before, after }] }`. `before` has the `eventId` and the name and the size of the file (and a `warning` when there is one), and `after` the ids of the event and of the attachment. An event that is no longer a calendar draft, or an attachment that changed or is gone, between the plan and the write is in `skipped`; a write that Graph refused is in `failed`. With --dry-run: `{ dryRun: true, changes, skipped }`, and nothing changes. No invitation is sent.';
