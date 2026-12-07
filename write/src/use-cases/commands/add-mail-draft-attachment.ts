@@ -6,9 +6,10 @@ import { readLocalFile } from '@ask-marcel/office-core/use-cases/commands/read-l
 import type { PlanWrite } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
 import { contentTypeOf } from '../../domain/attachment-content-type.ts';
 import { parseGraphId } from '../../domain/graph-id.ts';
+import { readDraftAttachments } from './draft-attachment-host.ts';
 import { addDraftFileOp, attachWarning } from './mail-attachment-add.ts';
 import { DRAFT_ATTACHMENT_RESPONSE, MESSAGE_ID_OF_DRAFT } from './mail-attachment-texts.ts';
-import { readDraftAttachments, requireDraft } from './mail-draft-reader.ts';
+import { mailDraftHost, requireDraft } from './mail-draft-reader.ts';
 import { createExecute, parseParams } from './mail-state-command.ts';
 import { todoPlan } from './todo-batch.ts';
 
@@ -33,12 +34,13 @@ const plan: PlanWrite = async (reads, params, files) => {
   }
   const draft = await requireDraft(reads, messageId.value);
   if (!draft.ok) return draft;
-  const attachments = await readDraftAttachments(reads, messageId.value);
+  const host = mailDraftHost(messageId.value);
+  const attachments = await readDraftAttachments(reads, host);
   if (!attachments.ok) return attachments;
   const file = { ...read.value, contentType: contentTypeOf(read.value.name) };
-  const warning = attachWarning(file, attachments.value);
+  const warning = attachWarning(host, file, attachments.value);
   const shown = { messageId: messageId.value, file: file.name, size: String(file.bytes.byteLength), contentType: file.contentType, ...(warning === undefined ? {} : { warning }) };
-  return ok(todoPlan({ ops: [addDraftFileOp(messageId.value, file, shown, attachments.value)] }));
+  return ok(todoPlan({ ops: [addDraftFileOp(host, file, shown, attachments.value)] }));
 };
 
 const execute = createExecute(plan);

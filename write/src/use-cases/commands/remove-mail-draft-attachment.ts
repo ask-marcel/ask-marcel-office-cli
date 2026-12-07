@@ -5,7 +5,7 @@ import type { PlanWrite } from '@ask-marcel/office-core/use-cases/commands/write
 import { parseGraphId } from '../../domain/graph-id.ts';
 import { readRemovableFile, removeDraftFileOp, UNDO_FILE_MAX_BYTES } from './mail-attachment-remove.ts';
 import { DRAFT_ATTACHMENT_RESPONSE, MESSAGE_ID_OF_DRAFT } from './mail-attachment-texts.ts';
-import { requireDraft } from './mail-draft-reader.ts';
+import { mailDraftHost, requireDraft } from './mail-draft-reader.ts';
 import { createExecute, parseParams } from './mail-state-command.ts';
 import { todoPlan } from './todo-batch.ts';
 
@@ -28,9 +28,10 @@ const plan: PlanWrite = async (reads, params) => {
   if (!attachmentId.ok) return attachmentId;
   const draft = await requireDraft(reads, messageId.value);
   if (!draft.ok) return draft;
-  const file = await readRemovableFile(reads, messageId.value, attachmentId.value);
+  const host = mailDraftHost(messageId.value);
+  const file = await readRemovableFile(reads, host, attachmentId.value);
   if (!file.ok) return file;
-  return ok(todoPlan({ ops: [removeDraftFileOp(messageId.value, file.value)] }));
+  return ok(todoPlan({ ops: [removeDraftFileOp(host, file.value)] }));
 };
 
 const execute = createExecute(plan);

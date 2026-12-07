@@ -4,16 +4,17 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphReads, ItemIds, PlannedChange } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
 import type { GraphId } from '../../domain/graph-id.ts';
-import type { DraftAttachment } from './mail-draft-reader.ts';
-import { attachmentsOf, isDraftNow, readDraftAttachments } from './mail-draft-reader.ts';
+import type { DraftAttachment, DraftHost } from './draft-attachment-host.ts';
+import { readDraftAttachments } from './draft-attachment-host.ts';
 import type { TodoOp } from './todo-batch.ts';
 import { outcomeOf } from './todo-batch.ts';
 
 /*
- * The op that attaches a local file to a mail draft (on the op engine of
- * the To Do commands). Just before the upload it reads the draft again, and passes
- * over a draft that was sent after the plan. The upload gives the id of the
- * new attachment. An upload session can end with no id: then the op looks for
+ * The op that attaches a local file to a draft: a mail draft or a calendar
+ * draft (on the op engine of the To Do commands). Just before the upload it
+ * reads the draft again, and passes over a draft that was sent, or is no
+ * longer a draft, after the plan. The upload gives the id of the new
+ * attachment. An upload session can end with no id: then the op looks for
  * the new attachment by its name among the attachments that were not there
  * before. The undo removes the attachment.
  */
@@ -29,19 +30,19 @@ const idUnknown: GraphError = {
 };
 
 /** The warning of the dry-run for the file and the attachments of the draft, or undefined. */
-export const attachWarning = (file: AttachmentFile, attachments: ReadonlyArray<DraftAttachment>): string | undefined => {
+export const attachWarning = (host: DraftHost, file: AttachmentFile, attachments: ReadonlyArray<DraftAttachment>): string | undefined => {
   const name = file.name.toLowerCase();
   const total = attachments.reduce((sum, attachment) => sum + attachment.size, file.bytes.byteLength);
   const warnings = [
     attachments.some((attachment) => attachment.name.toLowerCase() === name) ? 'The draft has an attachment with this name already.' : '',
-    total > MAIL_WARNING_BYTES ? `The mail will be ${total} bytes with its attachments: many mail servers refuse a mail above ${MAIL_WARNING_BYTES} bytes.` : '',
+    total > MAIL_WARNING_BYTES ? `${host.words.sent} will be ${total} bytes with its attachments: many mail servers refuse a mail above ${MAIL_WARNING_BYTES} bytes.` : '',
   ].filter((warning) => warning !== '');
   return warnings.length === 0 ? undefined : warnings.join(' ');
 };
 
 // The id of the new attachment with the name `name`: one that was not in `before`.
-const findNew = async (reads: GraphReads, messageId: GraphId, name: string, before: ReadonlyArray<DraftAttachment>): Promise<Result<GraphId, GraphError>> => {
-  const all = await readDraftAttachments(reads, messageId);
+const findNew = async (reads: GraphReads, host: DraftHost, name: string, before: ReadonlyArray<DraftAttachment>): Promise<Result<GraphId, GraphError>> => {
+  const all = await readDraftAttachments(reads, host);
   if (!all.ok) return all;
   const known = new Set(before.map((attachment) => attachment.id));
   const found = all.value.find((attachment) => attachment.name === name && !known.has(attachment.id));
@@ -49,18 +50,18 @@ const findNew = async (reads: GraphReads, messageId: GraphId, name: string, befo
 };
 
 /** Attaches `file` to the draft. `before` is the list of the attachments that the plan read. */
-export const addDraftFileOp = (messageId: GraphId, file: AttachmentFile, shown: ItemIds, before: ReadonlyArray<DraftAttachment>): TodoOp => {
-  const change: PlannedChange = { action: 'add-attachment', target: attachmentsOf(messageId), before: shown };
+export const addDraftFileOp = (host: DraftHost, file: AttachmentFile, shown: ItemIds, before: ReadonlyArray<DraftAttachment>): TodoOp => {
+  const change: PlannedChange = { action: 'add-attachment', target: host.attachments, before: shown };
   return {
     change,
-    recheck: async (reads) => isDraftNow(reads, messageId),
+    recheck: async (reads) => host.isDraftNow(reads),
     write: async (graph) => {
-      const added = await graph.uploadAttachment({ kind: 'mail-draft', messageId }, file);
+      const added = await graph.uploadAttachment(host.target, file);
       if (!added.ok) return outcomeOf(added);
-      const id = added.value.id === undefined ? await findNew(graph, messageId, file.name, before) : ok(added.value.id);
+      const id = added.value.id === undefined ? await findNew(graph, host, file.name, before) : ok(added.value.id);
       if (!id.ok) return outcomeOf(id);
-      const ids = { messageId, attachmentId: id.value };
-      return outcomeOf(ok({ ...change, after: ids, undo: { kind: 'delete-draft-attachment', data: { ...ids, name: file.name } } }));
+      const ids = { ...host.ids, attachmentId: id.value };
+      return outcomeOf(ok({ ...change, after: ids, undo: { kind: host.undoKinds.added, data: { ...ids, name: file.name } } }));
     },
   };
 };
