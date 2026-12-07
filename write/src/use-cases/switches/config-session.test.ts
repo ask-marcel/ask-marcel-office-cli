@@ -37,7 +37,7 @@ describe('the config session on a terminal', () => {
     ]);
     expect(lines).toContain('mail-state');
     expect(lines).toContain('  14. [off] create-todo-task');
-    expect(lines).toContain('  44. [off] delete-calendar-draft');
+    expect(lines).toContain('  46. [off] remove-calendar-draft-attachment');
     expect(lines.slice(-3)).toStrictEqual([
       'Type numbers, command names, a group name or `all` to turn items on or off, with spaces or commas between them.',
       'Type `save` to save, or `cancel` to stop with no change.',
@@ -50,8 +50,15 @@ describe('the config session on a terminal', () => {
 
     expect(linesOf(terminal.shown[1])).toContain('   1. [on ] create-mail-draft');
     expect(linesOf(terminal.shown[3])).toContain('  14. [off] create-todo-task');
-    expect(store.enabled()).toStrictEqual(['create-mail-draft', 'create-calendar-draft', 'update-calendar-draft', 'delete-calendar-draft']);
-    expect([saved, on, terminal.closes()]).toStrictEqual([true, 4, 1]);
+    expect(store.enabled()).toStrictEqual([
+      'create-mail-draft',
+      'create-calendar-draft',
+      'update-calendar-draft',
+      'delete-calendar-draft',
+      'add-calendar-draft-attachment',
+      'remove-calendar-draft-attachment',
+    ]);
+    expect([saved, on, terminal.closes()]).toStrictEqual([true, 6, 1]);
   });
 
   it('changes nothing on `cancel`', async () => {
@@ -72,7 +79,7 @@ describe('the config session on a terminal', () => {
     const second = linesOf(terminal.shown[1]);
 
     expect(second).toContain('   1. [off] create-mail-draft');
-    expect(second.at(-4)).toBe('`99` is not a number of the list: the numbers are 1 to 44.');
+    expect(second.at(-4)).toBe('`99` is not a number of the list: the numbers are 1 to 46.');
     expect(linesOf(terminal.shown[2]).at(-4)).toBe('');
     expect(store.enabled()).toStrictEqual([]);
   });
