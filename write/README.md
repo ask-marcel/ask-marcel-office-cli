@@ -1,8 +1,8 @@
 # @ask-marcel/office-write
 
-`@ask-marcel/office-write` holds the 47 write commands: 5 mail-draft operations,
-3 PDF conversions, 6 mail state changes, 21 To Do and Planner changes, 2
-calendar draft changes and 10 deletes. These Microsoft Graph commands change the state of your
+`@ask-marcel/office-write` holds the 49 write commands: 5 mail-draft operations,
+3 PDF conversions, 6 mail state changes, 21 To Do and Planner changes, 3
+calendar draft changes and 11 deletes. These Microsoft Graph commands change the state of your
 tenant. Its bin is `ask-marcel-office-write`. It sends no mail and no meeting
 invitation: a draft stays unsent until you send it from Outlook, and a calendar
 draft has no attendees.
@@ -85,7 +85,9 @@ gives the reasons.
 | `ask-marcel-office-write update-todo-list` | Gives a To Do list a new name. |
 | `ask-marcel-office-write create-calendar-draft` | Creates a DRAFT event, or a DRAFT series with `--repeat`, with no attendees: the planned attendees go into the body as text. |
 | `ask-marcel-office-write update-calendar-draft` | Changes the fields of a calendar draft that this CLI made. |
-| `ask-marcel-office-write delete-calendar-draft` | Deletes a calendar draft that this CLI made. |
+| `ask-marcel-office-write delete-calendar-draft` | Deletes a calendar draft that this CLI made. The undo does not bring its files back. |
+| `ask-marcel-office-write add-calendar-draft-attachment` | Attaches a local file (up to 150 MB) to a calendar draft that this CLI made. |
+| `ask-marcel-office-write remove-calendar-draft-attachment` | Removes a file attachment of a calendar draft that this CLI made. |
 | `ask-marcel-office-write create-planner-bucket` | Adds a bucket to a Planner plan. |
 | `ask-marcel-office-write update-planner-bucket` | Renames a bucket, or moves it in its plan. |
 | `ask-marcel-office-write delete-planner-bucket` | Deletes an empty bucket (a bucket with tasks is refused). |
@@ -106,7 +108,7 @@ gives the reasons.
 | `ask-marcel-office-write help-json [--terse]` | Prints the command manifest as JSON. |
 | `ask-marcel-office-write --version` | Prints the version. |
 
-`help-json` lists 52 entries: the commands, and `docs`, `help-json`, `mcp`, `config` and `undo`.
+`help-json` lists 54 entries: the commands, and `docs`, `help-json`, `mcp`, `config` and `undo`.
 The tables are in
 [COMMANDS.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/COMMANDS.md).
 The draft flow and the rules of each command are in
@@ -126,11 +128,12 @@ gets its old fields back, a moved message goes back to its folder, a read
 state, a flag or categories get their old value, a new mail folder is deleted
 while it is empty, a new To Do task or step is
 deleted, and a deleted To Do task, step or attachment comes back with a new id.
-An attachment added to a draft is removed, and a removed one comes back from
-the run journal with a new id. A new calendar draft or series is deleted, an
+An attachment added to a mail draft or a calendar draft is removed, and a
+removed one comes back from the run journal with a new id. A new calendar draft or series is deleted, an
 updated one gets its old fields back, and a deleted one comes back with a new
 id (and a new Teams link). A deleted series comes back with the same pattern and
-range, but without the changes of its single dates. A Planner change gets its old values back, a new bucket or task is
+range, but without the changes of its single dates. A deleted calendar draft
+comes back without its files. A Planner change gets its old values back, a new bucket or task is
 deleted, and a deleted task or empty bucket comes back with a new id.
 `delete-planner-bucket` refuses a bucket that has tasks: delete or move them
 first.
@@ -167,6 +170,8 @@ read the event first and refuse any other event before a write, so no update
 and no cancellation is sent. `create-calendar-draft --repeat` makes a series
 (daily, weekly, monthly or yearly). The two commands change or delete a whole
 series by the id of its series master, and refuse one date of a series.
+`add-calendar-draft-attachment` and `remove-calendar-draft-attachment` use the
+same guard. A file on a series master is on each date of the series.
 
 A PDF conversion of a file attachment uploads it to a temporary file in the
 `.ask-marcel-temp` folder of your OneDrive. Then it tries to delete that file. A
@@ -251,7 +256,7 @@ const draft = await commands['create-mail-draft']?.execute(graph, {
 
 The library exports:
 
-- `commands`: the 47 write commands, each on the write graph alone. They obey
+- `commands`: the 49 write commands, each on the write graph alone. They obey
   the same switches as the bin: `execute` of a command that is off returns the
   error `write_command_off`;
 - `createWriteCommands({ enable })`: the same registry for a program that

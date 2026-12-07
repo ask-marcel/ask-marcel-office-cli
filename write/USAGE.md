@@ -372,6 +372,8 @@ ask-marcel-office-write update-calendar-draft --event-id "AAMkAD..." --count 10
 ask-marcel-office-write update-calendar-draft --event-id "AAMkAD..." --start 2026-11-20T15:00 --end 2026-11-20T16:00
 ask-marcel-office-write update-calendar-draft --event-id "AAMkAD..." --planned-attendees "c@example.com"
 ask-marcel-office-write delete-calendar-draft --event-id "AAMkAD..." --dry-run
+ask-marcel-office-write add-calendar-draft-attachment --event-id "AAMkAD..." --file ./agenda.pdf --dry-run
+ask-marcel-office-write remove-calendar-draft-attachment --event-id "AAMkAD..." --attachment-id "AAMkAD..."
 ```
 
 1. The subject gets the prefix `[DRAFT] `. A subject that starts with it does
@@ -412,8 +414,9 @@ To send the invitation: open the event in Outlook, copy the addresses of the
 "Planned attendees" line into the attendee field, and select Send. After that,
 the event has attendees, and the CLI refuses to change or delete it.
 
-`update-calendar-draft` and `delete-calendar-draft` read the event first. They
-refuse, before any write:
+`update-calendar-draft`, `delete-calendar-draft`, `add-calendar-draft-attachment`
+and `remove-calendar-draft-attachment` read the event first. They refuse,
+before any write:
 
 - an event that `create-calendar-draft` did not make (`not_a_calendar_draft`).
   Each calendar draft has a hidden mark, an extended property of this CLI that
@@ -450,6 +453,22 @@ of the series master changes or deletes all the dates of the series:
   journal, with the same pattern and range. It is a new series: the changes of
   single dates (a moved or deleted date) and the old Teams link are lost, and
   the result of the undo says so in `now.lost`.
+
+The files of a calendar draft:
+
+- `add-calendar-draft-attachment --file <path>` attaches a local file, at most
+  150 MB and not empty. A file under 3 MB goes in one request, a larger file
+  through an upload session. The attachment has the name of the file and the
+  content type of its extension. A file on a series master is on each date of
+  the series. The dry-run warns of a name that the event has already, and of
+  files above 25 MB: many mail servers refuse an invitation of that size.
+- `remove-calendar-draft-attachment --attachment-id <id>` removes one file.
+  `list-calendar-event-attachments` (read package) gives the ids. The command
+  refuses an attached item, a link, a picture in the body of the event, and a
+  file above 25000000 bytes, because the undo cannot make it again.
+- `delete-calendar-draft` deletes an event with files too, but its undo makes
+  the event again without them. The dry-run of such an event shows a
+  `warning`: keep a copy of the files before you delete the event.
 
 ## Planner
 
@@ -595,7 +614,13 @@ What the undo does:
 - The undo of `delete-calendar-draft` makes the event again from the copy in
   the run journal: Graph gives it a new id (shown in `now`), the mark of this
   CLI, a plain-text body (the formatting of the body is lost) and, for an
-  online meeting, a new Teams link. The old link does not work any more.
+  online meeting, a new Teams link. The old link does not work any more. The
+  files of the event are lost: the undo does not attach them again.
+- The undo of `add-calendar-draft-attachment` removes the attachment, only if
+  the event is still a calendar draft and has the attachment with its name.
+  The undo of `remove-calendar-draft-attachment` attaches the file again from
+  the bytes in the run journal, only if the event is still a calendar draft.
+  It is a new attachment with a new id (shown in `now`).
 - The undo of `create-planner-bucket` deletes the bucket, only if its name did
   not change and it has no task. The undo of `create-planner-task` deletes the
   task, only if the fields that the run set did not change and nobody added a
@@ -632,7 +657,8 @@ run 30 days: each write removes the older runs. An older run gives
 `run_expired`, and an unknown run id gives `run_not_found`. The journal holds
 the ids, the subjects and the bodies that an undo writes back (a calendar
 draft too, and the copy of a deleted Planner task), and the bytes of
-a removed To Do attachment or draft attachment, so do not share it.
+a removed To Do attachment or attachment of a mail draft or calendar draft, so
+do not share it.
 
 ## The PDF conversions
 
@@ -688,7 +714,7 @@ the chat. The tool is not read-only and not destructive: it writes the switch
 file on your computer. Each answer of `list-commands` ends with a note that
 says how many commands are on.
 
-`run-write-command` runs 37 commands: the write commands that do not delete. It
+`run-write-command` runs 38 commands: the write commands that do not delete. It
 has `readOnlyHint: false` and `destructiveHint: false`.
 `params` are the flags as `get-command-docs` shows them. A key is the flag
 name, with or without the `--` prefix (`body-content`), or its camelCase form
@@ -726,7 +752,7 @@ if (draft?.ok) console.log(draft.value);
 
 | Export | What it is |
 |:--|:--|
-| `commands` | Each of the 47 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
+| `commands` | Each of the 49 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
 | `createWriteCommands({ enable })` | The same registry for a program that chooses in code: the commands of `enable` are on, in addition to the file and the variable. |
 | `createWriteGraph(tokens)` | The write graph over a `TokenSource`: the basic token, with `get`, `post`, `patch`, `put` and `delete`. |
 | `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
