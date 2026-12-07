@@ -3,6 +3,7 @@ import { writeCommandOf } from '@ask-marcel/office-core/use-cases/commands/comma
 import type { Command, WriteCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { withUnknownParamRejection } from '@ask-marcel/office-core/use-cases/commands/reject-unknown-params.ts';
 import type { UndoHandlers } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
+import * as addCalendarDraftAttachment from './add-calendar-draft-attachment.ts';
 import * as addMailDraftAttachment from './add-mail-draft-attachment.ts';
 import * as addTodoLinkedResource from './add-todo-linked-resource.ts';
 import * as addTodoTaskAttachment from './add-todo-task-attachment.ts';
@@ -14,6 +15,7 @@ import * as createTodoTask from './create-todo-task.ts';
 import * as deleteTodoTask from './delete-todo-task.ts';
 import * as deleteTodoTaskStep from './delete-todo-task-step.ts';
 import * as moveTodoTask from './move-todo-task.ts';
+import * as removeCalendarDraftAttachment from './remove-calendar-draft-attachment.ts';
 import * as removeMailDraftAttachment from './remove-mail-draft-attachment.ts';
 import * as removeTodoTaskAttachment from './remove-todo-task-attachment.ts';
 import * as updateTodoList from './update-todo-list.ts';
@@ -23,6 +25,7 @@ import * as convertCalendarEventAttachmentToPdf from './convert-calendar-event-a
 import * as createCalendarDraft from './create-calendar-draft.ts';
 import * as deleteCalendarDraft from './delete-calendar-draft.ts';
 import * as updateCalendarDraft from './update-calendar-draft.ts';
+import { CALENDAR_ATTACHMENT_UNDO_HANDLERS } from './calendar-draft-attachments.ts';
 import { CALENDAR_UNDO_HANDLERS } from './calendar-draft-undo.ts';
 import * as createPlannerBucket from './create-planner-bucket.ts';
 import * as deletePlannerBucket from './delete-planner-bucket.ts';
@@ -103,6 +106,8 @@ const modules: Readonly<Record<string, WriteCommand>> = {
   'create-calendar-draft': createCalendarDraft,
   'update-calendar-draft': updateCalendarDraft,
   'delete-calendar-draft': deleteCalendarDraft,
+  'add-calendar-draft-attachment': addCalendarDraftAttachment,
+  'remove-calendar-draft-attachment': removeCalendarDraftAttachment,
   'create-planner-bucket': createPlannerBucket,
   'update-planner-bucket': updatePlannerBucket,
   'delete-planner-bucket': deletePlannerBucket,
@@ -136,6 +141,7 @@ const undoHandlers: UndoHandlers = {
   ...TASK_UNDO_HANDLERS,
   ...ITEM_UNDO_HANDLERS,
   ...CALENDAR_UNDO_HANDLERS,
+  ...CALENDAR_ATTACHMENT_UNDO_HANDLERS,
   ...PLANNER_UNDO_HANDLERS,
   ...TASK_COPY_UNDO_HANDLERS,
   ...FILE_UNDO_HANDLERS,

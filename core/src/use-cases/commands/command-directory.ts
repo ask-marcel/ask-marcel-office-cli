@@ -32,6 +32,7 @@ const AUTH_COMMANDS: ReadonlyArray<string> = ['login', 'logout', 'status', 'toke
 
 // Every command whose effect is not `read` (command-effect.ts).
 const WRITE_COMMANDS: ReadonlyArray<string> = [
+  'add-calendar-draft-attachment',
   'add-mail-draft-attachment',
   'add-planner-checklist-item',
   'add-planner-task-file',
@@ -63,6 +64,7 @@ const WRITE_COMMANDS: ReadonlyArray<string> = [
   'move-mail-message',
   'move-mail-thread',
   'move-todo-task',
+  'remove-calendar-draft-attachment',
   'remove-mail-draft-attachment',
   'remove-planner-checklist-item',
   'remove-planner-task-link',
