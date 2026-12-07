@@ -6,6 +6,24 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: files on calendar drafts
+
+- `add-calendar-draft-attachment --event-id --file` attaches a local file to a
+  calendar draft that this CLI made, up to 150 MB. A file under 3 MB goes in
+  one request, a larger file through an upload session. A file on a series
+  master is on each date of the series. The dry-run warns of a name that the
+  event has already, and of files above 25 MB. Its undo removes the file.
+- `remove-calendar-draft-attachment --event-id --attachment-id` removes one
+  file. The run journal keeps its bytes, so the undo attaches it again (new
+  id). It refuses an attached item, a link, a picture in the body and a file
+  above 25000000 bytes before any write. Over MCP it runs on
+  `run-destructive-command`.
+- Both commands use the guard of the calendar drafts, and are in the switch
+  group `calendar`, off by default.
+- `delete-calendar-draft` still deletes an event with files, but the undo
+  makes the event again without them. The dry-run of such an event shows a
+  `warning`, and the undo text of the command says it.
+
 ### Added: recurring calendar drafts
 
 - `create-calendar-draft` and `update-calendar-draft` get `--repeat

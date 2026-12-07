@@ -120,7 +120,12 @@ Graph limits that the To Do commands meet:
 The ops of these commands run on the op engine of the To Do commands
 (`todo-batch.ts`, `mail-attachment-add.ts`, `mail-attachment-remove.ts`,
 `mail-attachment-undo.ts`). The guard (`mail-draft-reader.ts`) reads
-`isDraft` and `parentFolderId` of the message, and the id of the Outbox.
+`isDraft` and `parentFolderId` of the message, and the id of the Outbox. The
+same ops and undo run for the attachments of a calendar draft: a host
+(`draft-attachment-host.ts`) gives the path of the attachments, the ids, the
+guard and the undo kinds of each draft. The host of a calendar draft is in
+`calendar-draft-attachments.ts`, and its kinds are in the table of the
+calendar drafts below.
 
 Graph limits that these commands meet:
 
@@ -147,7 +152,9 @@ before the checks of the command, and its text goes into `--body-content`,
 |:--|:--|:--|:--|
 | `delete-created-calendar-draft` | create a calendar draft | the guard (below), the fields that the run set (with the recurrence) and the body text that it wrote | deletes the event, or the whole series |
 | `restore-calendar-draft-fields` | update a calendar draft | the guard, the fields that the run set (with the recurrence) and the body text that it wrote | writes the fields of before back (the body of before as HTML, with its Teams block, and the recurrence of before, or `null` for a single event) |
-| `recreate-calendar-draft` | delete a calendar draft | none | creates the event again from the copy in the journal, with the mark (new id). A series comes back with the same recurrence, and `now.lost` says that the changes of single dates and the old Teams link are lost |
+| `recreate-calendar-draft` | delete a calendar draft | none | creates the event again from the copy in the journal, with the mark (new id). A series comes back with the same recurrence, and `now.lost` says that the changes of single dates and the old Teams link are lost. The files of the event do not come back: the plan of the delete warns of them |
+| `delete-calendar-draft-attachment` | add an attachment to a calendar draft | the guard, and the attachment is there with its name | removes the attachment |
+| `reattach-calendar-draft-file` | remove an attachment of a calendar draft | the guard | attaches the bytes in the journal again (new id) |
 
 The guard (`write/src/use-cases/commands/calendar-draft-reader.ts`) reads the
 event with its hidden mark, an extended property of this CLI
