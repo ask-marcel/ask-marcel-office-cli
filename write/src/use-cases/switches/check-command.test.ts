@@ -113,7 +113,7 @@ describe('a bad value', () => {
       code: 'write_commands_value_invalid',
       source: 'validation',
       message:
-        'ASKMARCEL_WRITE_COMMANDS: `plannr` is not a command with a switch, not a group and not `all`. Did you mean `planner`? The groups are mail-drafts, mail-state, todo, planner and calendar.',
+        'ASKMARCEL_WRITE_COMMANDS: `plannr` is not a command with a switch, not a group and not `all`. Did you mean `planner`? The groups are mail-drafts, mail-state, todo, planner, calendar and drive.',
     });
   });
 
