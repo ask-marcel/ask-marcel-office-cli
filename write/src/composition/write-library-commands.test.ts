@@ -70,10 +70,10 @@ describe('the commands of the write library', () => {
 });
 
 describe('createWriteCommands', () => {
-  it('gives the 49 commands, and takes the names to turn on as text or as a list', async () => {
+  it('gives the 51 commands, and takes the names to turn on as text or as a list', async () => {
     const registry = createWriteCommands({ enable: ['mail-drafts', 'nope'] });
 
-    expect(Object.keys(registry)).toHaveLength(49);
+    expect(Object.keys(registry)).toHaveLength(51);
     // A bad name is an error before the read of any file.
     expect(errorOf(await (registry['create-mail-draft']?.execute(createMailboxFake().graph, PARAMS) ?? Promise.resolve({ ok: true })))).toMatchObject({
       code: 'write_commands_value_invalid',
@@ -87,6 +87,6 @@ describe('createWriteCommands', () => {
   });
 
   it('with no option makes the registry with no name of the program', () => {
-    expect(Object.keys(createWriteCommands())).toHaveLength(49);
+    expect(Object.keys(createWriteCommands())).toHaveLength(51);
   });
 });

@@ -5,7 +5,7 @@ import { fakeWriteGraph } from '@ask-marcel/office-core/test-helpers/write-graph
 import { commands } from './write-commands.ts';
 
 // The registry of the write package `@ask-marcel/office-write` (package split,
-// phase 5): its 49 commands, each wrapped once so that an unknown parameter
+// phase 5): its 51 commands, each wrapped once so that an unknown parameter
 // is refused and the command runs on the write graph alone.
 
 const WRITE_COMMANDS = [
@@ -23,6 +23,7 @@ const WRITE_COMMANDS = [
   'convert-group-post-attachment-to-pdf',
   'convert-mail-attachment-to-pdf',
   'create-calendar-draft',
+  'create-drive-folder',
   'create-forward-draft',
   'create-mail-draft',
   'create-mail-folder',
@@ -58,6 +59,7 @@ const WRITE_COMMANDS = [
   'update-todo-list',
   'update-todo-task',
   'update-todo-task-step',
+  'upload-drive-file',
 ];
 
 // A write graph that records each member that a command calls.
@@ -73,7 +75,7 @@ const recordingWriteGraph = (called: string[]): WriteGraph => {
 };
 
 describe('the registry of the write package', () => {
-  it('holds the 49 write commands, and no read command', () => {
+  it('holds the 51 write commands, and no read command', () => {
     expect(Object.keys(commands).toSorted((a, b) => a.localeCompare(b))).toEqual(WRITE_COMMANDS);
     expect(Object.values(commands).filter((command) => command.meta.effect === 'read')).toEqual([]);
   });

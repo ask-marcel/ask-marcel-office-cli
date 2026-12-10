@@ -81,18 +81,18 @@ describe('the CLI of the write package', () => {
     expect(help).not.toMatch(/^ {2}mcp\b/m);
   });
 
-  it('says that all 49 commands write, and gives no sentence on GET endpoints', async () => {
+  it('says that all 51 commands write, and gives no sentence on GET endpoints', async () => {
     const help = (await run([])).replaceAll(/\s+/g, ' ');
     expect(help).toContain('Microsoft Graph write commands for agents');
-    expect(help).toContain('All 49 commands write.');
+    expect(help).toContain('All 51 commands write.');
     expect(help).not.toContain('GET endpoints');
     expect(help).not.toContain('ONLY writes');
   });
 
-  it('lists the 49 commands and docs, help-json and mcp in help-json, under the write package', async () => {
+  it('lists the 51 commands and docs, help-json and mcp in help-json, under the write package', async () => {
     const manifest = JSON.parse(await run(['help-json'])) as Manifest;
     expect(manifest.package).toBe('@ask-marcel/office-write');
-    expect(manifest.commands).toHaveLength(54);
+    expect(manifest.commands).toHaveLength(56);
     expect(manifest.commands.map((command) => command.name).filter((name) => ['docs', 'help-json', 'mcp'].includes(name))).toEqual(['docs', 'help-json', 'mcp']);
   });
 

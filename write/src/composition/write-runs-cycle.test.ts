@@ -124,7 +124,7 @@ describe('the cycle of a draft command: dry-run, run, undo', () => {
     expect(await cli('undo', RUN_1)).toMatchObject({ ok: false, errorCode: 'run_not_found' });
   });
 
-  it('gives --dry-run to the four draft commands, add-mail-draft-attachment, remove-mail-draft-attachment, the seven mail state commands, the 14 To Do commands, the five calendar draft commands and the 14 Planner commands only', () => {
+  it('gives --dry-run to the four draft commands, add-mail-draft-attachment, remove-mail-draft-attachment, the seven mail state commands, the 14 To Do commands, the five calendar draft commands, the 14 Planner commands and the two drive commands only', () => {
     const program = buildWriteCli({ graph: createMailboxFake().graph, logger: createLoggerFake(), fs: createFileSystemFake(), switches: switchesAllOn() });
     const withDryRun = program.commands.filter((command) => command.options.some((option) => option.long === '--dry-run')).map((command) => command.name());
     expect(withDryRun.toSorted((a, b) => a.localeCompare(b))).toEqual([
@@ -139,6 +139,7 @@ describe('the cycle of a draft command: dry-run, run, undo', () => {
       'apply-todo-ops',
       'complete-todo-task',
       'create-calendar-draft',
+      'create-drive-folder',
       'create-forward-draft',
       'create-mail-draft',
       'create-mail-folder',
@@ -174,6 +175,7 @@ describe('the cycle of a draft command: dry-run, run, undo', () => {
       'update-todo-list',
       'update-todo-task',
       'update-todo-task-step',
+      'upload-drive-file',
     ]);
   });
 });

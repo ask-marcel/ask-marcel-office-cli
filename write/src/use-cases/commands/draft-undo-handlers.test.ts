@@ -98,6 +98,7 @@ describe('the docs of the draft commands', () => {
       'apply-todo-ops',
       'complete-todo-task',
       'create-calendar-draft',
+      'create-drive-folder',
       'create-forward-draft',
       'create-mail-draft',
       'create-mail-folder',
@@ -133,6 +134,7 @@ describe('the docs of the draft commands', () => {
       'update-todo-list',
       'update-todo-task',
       'update-todo-task-step',
+      'upload-drive-file',
     ]);
     expect(Object.values(commands).filter((command) => (command.plan === undefined) === (command.meta.undo !== undefined))).toEqual([]);
   });

@@ -63,7 +63,7 @@ describe('config --list', () => {
   it('prints each command with its group, its effect, its state and the source of the state', async () => {
     const { data } = await bench(['create-mail-draft']).json('config', '--list');
 
-    expect([data?.file, data?.on, data?.off, data?.commands.length]).toStrictEqual([SWITCH_FILE, 1, 45, 46]);
+    expect([data?.file, data?.on, data?.off, data?.commands.length]).toStrictEqual([SWITCH_FILE, 1, 47, 48]);
     expect(data?.commands.slice(0, 2)).toStrictEqual([
       { name: 'create-mail-draft', group: 'mail-drafts', effect: 'draft', state: 'on', source: 'file' },
       { name: 'create-reply-draft', group: 'mail-drafts', effect: 'draft', state: 'off', source: 'default' },
