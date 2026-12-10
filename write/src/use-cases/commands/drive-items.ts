@@ -18,7 +18,8 @@ import { unreadable } from './todo-reader.ts';
 /** The OneDrive of the user, or a drive of the id. */
 export type DriveRef = 'me' | DriveObjectId;
 
-export const driveRefSchema = z.union([z.literal('me'), driveObjectIdSchema]);
+// `me` has the form of an id too, so the one check takes both.
+export const driveRefSchema = driveObjectIdSchema;
 
 /** The drive of `--drive-id`: the OneDrive of the user when it is absent. */
 export const parseDriveRef = (raw: string | undefined): Result<DriveRef, GraphError> => (raw === undefined ? ok('me') : parseDriveObjectId(raw, '--drive-id'));
@@ -76,10 +77,10 @@ export const readChild = async (reads: GraphReads, path: string): Promise<Result
   return isNotThere(read.error) ? ok(undefined) : read;
 };
 
-/** Whether the child of that path is as the plan read it: there with the same cTag, or still absent. */
+/** Whether the child of that path is as the plan read it: there with the same cTag (a new item has a new cTag), or still absent. */
 export const sameChild = async (reads: GraphReads, path: string, planned: DriveItem | undefined): Promise<Result<boolean, GraphError>> => {
   const now = await readChild(reads, path);
-  return now.ok ? ok(now.value?.id === planned?.id && now.value?.cTag === planned?.cTag) : now;
+  return now.ok ? ok(now.value?.cTag === planned?.cTag) : now;
 };
 
 export const DRIVE_ID_OPTION: CommandOptionMeta = {

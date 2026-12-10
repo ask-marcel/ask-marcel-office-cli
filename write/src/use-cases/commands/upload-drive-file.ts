@@ -81,7 +81,7 @@ const uploadOp = (drive: DriveRef, upload: Upload): TodoOp => ({
     const file = { drive, itemId: item.value.id, cTag: item.value.cTag ?? '' };
     const version = upload.before['previousVersion'];
     const undo = version === undefined ? { kind: 'delete-uploaded-drive-file', data: file } : { kind: 'restore-drive-file-version', data: { ...file, versionId: version } };
-    const after = { itemId: item.value.id, webUrl: item.value.webUrl ?? '', size: String(item.value.size ?? upload.bytes.byteLength) };
+    const after = { itemId: item.value.id, webUrl: item.value.webUrl ?? '', size: String(upload.bytes.byteLength) };
     return outcomeOf(ok({ action: 'upload-drive-file', target: upload.target, before: upload.before, after, undo }));
   },
 });
