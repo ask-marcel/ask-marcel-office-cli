@@ -1,8 +1,8 @@
 # @ask-marcel/office-write
 
-`@ask-marcel/office-write` holds the 49 write commands: 5 mail-draft operations,
+`@ask-marcel/office-write` holds the 51 write commands: 5 mail-draft operations,
 3 PDF conversions, 6 mail state changes, 21 To Do and Planner changes, 3
-calendar draft changes and 11 deletes. These Microsoft Graph commands change the state of your
+calendar draft changes, 2 OneDrive changes and 11 deletes. These Microsoft Graph commands change the state of your
 tenant. Its bin is `ask-marcel-office-write`. It sends no mail and no meeting
 invitation: a draft stays unsent until you send it from Outlook, and a calendar
 draft has no attendees.
@@ -30,7 +30,7 @@ ask-marcel-office-write config --enable mail-drafts   # command names, group nam
 ask-marcel-office-write config --list                 # each command and its state
 ```
 
-- The groups are `mail-drafts`, `mail-state`, `todo`, `planner` and `calendar`.
+- The groups are `mail-drafts`, `mail-state`, `todo`, `planner`, `calendar` and `drive`.
   `config --disable <names>` turns commands off, and `config --reset` turns each
   one off.
 - The 3 PDF conversions leave nothing in Microsoft 365. They are always on.
@@ -108,7 +108,7 @@ gives the reasons.
 | `ask-marcel-office-write help-json [--terse]` | Prints the command manifest as JSON. |
 | `ask-marcel-office-write --version` | Prints the version. |
 
-`help-json` lists 54 entries: the commands, and `docs`, `help-json`, `mcp`, `config` and `undo`.
+`help-json` lists 56 entries: the commands, and `docs`, `help-json`, `mcp`, `config` and `undo`.
 The tables are in
 [COMMANDS.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/COMMANDS.md).
 The draft flow and the rules of each command are in
@@ -256,7 +256,7 @@ const draft = await commands['create-mail-draft']?.execute(graph, {
 
 The library exports:
 
-- `commands`: the 49 write commands, each on the write graph alone. They obey
+- `commands`: the 51 write commands, each on the write graph alone. They obey
   the same switches as the bin: `execute` of a command that is off returns the
   error `write_command_off`;
 - `createWriteCommands({ enable })`: the same registry for a program that
