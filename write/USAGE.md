@@ -39,6 +39,7 @@ Each command has its own switch, and each command is in one group:
 | `todo` | Each command with `todo` in its name |
 | `planner` | Each command with `planner` in its name |
 | `calendar` | `create-calendar-draft`, `update-calendar-draft`, `delete-calendar-draft` |
+| `drive` | `upload-drive-file`, `create-drive-folder` |
 
 The `config` command shows and changes the switches:
 
@@ -551,9 +552,32 @@ asks Planner for the item after the change (`Prefer: return=representation`).
 So the undo compares a later read with the values that Planner kept, and not
 with a read just after the write, which Planner can answer with old data.
 
+## OneDrive files
+
+`upload-drive-file` puts a local file of at most 150000000 bytes in a folder, and
+`create-drive-folder` makes a folder. The target is the root of your OneDrive,
+unless you give `--folder-id` or `--parent-id` (the id of a folder, as
+`list-folder-files` gives it) and `--drive-id` (a drive of a team or of a
+SharePoint site that you can write). A change in such a drive is a change for
+the other persons of that drive too.
+
+```sh
+ask-marcel-office-write upload-drive-file --file ./report.pdf --dry-run
+ask-marcel-office-write upload-drive-file --file ./budget.xlsx --folder-id "<folder id>" --replace true
+ask-marcel-office-write create-drive-folder --name "Q4" --parent-id "<folder id>"
+```
+
+- A name that the folder has already is refused (`drive_file_exists`,
+  `drive_name_exists`). With `--replace true`, `upload-drive-file` replaces the
+  file, and OneDrive keeps its old content as a version.
+- The undo moves a new file or a new folder to the recycle bin, and gives a
+  replaced file its previous version back. It does nothing to an item that
+  changed after the run, or to a folder that is not empty.
+- These commands share nothing and send no mail.
+
 ## Dry-run and undo
 
-The draft commands, the attachment commands of a draft, the mail state commands, the To Do commands, the calendar draft commands and the Planner commands take `--dry-run`, and each run
+The draft commands, the attachment commands of a draft, the mail state commands, the To Do commands, the calendar draft commands, the Planner commands and the OneDrive commands take `--dry-run`, and each run
 that is not a dry-run can be undone. The PDF conversions have neither:
 they leave nothing in your tenant.
 
@@ -728,7 +752,7 @@ the chat. The tool is not read-only and not destructive: it writes the switch
 file on your computer. Each answer of `list-commands` ends with a note that
 says how many commands are on.
 
-`run-write-command` runs 38 commands: the write commands that do not delete. It
+`run-write-command` runs 40 commands: the write commands that do not delete. It
 has `readOnlyHint: false` and `destructiveHint: false`.
 `params` are the flags as `get-command-docs` shows them. A key is the flag
 name, with or without the `--` prefix (`body-content`), or its camelCase form
@@ -766,7 +790,7 @@ if (draft?.ok) console.log(draft.value);
 
 | Export | What it is |
 |:--|:--|
-| `commands` | Each of the 49 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
+| `commands` | Each of the 51 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
 | `createWriteCommands({ enable })` | The same registry for a program that chooses in code: the commands of `enable` are on, in addition to the file and the variable. |
 | `createWriteGraph(tokens)` | The write graph over a `TokenSource`: the basic token, with `get`, `post`, `patch`, `put` and `delete`. |
 | `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |

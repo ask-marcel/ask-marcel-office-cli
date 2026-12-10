@@ -2,7 +2,7 @@
 
 This page lists the commands of the `ask-marcel-office-write` bin of `@ask-marcel/office-write`.
 
-The 49 commands are in 3 categories. `help-json` lists 54 entries: the 49 commands and the 5 lifecycle commands below.
+The 51 commands are in 4 categories. `help-json` lists 56 entries: the 51 commands and the 5 lifecycle commands below.
 
 `help-json` adds `docs`, `help-json`, `mcp` and `undo` to the commands. A mail draft is never sent: you send it from Outlook. The read commands are in the `ask-marcel-office-read` bin of `@ask-marcel/office-read`. The sign-in commands are in the `ask-marcel-office-auth` bin of `@ask-marcel/office-auth`.
 
@@ -31,6 +31,13 @@ The 49 commands are in 3 categories. `help-json` lists 54 entries: the 49 comman
 The table of each category gives the command name, a summary, the parameters and the Microsoft Graph endpoint.
 
 <!-- AUTO-GENERATED-COMMANDS:BEGIN -->
+
+### OneDrive Files
+
+| Command | Description | Required params | Graph endpoint |
+|---------|-------------|-----------------|----------------|
+| `create-drive-folder` | Make a folder in a folder of OneDrive or of a drive you can write (the root of your OneDrive by default). A name that the parent has already is refused. The undo moves the folder to the recycle bin while it is empty and has its name. | `--name`, `--drive-id`, `--parent-id` | `POST /me/drive/root/children, or /drives/{drive-id}/items/{parent-id}/children` |
+| `upload-drive-file` | Put a local file of at most 150000000 bytes in a folder of OneDrive or of a drive you can write (the root of your OneDrive by default). A name that the folder has already is refused, unless --replace true. The undo moves a new file to the recycle bin, or gives a replaced file its previous version back, only if nobody changed the file after the run. | `--file`, `--drive-id`, `--folder-id`, `--name`, `--replace` | `PUT /me/drive/root:/{name}:/content, or /drives/{drive-id}/items/{folder-id}:/{name}:/content (an upload session from 4 MB); with {replace} true, GET <the file>/versions first` |
 
 ### Tasks (To Do + Planner)
 

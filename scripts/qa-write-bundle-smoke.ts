@@ -7,9 +7,9 @@
  *      (unpdf, mammoth, jszip, turndown), no playwright, no read graph
  *      (createReadGraph) and no member of the read tiers (getElevated,
  *      teamsChatIc3);
- *   2. `--version` answers the package version; `--help` lists the 49 write
+ *   2. `--version` answers the package version; `--help` lists the 51 write
  *      commands, `help-json`, `docs`, `config` and `undo` (not `mcp`: the bin
- *      serves it before commander); `help-json` gives the package and 54
+ *      serves it before commander); `help-json` gives the package and 56
  *      entries, `mcp`, `config` and `undo` among them; `docs create-mail-draft`
  *      prints its page;
  *   3. a missing required flag and an unknown flag each exit 1 with the
@@ -24,7 +24,7 @@
  *      the `--dry-run` shows the draft with no `commandOff`. A bad value of the
  *      variable answers write_commands_value_invalid. `undo` refuses a bad run
  *      id and an unknown run, exit 1, with each command off. `config` with no
- *      option and no terminal prints the list (46 commands off) and asks
+ *      option and no terminal prints the list (48 commands off) and asks
  *      nothing, and `config --enable create-mail-draft` writes only
  *      `.ask-marcel/write-commands.json` under HOME;
  *   5. `list-drives` names @ask-marcel/office-read, exit 1;
@@ -76,6 +76,7 @@ const WRITE_COMMANDS = [
   'convert-group-post-attachment-to-pdf',
   'convert-mail-attachment-to-pdf',
   'create-calendar-draft',
+  'create-drive-folder',
   'create-forward-draft',
   'create-mail-draft',
   'create-mail-folder',
@@ -110,6 +111,7 @@ const WRITE_COMMANDS = [
   'update-todo-list',
   'update-todo-task',
   'update-todo-task-step',
+  'upload-drive-file',
 ];
 const READ_MARKERS = ['unpdf', 'mammoth', 'jszip', 'turndown', 'playwright', 'createReadGraph', 'getElevated', 'teamsChatIc3'];
 // The file that `config` writes, relative to HOME, with forward slashes on each platform.
@@ -208,13 +210,13 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
   return [
     ['--version answers the package version', exited(version.p, 0) && version.out.trim() === PACKAGE.version, `${exitNote(version.p)}, ${version.out.trim()}`],
     [
-      '--help lists the 49 write commands, help-json, docs, config and undo, and not mcp',
+      '--help lists the 51 write commands, help-json, docs, config and undo, and not mcp',
       exited(help.p, 0) && missingHelp.length === 0 && !helpListed('mcp'),
       missingHelp.length === 0 ? exitNote(help.p) : `missing ${missingHelp.join(', ')}`,
     ],
     [
-      'help-json gives the package and 54 entries, mcp, config and undo among them',
-      exited(helpJson.p, 0) && manifest.package === PACKAGE.name && names.length === 54 && ['mcp', 'config', 'undo'].every((name) => names.includes(name)),
+      'help-json gives the package and 56 entries, mcp, config and undo among them',
+      exited(helpJson.p, 0) && manifest.package === PACKAGE.name && names.length === 56 && ['mcp', 'config', 'undo'].every((name) => names.includes(name)),
       `${manifest.package ?? 'no package'}, ${names.length} entries`,
     ],
     ['docs create-mail-draft prints its page', exited(docs.p, 0) && docs.out.startsWith('# `create-mail-draft`'), exitNote(docs.p)],
@@ -257,8 +259,8 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
     ['undo refuses a bad run id', exited(badRun.p, 1) && errorCode(badRun.out) === 'invalid_run_id', `${exitNote(badRun.p)}, ${errorCode(badRun.out)}`],
     ['undo says that an unknown run is not in the journal', exited(unknownRun.p, 1) && errorCode(unknownRun.out) === 'run_not_found', `${exitNote(unknownRun.p)}, ${errorCode(unknownRun.out)}`],
     [
-      'config with no option and no terminal prints the 46 commands off and asks nothing',
-      exited(configList.p, 0) && configList.out.includes('"on":0') && configList.out.includes('"off":46'),
+      'config with no option and no terminal prints the 48 commands off and asks nothing',
+      exited(configList.p, 0) && configList.out.includes('"on":0') && configList.out.includes('"off":48'),
       exitNote(configList.p),
     ],
     [
@@ -333,8 +335,8 @@ const probeLibrary = (rt: string): ReadonlyArray<Check> => {
   const out = p.stdout?.toString() ?? '';
   return [
     [
-      'the library loads by name with its exports and the 49 commands, and refuses a command that is off',
-      exited(p, 0) && out === 'commands,createEnvThenHelperTokenSource,createWriteClient,createWriteCommands,createWriteGraph 49 write_command_off',
+      'the library loads by name with its exports and the 51 commands, and refuses a command that is off',
+      exited(p, 0) && out === 'commands,createEnvThenHelperTokenSource,createWriteClient,createWriteCommands,createWriteGraph 51 write_command_off',
       out || (p.stderr?.toString().slice(0, 200) ?? exitNote(p)),
     ],
   ];

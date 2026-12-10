@@ -6,6 +6,19 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: OneDrive files
+
+- `upload-drive-file --file [--drive-id] [--folder-id] [--name] [--replace true]`
+  puts a local file of at most 150000000 bytes in a folder of OneDrive or of a
+  drive that you can write. A name that the folder has already is refused with
+  `drive_file_exists`, unless `--replace true`.
+- `create-drive-folder --name [--drive-id] [--parent-id]` makes a folder. A name
+  that the parent has already is refused with `drive_name_exists`.
+- The undo moves a new file or folder to the recycle bin, or restores the
+  previous version of a replaced file, only if the item did not change after
+  the run. The two commands have the new effect `drive-write` and are in the
+  new switch group `drive` (off by default).
+
 ### Changed: the people of a Planner task are checked before the write
 
 - `create-planner-task` and `update-planner-task` read the plan before they
