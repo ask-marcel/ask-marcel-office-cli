@@ -25,19 +25,19 @@ describe('the end of a screen of the config session', () => {
   it('has no message on the first screen when the file can be read', async () => {
     const [first] = await screens(['cancel']);
 
-    expect(first?.slice(-5)).toStrictEqual(['  46. [off] remove-calendar-draft-attachment', '', ...HELP]);
+    expect(first?.slice(-5)).toStrictEqual(['  48. [off] create-drive-folder', '', ...HELP]);
   });
 
   it('has no message after a good answer', async () => {
-    const [, second] = await screens(['46', 'cancel']);
+    const [, second] = await screens(['48', 'cancel']);
 
-    expect(second?.slice(-5)).toStrictEqual(['  46. [on ] remove-calendar-draft-attachment', '', ...HELP]);
+    expect(second?.slice(-5)).toStrictEqual(['  48. [on ] create-drive-folder', '', ...HELP]);
   });
 
   it('has the reason on its own line after a bad answer, and no message on the screen after that', async () => {
     const [, second, third] = await screens(['99', '1', 'cancel']);
 
-    expect(second?.slice(-6)).toStrictEqual(['  46. [off] remove-calendar-draft-attachment', '', '`99` is not a number of the list: the numbers are 1 to 46.', ...HELP]);
-    expect(third?.slice(-5)).toStrictEqual(['  46. [off] remove-calendar-draft-attachment', '', ...HELP]);
+    expect(second?.slice(-6)).toStrictEqual(['  48. [off] create-drive-folder', '', '`99` is not a number of the list: the numbers are 1 to 48.', ...HELP]);
+    expect(third?.slice(-5)).toStrictEqual(['  48. [off] create-drive-folder', '', ...HELP]);
   });
 });
