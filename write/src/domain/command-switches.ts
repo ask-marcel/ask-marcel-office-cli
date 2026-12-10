@@ -11,7 +11,7 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
  */
 
 /** The groups, in the order that a list shows them. With `all`, they are the names that turn many commands on or off. */
-export const SWITCH_GROUPS = ['mail-drafts', 'mail-state', 'todo', 'planner', 'calendar'] as const;
+export const SWITCH_GROUPS = ['mail-drafts', 'mail-state', 'todo', 'planner', 'calendar', 'drive'] as const;
 export type SwitchGroup = (typeof SWITCH_GROUPS)[number];
 
 /** The name that stands for each command with a switch. */
@@ -32,6 +32,7 @@ export type SwitchValueError = { readonly type: 'unknown_name' | 'always_on' | '
 // The rule gives a group to any command, so a new command is never in no group.
 const groupOf = (command: CommandFacts): SwitchGroup => {
   if (command.category === 'calendar') return 'calendar';
+  if (command.category === 'drive') return 'drive';
   if (command.name.includes('planner')) return 'planner';
   if (command.category === 'tasks') return 'todo';
   return command.name.includes('draft') ? 'mail-drafts' : 'mail-state';

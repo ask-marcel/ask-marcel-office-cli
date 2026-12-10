@@ -46,6 +46,7 @@ const WRITE_COMMANDS: ReadonlyArray<string> = [
   'convert-group-post-attachment-to-pdf',
   'convert-mail-attachment-to-pdf',
   'create-calendar-draft',
+  'create-drive-folder',
   'create-forward-draft',
   'create-mail-draft',
   'create-mail-folder',
@@ -81,6 +82,7 @@ const WRITE_COMMANDS: ReadonlyArray<string> = [
   'update-todo-list',
   'update-todo-task',
   'update-todo-task-step',
+  'upload-drive-file',
 ];
 
 const READ_COMMANDS: ReadonlyArray<string> = [

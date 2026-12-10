@@ -41,6 +41,9 @@ import * as addPlannerTaskFile from './add-planner-task-file.ts';
 import * as addPlannerTaskLink from './add-planner-task-link.ts';
 import * as removePlannerTaskLink from './remove-planner-task-link.ts';
 import * as updatePlannerPlan from './update-planner-plan.ts';
+import * as createDriveFolder from './create-drive-folder.ts';
+import { DRIVE_UNDO_HANDLERS } from './drive-undo.ts';
+import * as uploadDriveFile from './upload-drive-file.ts';
 import { FILE_UNDO_HANDLERS } from './planner-file.ts';
 import { PLANNER_UNDO_HANDLERS } from './planner-undo.ts';
 import { TASK_COPY_UNDO_HANDLERS } from './planner-task-copy.ts';
@@ -122,6 +125,8 @@ const modules: Readonly<Record<string, WriteCommand>> = {
   'add-planner-task-link': addPlannerTaskLink,
   'remove-planner-task-link': removePlannerTaskLink,
   'update-planner-plan': updatePlannerPlan,
+  'upload-drive-file': uploadDriveFile,
+  'create-drive-folder': createDriveFolder,
 };
 
 const commands: Readonly<Record<string, Command<WriteGraph>>> = Object.fromEntries(
@@ -138,6 +143,7 @@ const undoHandlers: UndoHandlers = {
   ...MOVE_UNDO_HANDLERS,
   ...FIELD_UNDO_HANDLERS,
   ...MAIL_FOLDER_UNDO_HANDLERS,
+  ...DRIVE_UNDO_HANDLERS,
   ...TASK_UNDO_HANDLERS,
   ...ITEM_UNDO_HANDLERS,
   ...CALENDAR_UNDO_HANDLERS,
