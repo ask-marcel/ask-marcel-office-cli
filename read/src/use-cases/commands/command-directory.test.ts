@@ -74,6 +74,8 @@ describe('the command-to-package directory', () => {
       'add-planner-task-link',
       'remove-planner-task-link',
       'update-planner-plan',
+      'upload-drive-file',
+      'create-drive-folder',
     ]);
     expect([...COMMAND_DIRECTORY.keys()].filter((name) => !shipped.has(name))).toEqual([]);
   });
