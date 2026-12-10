@@ -26,7 +26,7 @@ type CommandExecute = GraphExecute<ReadGraph & WriteGraph>;
 // no longer advertises them as valid.
 type CommandCategory = 'drive' | 'excel' | 'sharepoint' | 'tasks' | 'mail' | 'notes' | 'user' | 'calendar' | 'chats' | 'teams' | 'meta' | 'lifecycle';
 
-type CommandHttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type CommandHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /*
  * 2026-07-24: one name per flag, one name per command. The alias system
@@ -96,7 +96,7 @@ type PaginationStrategy =
   | 'preferMaxPageSize';
 
 /** What a command does to the tenant; see `CommandMeta.effect`. Extended as the writes grow. */
-type CommandEffect = 'read' | 'draft' | 'transient-upload' | 'mail-state' | 'task-write' | 'delete' | 'calendar-draft';
+type CommandEffect = 'read' | 'draft' | 'transient-upload' | 'mail-state' | 'task-write' | 'delete' | 'calendar-draft' | 'drive-write';
 
 type CommandMeta = {
   readonly summary: string;

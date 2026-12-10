@@ -36,6 +36,11 @@ const WRITE_EFFECTS: Readonly<Record<WriteEffect, { readonly destructive: boolea
     destructive: false,
     action: 'create or change a DRAFT event in your calendar: it has no attendees, so no invitation is sent (you add the attendees and send it yourself from Outlook)',
   },
+  'drive-write': {
+    destructive: false,
+    action:
+      'put a file in OneDrive or in a drive you can write (a file of the same name is replaced only on request, and OneDrive keeps its old content as a version), or make a folder there. Nothing is shared',
+  },
 };
 
 /** The registry's write commands, one group per effect (in the order the registry first names it), names sorted. */
