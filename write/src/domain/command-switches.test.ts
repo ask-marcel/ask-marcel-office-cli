@@ -54,21 +54,22 @@ describe('the parse of an enable or disable value', () => {
     expect(parsed('create-mail-draft,create-mail-drafts')).toStrictEqual({
       type: 'unknown_name',
       message:
-        '`create-mail-drafts` is not a command with a switch, not a group and not `all`. Did you mean `create-mail-draft`? The groups are mail-drafts, mail-state, todo, planner and calendar.',
+        '`create-mail-drafts` is not a command with a switch, not a group and not `all`. Did you mean `create-mail-draft`? The groups are mail-drafts, mail-state, todo, planner, calendar and drive.',
     });
   });
 
   it('refuses a misspelled group with the closest group', () => {
     expect(parsed('plannr')).toStrictEqual({
       type: 'unknown_name',
-      message: '`plannr` is not a command with a switch, not a group and not `all`. Did you mean `planner`? The groups are mail-drafts, mail-state, todo, planner and calendar.',
+      message:
+        '`plannr` is not a command with a switch, not a group and not `all`. Did you mean `planner`? The groups are mail-drafts, mail-state, todo, planner, calendar and drive.',
     });
   });
 
   it('gives no suggestion when no name is close', () => {
     expect(parsed('xyz')).toStrictEqual({
       type: 'unknown_name',
-      message: '`xyz` is not a command with a switch, not a group and not `all`. The groups are mail-drafts, mail-state, todo, planner and calendar.',
+      message: '`xyz` is not a command with a switch, not a group and not `all`. The groups are mail-drafts, mail-state, todo, planner, calendar and drive.',
     });
   });
 

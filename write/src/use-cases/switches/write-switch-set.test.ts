@@ -6,8 +6,8 @@ import { WRITE_SWITCH_SET } from './write-switch-set.ts';
 const namesOf = (group: string): ReadonlyArray<string> => WRITE_SWITCH_SET.switches.filter((item) => item.group === group).map((item) => item.name);
 
 describe('the switches of the write registry', () => {
-  it('gives a switch to each of the 46 commands that change the tenant, and none to the 3 PDF conversions', () => {
-    expect(WRITE_SWITCH_SET.switches).toHaveLength(46);
+  it('gives a switch to each of the 48 commands that change the tenant, and none to the 3 PDF conversions', () => {
+    expect(WRITE_SWITCH_SET.switches).toHaveLength(48);
     expect(WRITE_SWITCH_SET.alwaysOn).toStrictEqual(['convert-mail-attachment-to-pdf', 'convert-calendar-event-attachment-to-pdf', 'convert-group-post-attachment-to-pdf']);
     expect([...WRITE_SWITCH_SET.switches.map((item) => item.name), ...WRITE_SWITCH_SET.alwaysOn].toSorted((a, b) => a.localeCompare(b))).toStrictEqual(
       Object.keys(commands).toSorted((a, b) => a.localeCompare(b))
@@ -45,7 +45,8 @@ describe('the switches of the write registry', () => {
   it('holds only commands of the categories that the group rule knows', () => {
     const categories = new Set(WRITE_SWITCH_SET.switches.map((item) => commands[item.name]?.meta.category));
 
-    expect([...categories].toSorted((a, b) => a.localeCompare(b))).toStrictEqual(['calendar', 'mail', 'tasks']);
-    expect(SWITCH_GROUPS).toHaveLength(5);
+    expect([...categories].toSorted((a, b) => a.localeCompare(b))).toStrictEqual(['calendar', 'drive', 'mail', 'tasks']);
+    expect(SWITCH_GROUPS).toHaveLength(6);
+    expect(namesOf('drive')).toStrictEqual(['upload-drive-file', 'create-drive-folder']);
   });
 });

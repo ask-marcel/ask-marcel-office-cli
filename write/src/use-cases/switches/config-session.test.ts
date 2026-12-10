@@ -79,7 +79,7 @@ describe('the config session on a terminal', () => {
     const second = linesOf(terminal.shown[1]);
 
     expect(second).toContain('   1. [off] create-mail-draft');
-    expect(second.at(-4)).toBe('`99` is not a number of the list: the numbers are 1 to 46.');
+    expect(second.at(-4)).toBe('`99` is not a number of the list: the numbers are 1 to 48.');
     expect(linesOf(terminal.shown[2]).at(-4)).toBe('');
     expect(store.enabled()).toStrictEqual([]);
   });
