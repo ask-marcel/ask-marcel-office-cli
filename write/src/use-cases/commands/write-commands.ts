@@ -41,8 +41,11 @@ import * as addPlannerTaskFile from './add-planner-task-file.ts';
 import * as addPlannerTaskLink from './add-planner-task-link.ts';
 import * as removePlannerTaskLink from './remove-planner-task-link.ts';
 import * as updatePlannerPlan from './update-planner-plan.ts';
+import * as copyDriveItem from './copy-drive-item.ts';
 import * as createDriveFolder from './create-drive-folder.ts';
 import { DRIVE_UNDO_HANDLERS } from './drive-undo.ts';
+import * as moveDriveItem from './move-drive-item.ts';
+import * as renameDriveItem from './rename-drive-item.ts';
 import * as uploadDriveFile from './upload-drive-file.ts';
 import { FILE_UNDO_HANDLERS } from './planner-file.ts';
 import { PLANNER_UNDO_HANDLERS } from './planner-undo.ts';
@@ -127,6 +130,9 @@ const modules: Readonly<Record<string, WriteCommand>> = {
   'update-planner-plan': updatePlannerPlan,
   'upload-drive-file': uploadDriveFile,
   'create-drive-folder': createDriveFolder,
+  'rename-drive-item': renameDriveItem,
+  'move-drive-item': moveDriveItem,
+  'copy-drive-item': copyDriveItem,
 };
 
 const commands: Readonly<Record<string, Command<WriteGraph>>> = Object.fromEntries(
