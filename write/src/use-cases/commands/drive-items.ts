@@ -124,6 +124,14 @@ export const childFreeFor = async (reads: GraphReads, path: string, self: string
   return now.ok ? ok(now.value === undefined || now.value.id === self) : now;
 };
 
+/** Whether the item still has the name and the folder that the plan read, and the name at `child` is still free for it. */
+export const unchangedAndFree = async (reads: GraphReads, target: string, item: DriveItem, child: string, self: string | undefined): Promise<Result<boolean, GraphError>> => {
+  const now = await readDriveItem(reads, target);
+  if (!now.ok) return now;
+  if (now.value.name !== item.name || parentIdOf(now.value) !== parentIdOf(item)) return ok(false);
+  return childFreeFor(reads, child, self);
+};
+
 /** A plan that passes over the item, for the reason given. */
 export const passOverPlan = (target: string, item: DriveItem, reason: string): WritePlan =>
   todoPlan({ ops: [], skipped: [{ target, before: { itemId: item.id, name: item.name }, reason }] });

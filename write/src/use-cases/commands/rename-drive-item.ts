@@ -8,7 +8,6 @@ import type { DriveItemName, DriveObjectId } from '../../domain/drive-names.ts';
 import { parseDriveItemName, parseDriveObjectId } from '../../domain/drive-names.ts';
 import type { DriveItem, DriveRef } from './drive-items.ts';
 import {
-  childFreeFor,
   DRIVE_ID_OPTION,
   DRIVE_RESPONSE,
   DRIVE_SCOPES,
@@ -19,6 +18,7 @@ import {
   itemPath,
   parentIdOf,
   parseDriveRef,
+  unchangedAndFree,
   passOverPlan,
   readDriveItem,
   readItemNotRoot,
@@ -46,12 +46,7 @@ type Rename = {
 
 const renameOp = (spec: Rename, name: string): TodoOp => ({
   change: { action: 'rename-drive-item', target: spec.target, before: spec.before },
-  recheck: async (reads) => {
-    const now = await readDriveItem(reads, spec.target);
-    if (!now.ok) return now;
-    if (now.value.name !== spec.item.name || parentIdOf(now.value) !== parentIdOf(spec.item)) return ok(false);
-    return childFreeFor(reads, spec.child, spec.item.id);
-  },
+  recheck: async (reads) => unchangedAndFree(reads, spec.target, spec.item, spec.child, spec.item.id),
   write: async (graph) => {
     const patched = await graph.patch(spec.target, { name });
     const item = patched.ok ? driveItemOf(patched.value) : patched;
