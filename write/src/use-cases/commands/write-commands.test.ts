@@ -5,7 +5,7 @@ import { fakeWriteGraph } from '@ask-marcel/office-core/test-helpers/write-graph
 import { commands } from './write-commands.ts';
 
 // The registry of the write package `@ask-marcel/office-write` (package split,
-// phase 5): its 51 commands, each wrapped once so that an unknown parameter
+// phase 5): its 54 commands, each wrapped once so that an unknown parameter
 // is refused and the command runs on the write graph alone.
 
 const WRITE_COMMANDS = [
@@ -22,6 +22,7 @@ const WRITE_COMMANDS = [
   'convert-calendar-event-attachment-to-pdf',
   'convert-group-post-attachment-to-pdf',
   'convert-mail-attachment-to-pdf',
+  'copy-drive-item',
   'create-calendar-draft',
   'create-drive-folder',
   'create-forward-draft',
@@ -39,6 +40,7 @@ const WRITE_COMMANDS = [
   'delete-todo-task',
   'delete-todo-task-step',
   'mark-mail-message',
+  'move-drive-item',
   'move-mail-message',
   'move-mail-thread',
   'move-todo-task',
@@ -47,6 +49,7 @@ const WRITE_COMMANDS = [
   'remove-planner-checklist-item',
   'remove-planner-task-link',
   'remove-todo-task-attachment',
+  'rename-drive-item',
   'set-mail-categories',
   'set-mail-flag',
   'update-calendar-draft',
@@ -75,7 +78,7 @@ const recordingWriteGraph = (called: string[]): WriteGraph => {
 };
 
 describe('the registry of the write package', () => {
-  it('holds the 51 write commands, and no read command', () => {
+  it('holds the 54 write commands, and no read command', () => {
     expect(Object.keys(commands).toSorted((a, b) => a.localeCompare(b))).toEqual(WRITE_COMMANDS);
     expect(Object.values(commands).filter((command) => command.meta.effect === 'read')).toEqual([]);
   });
