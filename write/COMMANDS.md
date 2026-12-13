@@ -2,7 +2,7 @@
 
 This page lists the commands of the `ask-marcel-office-write` bin of `@ask-marcel/office-write`.
 
-The 51 commands are in 4 categories. `help-json` lists 56 entries: the 51 commands and the 5 lifecycle commands below.
+The 54 commands are in 4 categories. `help-json` lists 59 entries: the 54 commands and the 5 lifecycle commands below.
 
 `help-json` adds `docs`, `help-json`, `mcp` and `undo` to the commands. A mail draft is never sent: you send it from Outlook. The read commands are in the `ask-marcel-office-read` bin of `@ask-marcel/office-read`. The sign-in commands are in the `ask-marcel-office-auth` bin of `@ask-marcel/office-auth`.
 
@@ -36,7 +36,10 @@ The table of each category gives the command name, a summary, the parameters and
 
 | Command | Description | Required params | Graph endpoint |
 |---------|-------------|-----------------|----------------|
+| `copy-drive-item` | Copy a file or a folder to a folder of the same drive or of another drive you can write. OneDrive copies in the background, and the run waits up to 60 s for the end. A folder that has an item of the name of the copy is refused. The undo moves the copy to the recycle bin while its content did not change. | `--item-id`, `--to-folder-id`, `--to-drive-id`, `--name`, `--drive-id` | `POST /me/drive/items/{item-id}/copy, or /drives/{drive-id}/items/{item-id}/copy` |
 | `create-drive-folder` | Make a folder in a folder of OneDrive or of a drive you can write (the root of your OneDrive by default). A name that the parent has already is refused. The undo moves the folder to the recycle bin while it is empty and has its name. | `--name`, `--drive-id`, `--parent-id` | `POST /me/drive/root/children, or /drives/{drive-id}/items/{parent-id}/children` |
+| `move-drive-item` | Move a file or a folder to another folder of the same drive (OneDrive or a drive you can write). A folder that has an item of the same name is refused. The undo moves the item back while it is in that folder with its name. | `--item-id`, `--to-folder-id`, `--drive-id` | `PATCH /me/drive/items/{item-id}, or /drives/{drive-id}/items/{item-id}` |
+| `rename-drive-item` | Give a file or a folder of OneDrive or of a drive you can write a new name, in its folder. A name that another item of the folder has is refused. The undo gives the item its old name back while it has the new name. | `--item-id`, `--name`, `--drive-id` | `PATCH /me/drive/items/{item-id}, or /drives/{drive-id}/items/{item-id}` |
 | `upload-drive-file` | Put a local file of at most 150000000 bytes in a folder of OneDrive or of a drive you can write (the root of your OneDrive by default). A name that the folder has already is refused, unless --replace true. The undo moves a new file to the recycle bin, or gives a replaced file its previous version back, only if nobody changed the file after the run. | `--file`, `--drive-id`, `--folder-id`, `--name`, `--replace` | `PUT /me/drive/root:/{name}:/content, or /drives/{drive-id}/items/{folder-id}:/{name}:/content (an upload session from 4 MB); with {replace} true, GET <the file>/versions first` |
 
 ### Tasks (To Do + Planner)
