@@ -79,6 +79,10 @@ const loggingGraph = (overrides: Partial<WriteGraph> = {}): { readonly graph: Wr
       log('post', path);
       return base.post(path, body);
     },
+    postAndWait: async (path, body) => {
+      log('postAndWait', path);
+      return base.postAndWait(path, body);
+    },
     patch: async (path, body, options) => {
       log('patch', path);
       return base.patch(path, body, options);
