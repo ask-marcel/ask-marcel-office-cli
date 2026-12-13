@@ -63,6 +63,7 @@ const writeGraphOf = (graph: WriteGraph): WriteGraph => ({
   getBinary: (path) => graph.getBinary(path),
   fetchUrl: (url) => graph.fetchUrl(url),
   post: (path, body) => unlessSendsMail('POST', path, () => unlessInvites('POST', path, body, () => graph.post(path, body))),
+  postAndWait: (path, body) => unlessSendsMail('POST', path, () => graph.postAndWait(path, body)),
   patch: (path, body, options) => unlessSendsMail('PATCH', path, () => checkedPatch(graph, path, body, options)),
   put: (basePath, body, contentType) => graph.put(basePath, body, contentType),
   delete: (path, options) => unlessSendsMail('DELETE', path, () => graph.delete(path, options)),

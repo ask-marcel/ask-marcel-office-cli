@@ -45,7 +45,7 @@ const answering = (response: Response): FetchFn => {
 
 const writeGraphAnswering = (response: Response): ReturnType<typeof createWriteGraph> => createWriteGraph(tokens, answering(response));
 
-const WRITE_GRAPH_MEMBERS = ['delete', 'fetchUrl', 'get', 'getBinary', 'patch', 'post', 'put', 'uploadAttachment'];
+const WRITE_GRAPH_MEMBERS = ['delete', 'fetchUrl', 'get', 'getBinary', 'patch', 'post', 'postAndWait', 'put', 'uploadAttachment'];
 
 describe('the read view of a graph that can also write', () => {
   // A full client, as in the 2.8.0 single package: its POST sends to any path.
@@ -182,6 +182,10 @@ describe('the write view of a graph that can also read every tier', () => {
         this.calls.push(`post ${path}`);
         return ok({});
       },
+      async postAndWait(path: string) {
+        this.calls.push(`postAndWait ${path}`);
+        return ok({});
+      },
       async patch(path: string) {
         this.calls.push(`patch ${path}`);
         return ok({});
@@ -204,9 +208,10 @@ describe('the write view of a graph that can also read every tier', () => {
     await view.getBinary('/2');
     await view.fetchUrl('https://3');
     await view.post('/4', {});
+    await view.postAndWait('/4b', {});
     await view.patch('/5', {});
     await view.put('/6', new Uint8Array(1));
     await view.delete('/7');
-    expect(graph.calls).toEqual(['get /1', 'getBinary /2', 'fetchUrl https://3', 'post /4', 'patch /5', 'put /6', 'delete /7']);
+    expect(graph.calls).toEqual(['get /1', 'getBinary /2', 'fetchUrl https://3', 'post /4', 'postAndWait /4b', 'patch /5', 'put /6', 'delete /7']);
   });
 });

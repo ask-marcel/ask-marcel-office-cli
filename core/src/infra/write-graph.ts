@@ -9,6 +9,8 @@ import { apiErrorFrom, createGraphRequestCore, GRAPH_ROOT, isAllowedFetchUrlHost
 import { REQUEST_TIMEOUT_MS, requestTarget, timeoutMsFor } from './network-error.ts';
 import { cancelUnsigned, uploadChunks } from './upload-chunks.ts';
 import { createAttachmentUpload } from './attachment-upload.ts';
+import type { WaitClock } from './long-action.ts';
+import { runLongAction, SYSTEM_CLOCK } from './long-action.ts';
 
 // Graph beta: reached only by a PATCH on the beta allow-list (domain/beta-patch.ts).
 const GRAPH_BETA_ROOT = 'https://graph.microsoft.com/beta';
@@ -110,7 +112,7 @@ const deleteWith = async (core: GraphRequestCore, path: string, options?: WriteO
   }
 };
 
-const createWriteGraph = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fetch): WriteGraph => {
+const createWriteGraph = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fetch, clock: WaitClock = SYSTEM_CLOCK): WriteGraph => {
   const core = createGraphRequestCore(tokens, fetchFn);
   return {
     get: (path, extraHeaders) => core.json('basic', 'GET', path, { extraHeaders }),
@@ -118,6 +120,7 @@ const createWriteGraph = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fet
     getBinary: (path) => core.getBinary('basic', path),
     fetchUrl: core.fetchUrl,
     post: (path, body) => unlessSendsMail('POST', path, () => core.json('basic', 'POST', path, { body, readBody: readWriteAnswer })),
+    postAndWait: (path, body) => unlessSendsMail('POST', path, () => runLongAction({ core, fetchFn, clock }, path, body)),
     patch: (path, body, options) =>
       unlessSendsMail('PATCH', path, () =>
         patchOnAllowedRoot(path, options?.api, () =>

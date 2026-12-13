@@ -13,6 +13,7 @@ export const fakeWriteGraph = (overrides: Partial<WriteGraph> = {}): WriteGraph 
   getBinary: async () => ok({}),
   fetchUrl: async () => ok({}),
   post: async () => ok({}),
+  postAndWait: async () => ok({ status: 'completed' }),
   patch: async () => ok({}),
   put: async () => ok({}),
   delete: async () => ok({}),

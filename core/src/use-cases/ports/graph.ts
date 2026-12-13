@@ -147,6 +147,13 @@ type WriteGraph = {
   getBinary: (path: string) => Promise<Result<unknown, GraphError>>;
   fetchUrl: (url: string) => Promise<Result<unknown, GraphError>>;
   post: (path: string, body: unknown) => Promise<Result<unknown, GraphError>>;
+  /**
+   * A POST that starts a long action of Graph (the copy of a drive item):
+   * Graph answers 202 with a monitor URL, and this polls the monitor until the
+   * action completes (the answer of the monitor, with its `resourceId`), fails,
+   * or passes the deadline (`long_action_still_running`).
+   */
+  postAndWait: (path: string, body: unknown) => Promise<Result<unknown, GraphError>>;
   patch: (path: string, body: unknown, options?: PatchOptions) => Promise<Result<unknown, GraphError>>;
   /**
    * Upload bytes to a drive item. `basePath` is the bare driveItem
