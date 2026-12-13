@@ -3,10 +3,12 @@ import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { CommandOptionMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
-import type { GraphReads } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
+import type { GraphReads, WritePlan } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
 import type { DriveItemName, DriveObjectId } from '../../domain/drive-names.ts';
 import { driveObjectIdSchema, parseDriveObjectId } from '../../domain/drive-names.ts';
 import { isNotThere } from './mail-folder-reader.ts';
+import { refused } from './planner-reader.ts';
+import { todoPlan } from './todo-batch.ts';
 import { unreadable } from './todo-reader.ts';
 
 /*
@@ -47,6 +49,8 @@ const itemSchema = z
     webUrl: z.string().optional(),
     size: z.number().optional(),
     folder: z.object({ childCount: z.number() }).loose().optional(),
+    root: z.object({}).loose().optional(),
+    parentReference: z.object({ driveId: driveObjectIdSchema.optional(), id: driveObjectIdSchema.optional() }).loose().optional(),
   })
   .loose();
 
@@ -70,12 +74,59 @@ export const readFolder = async (reads: GraphReads, path: string, what: string):
   return err({ type: 'validation_error', code: 'drive_item_not_a_folder', message: `${what}: the item "${folder.value.name}" is a file, not a folder. Give the id of a folder.` });
 };
 
+/** The item of `--item-id`, or the refusal of the root folder of the drive, which no command renames, moves or copies. */
+export const readItemNotRoot = async (reads: GraphReads, path: string): Promise<Result<DriveItem, GraphError>> => {
+  const item = await readDriveItem(reads, path);
+  if (!item.ok || item.value.root === undefined) return item;
+  return err({
+    type: 'validation_error',
+    code: 'drive_item_is_root',
+    message: '--item-id: this is the root folder of the drive. Give the id of a file or of a folder in the drive.',
+  });
+};
+
+/** The id of the folder of the item: the root has none. */
+export const parentIdOf = (item: DriveItem): DriveObjectId | undefined => item.parentReference?.id;
+
+export const ITEM_ID_OPTION: CommandOptionMeta = {
+  name: 'item-id',
+  key: 'itemId',
+  required: true,
+  description: 'The id of the file or of the folder, as list-folder-files, search-drive or get-drive-item return it.',
+  argumentHint: { kind: 'idOrName' },
+};
+
 /** The child of that path, or undefined when the folder has no item of that name. */
 export const readChild = async (reads: GraphReads, path: string): Promise<Result<DriveItem | undefined, GraphError>> => {
   const read = await readDriveItem(reads, path);
   if (read.ok) return read;
   return isNotThere(read.error) ? ok(undefined) : read;
 };
+
+/** The path of the child `name` of the folder, or the refusal when another item than `self` has that name in it. */
+export const freeChildPath = async (
+  reads: GraphReads,
+  folder: { readonly path: string; readonly name: string },
+  name: DriveItemName,
+  self: string | undefined,
+  hint: string
+): Promise<Result<string, GraphError>> => {
+  const child = childPath(folder.path, name);
+  const holder = await readChild(reads, child);
+  if (!holder.ok) return holder;
+  if (holder.value === undefined || holder.value.id === self) return ok(child);
+  return refused('drive_name_exists', `The folder "${folder.name}" has an item named "${holder.value.name}". ${hint}`);
+};
+
+/** Whether the child of that path is still absent, or is still `self`. */
+export const childFreeFor = async (reads: GraphReads, path: string, self: string | undefined): Promise<Result<boolean, GraphError>> => {
+  const now = await readChild(reads, path);
+  return now.ok ? ok(now.value === undefined || now.value.id === self) : now;
+};
+
+/** A plan that passes over the item, for the reason given. */
+export const passOverPlan = (target: string, item: DriveItem, reason: string): WritePlan =>
+  todoPlan({ ops: [], skipped: [{ target, before: { itemId: item.id, name: item.name }, reason }] });
 
 /** Whether the child of that path is as the plan read it: there with the same cTag (a new item has a new cTag), or still absent. */
 export const sameChild = async (reads: GraphReads, path: string, planned: DriveItem | undefined): Promise<Result<boolean, GraphError>> => {
