@@ -39,7 +39,7 @@ Each command has its own switch, and each command is in one group:
 | `todo` | Each command with `todo` in its name |
 | `planner` | Each command with `planner` in its name |
 | `calendar` | `create-calendar-draft`, `update-calendar-draft`, `delete-calendar-draft` |
-| `drive` | `upload-drive-file`, `create-drive-folder` |
+| `drive` | `upload-drive-file`, `create-drive-folder`, `rename-drive-item`, `move-drive-item`, `copy-drive-item` |
 
 The `config` command shows and changes the switches:
 
@@ -575,6 +575,29 @@ ask-marcel-office-write create-drive-folder --name "Q4" --parent-id "<folder id>
   changed after the run, or to a folder that is not empty.
 - These commands share nothing and send no mail.
 
+`rename-drive-item` gives a file or a folder a new name in its folder,
+`move-drive-item` moves it to another folder of the same drive, and
+`copy-drive-item` copies it to a folder of the same drive or of another drive
+(`--to-drive-id`). Graph does not move an item to another drive: copy it, then
+delete the item by hand.
+
+```sh
+ask-marcel-office-write rename-drive-item --item-id "<item id>" --name "minutes.docx" --dry-run
+ask-marcel-office-write move-drive-item --item-id "<item id>" --to-folder-id "<folder id>"
+ask-marcel-office-write copy-drive-item --item-id "<item id>" --to-folder-id "<folder id>" --name "budget 2027.xlsx"
+```
+
+- A name that the folder has already is refused (`drive_name_exists`). An item
+  that has the name already, or that is in the folder already, is in `skipped`.
+- The root folder of a drive is refused (`drive_item_is_root`).
+- OneDrive copies in the background. The run waits up to 60 s for the end. If
+  the copy is not complete then, the run gives the error
+  `long_action_still_running`: OneDrive continues the copy, and the run has no
+  undo for it.
+- The undo gives a renamed item its old name back and moves a moved item back,
+  only while the item is as the run left it. It moves a copy to the recycle bin,
+  only if its content did not change.
+
 ## Dry-run and undo
 
 The draft commands, the attachment commands of a draft, the mail state commands, the To Do commands, the calendar draft commands, the Planner commands and the OneDrive commands take `--dry-run`, and each run
@@ -752,7 +775,7 @@ the chat. The tool is not read-only and not destructive: it writes the switch
 file on your computer. Each answer of `list-commands` ends with a note that
 says how many commands are on.
 
-`run-write-command` runs 40 commands: the write commands that do not delete. It
+`run-write-command` runs 43 commands: the write commands that do not delete. It
 has `readOnlyHint: false` and `destructiveHint: false`.
 `params` are the flags as `get-command-docs` shows them. A key is the flag
 name, with or without the `--` prefix (`body-content`), or its camelCase form
@@ -790,7 +813,7 @@ if (draft?.ok) console.log(draft.value);
 
 | Export | What it is |
 |:--|:--|
-| `commands` | Each of the 51 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
+| `commands` | Each of the 54 write commands, by name. Each one has `meta` and `execute(graph, params, files?)`. `files` reads the local file of `--ids-file`, `--file`, `--body-file` and `--checklist-file`. The registry is behind the gate: see below. |
 | `createWriteCommands({ enable })` | The same registry for a program that chooses in code: the commands of `enable` are on, in addition to the file and the variable. |
 | `createWriteGraph(tokens)` | The write graph over a `TokenSource`: the basic token, with `get`, `post`, `patch`, `put` and `delete`. |
 | `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |

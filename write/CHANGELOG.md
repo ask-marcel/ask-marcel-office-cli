@@ -6,6 +6,23 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: rename, move and copy of OneDrive items
+
+- `rename-drive-item --item-id --name [--drive-id]` gives a file or a folder a
+  new name in its folder.
+- `move-drive-item --item-id --to-folder-id [--drive-id]` moves it to another
+  folder of the same drive.
+- `copy-drive-item --item-id --to-folder-id [--to-drive-id] [--name]
+  [--drive-id]` copies it, also to another drive. The run waits up to 60 s for
+  the end of the copy, and gives `long_action_still_running` after that.
+- A name that the target folder has already is refused with
+  `drive_name_exists`, and the root folder with `drive_item_is_root`.
+- The undo renames or moves the item back, or moves the copy to the recycle
+  bin, only if the item did not change after the run. The three commands are in
+  the switch group `drive`.
+- The write graph has the new member `postAndWait`: a POST of a long action of
+  Graph, and the poll of its monitor URL with no token.
+
 ### Added: OneDrive files
 
 - `upload-drive-file --file [--drive-id] [--folder-id] [--name] [--replace true]`
