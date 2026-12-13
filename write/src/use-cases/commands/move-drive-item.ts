@@ -18,11 +18,11 @@ import {
   itemPath,
   parentIdOf,
   parseDriveRef,
+  unchangedAndFree,
   passOverPlan,
   readDriveItem,
   readFolder,
   readItemNotRoot,
-  childFreeFor,
 } from './drive-items.ts';
 import { createExecute, parseParams } from './mail-state-command.ts';
 import type { TodoOp } from './todo-batch.ts';
@@ -49,12 +49,7 @@ type Move = {
 
 const moveOp = (spec: Move): TodoOp => ({
   change: { action: 'move-drive-item', target: spec.target, before: spec.before },
-  recheck: async (reads) => {
-    const now = await readDriveItem(reads, spec.target);
-    if (!now.ok) return now;
-    if (now.value.name !== spec.item.name || parentIdOf(now.value) !== parentIdOf(spec.item)) return ok(false);
-    return childFreeFor(reads, spec.child, undefined);
-  },
+  recheck: async (reads) => unchangedAndFree(reads, spec.target, spec.item, spec.child, undefined),
   write: async (graph) => {
     const patched = await graph.patch(spec.target, { parentReference: { id: spec.to.id } });
     const item = patched.ok ? driveItemOf(patched.value) : patched;
