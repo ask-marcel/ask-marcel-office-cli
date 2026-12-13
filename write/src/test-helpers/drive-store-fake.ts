@@ -9,7 +9,7 @@ import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.t
  * create-drive-folder. `/me/drive` and `/drives/{any id}` are the same drive,
  * so a test reads the target in `calls`. It starts with the root, the folder
  * "Reports", the file `budget.xlsx` (cTag `c1`, one version `1.0`) and the
- * file `notes.txt`, and answers:
+ * file `notes.txt`, all in the drive `b!me`, and answers:
  *
  * - `GET <drive>/root`, `<drive>/items/{id}`: the item, or 404.
  * - `GET <drive>/root:/{name}`, `<drive>/items/{id}:/{name}`: the child of that name (no case), or 404.
@@ -18,6 +18,8 @@ import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.t
  * - `POST <drive>/{root or items/{id}}/children`: makes the folder `folder-<n>`, or 409 when the parent has an item of that name.
  * - `POST <drive>/items/{id}/versions/{version}/restoreVersion`: the content of that version becomes the content of the file.
  * - `DELETE <drive>/items/{id}`: moves the item to `bin`.
+ * - `PATCH <drive>/items/{id}` with `name` or `parentReference.id`: renames or moves the item (its cTag stays), or 409 when the folder has an item of that name.
+ * - `postAndWait <drive>/items/{id}/copy`: copies the item to `copy-<n>` and answers the monitor `{ status: 'completed', resourceId }`, or a monitor failure `nameAlreadyExists`.
  *
  * `calls` logs each request as `<METHOD> <path>`. `edit` changes an item as
  * OneDrive would. `failures` makes a request fail: the key is `<METHOD> <path>`
@@ -73,7 +75,8 @@ export const createDriveStoreFake = (): DriveStoreFake => {
     cTag: node.cTag,
     size: node.content.length,
     webUrl: `https://contoso-my.sharepoint.com/personal/user/Documents/${encodeURIComponent(node.name)}`,
-    ...(node.parentId === undefined ? {} : { parentReference: { id: node.parentId } }),
+    parentReference: { driveId: 'b!me', ...(node.parentId === undefined ? {} : { id: node.parentId }) },
+    ...(node.id === 'root-id' ? { root: {} } : {}),
     ...(node.kind === 'folder' ? { folder: { childCount: children(node.id).length } } : { file: {} }),
   });
   const logged = (method: string, path: string): GraphError | undefined => {
@@ -144,6 +147,35 @@ export const createDriveStoreFake = (): DriveStoreFake => {
     items.set(folder.id, folder);
     return ok(shown(folder));
   };
+  const moved = (node: DriveNode, fields: { readonly name?: unknown; readonly parentReference?: { readonly id?: unknown } }): Result<DriveNode, GraphError> => {
+    const name = typeof fields.name === 'string' ? fields.name : node.name;
+    const parent = items.get(typeof fields.parentReference?.id === 'string' ? fields.parentReference.id : (node.parentId ?? ''));
+    if (parent === undefined) return err(notFound);
+    const other = childNamed(parent, name);
+    return other !== undefined && other.id !== node.id ? err(conflict) : ok({ ...node, name, parentId: parent.id });
+  };
+  const patch = async (path: string, body: unknown): Promise<Result<unknown, GraphError>> => {
+    const failed = logged('PATCH', path);
+    if (failed !== undefined) return err(failed);
+    const { node } = located(path);
+    if (node === undefined) return err(notFound);
+    const next = moved(node, body as Parameters<typeof moved>[1]);
+    if (!next.ok) return next;
+    items.set(node.id, next.value);
+    return ok(shown(next.value));
+  };
+  const copy = async (path: string, body: unknown): Promise<Result<unknown, GraphError>> => {
+    const failed = logged('POST', path);
+    if (failed !== undefined) return err(failed);
+    const { node } = located(path);
+    if (node === undefined) return err(notFound);
+    const fields = body as { readonly name?: unknown; readonly parentReference?: { readonly id?: unknown } };
+    const target = moved({ ...node, id: `copy-${made + 1}` }, fields);
+    if (!target.ok) return err({ type: 'api_error', status: 500, code: 'nameAlreadyExists', message: 'Name already exists' });
+    const copied = { ...target.value, cTag: nextTag() };
+    items.set(copied.id, copied);
+    return ok({ status: 'completed', resourceId: copied.id });
+  };
   const remove = async (path: string): Promise<Result<unknown, GraphError>> => {
     const failed = logged('DELETE', path);
     if (failed !== undefined) return err(failed);
@@ -154,7 +186,7 @@ export const createDriveStoreFake = (): DriveStoreFake => {
     return ok(undefined);
   };
   return {
-    graph: fakeWriteGraph({ get, put, post, delete: remove }),
+    graph: fakeWriteGraph({ get, put, post, patch, postAndWait: copy, delete: remove }),
     items,
     bin,
     calls,
