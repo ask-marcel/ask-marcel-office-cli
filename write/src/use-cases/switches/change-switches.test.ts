@@ -33,10 +33,10 @@ const changed = async (store: SwitchStoreFake, change: SwitchChange, environment
 const onNames = (listing: SwitchListing): ReadonlyArray<string> => listing.commands.filter((item) => item.state === 'on').map((item) => item.name);
 
 describe('the list of the switches', () => {
-  it('shows each of the 48 commands off, with its group and its effect, when the user chose nothing', async () => {
+  it('shows each of the 51 commands off, with its group and its effect, when the user chose nothing', async () => {
     const listing = await listed(createSwitchStoreFake());
 
-    expect([listing.file, listing.on, listing.off, listing.commands.length]).toStrictEqual([SWITCH_FILE, 0, 48, 48]);
+    expect([listing.file, listing.on, listing.off, listing.commands.length]).toStrictEqual([SWITCH_FILE, 0, 51, 51]);
     expect(listing.commands[0]).toStrictEqual({ name: 'create-mail-draft', group: 'mail-drafts', effect: 'draft', state: 'off', source: 'default' });
     expect(listing.warning).toBeUndefined();
   });
@@ -44,7 +44,7 @@ describe('the list of the switches', () => {
   it('says where each state comes from: the file, the variable or the default', async () => {
     const listing = await listed(createSwitchStoreFake(['create-mail-draft']), 'calendar');
 
-    expect([listing.on, listing.off]).toStrictEqual([6, 42]);
+    expect([listing.on, listing.off]).toStrictEqual([6, 45]);
     expect(listing.commands.filter((item) => item.state === 'on').map((item) => [item.name, item.source])).toStrictEqual([
       ['create-mail-draft', 'file'],
       ['create-calendar-draft', 'environment'],
@@ -96,7 +96,7 @@ describe('a change of the switches', () => {
     const listing = await changed(store, { disable: 'todo' });
 
     expect(store.enabled()).toStrictEqual(['create-mail-draft']);
-    expect([listing.on, listing.off]).toStrictEqual([1, 47]);
+    expect([listing.on, listing.off]).toStrictEqual([1, 50]);
   });
 
   it('turns on first and off second when one change does both', async () => {

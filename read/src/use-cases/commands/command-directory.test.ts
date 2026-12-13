@@ -76,6 +76,9 @@ describe('the command-to-package directory', () => {
       'update-planner-plan',
       'upload-drive-file',
       'create-drive-folder',
+      'rename-drive-item',
+      'move-drive-item',
+      'copy-drive-item',
     ]);
     expect([...COMMAND_DIRECTORY.keys()].filter((name) => !shipped.has(name))).toEqual([]);
   });
