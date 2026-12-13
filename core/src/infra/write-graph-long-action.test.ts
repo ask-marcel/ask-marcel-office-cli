@@ -5,6 +5,7 @@ import type { TeamsRegion } from '../domain/teams-region.ts';
 import type { TokenSource } from '../use-cases/ports/token-source.ts';
 import type { FetchFn } from './graph-request.ts';
 import type { WaitClock } from './long-action.ts';
+import { SYSTEM_CLOCK } from './long-action.ts';
 import { createWriteGraph } from './write-graph.ts';
 
 /*
@@ -110,5 +111,48 @@ describe('a long action that does not complete', () => {
     const refusal = Response.json({ error: { code: 'invalidRequest', message: 'Cannot copy the root folder.' } }, { status: 400 });
     const answer = await createWriteGraph(tokens, longAction([], refusal, []), fakeClock()).postAndWait(COPY, BODY);
     expect(answer).toMatchObject({ ok: false, error: { type: 'api_error', status: 400, code: 'invalidRequest' } });
+  });
+});
+
+// A Graph that accepts the POST with a monitor URL, and gives each poll of the monitor to `monitor`.
+const monitoredBy = (monitor: FetchFn): FetchFn => {
+  const fetchFn: FetchFn = async (url, init) => (url.startsWith('https://graph.microsoft.com/') ? acceptedAt(MONITOR) : monitor(url, init));
+  return fetchFn;
+};
+
+describe('a monitor that does not answer as documented', () => {
+  it('gives the error of a monitor that answers 404', async () => {
+    const gone = monitoredBy(async () => Response.json({ error: { code: 'itemNotFound', message: 'The monitor is gone.' } }, { status: 404 }));
+    expect(await createWriteGraph(tokens, gone, fakeClock()).postAndWait(COPY, BODY)).toMatchObject({ ok: false, error: { type: 'api_error', status: 404 } });
+  });
+
+  it('gives a network error that names the monitor when the poll throws', async () => {
+    const down = monitoredBy(async () => {
+      throw new TypeError('fetch failed');
+    });
+    const answer = await createWriteGraph(tokens, down, fakeClock()).postAndWait(COPY, BODY);
+    expect(answer).toMatchObject({ ok: false, error: { type: 'network_error' } });
+    if (!answer.ok) expect(answer.error.message).toContain('(monitor)');
+  });
+
+  it('refuses a monitor URL that is not a URL, and does not call it', async () => {
+    const sent: Sent[] = [];
+    const answer = await createWriteGraph(tokens, longAction(sent, acceptedAt('not a url'), []), fakeClock()).postAndWait(COPY, BODY);
+    expect(answer).toEqual({ ok: false, error: { type: 'network_error', message: 'The monitor URL host not a url is not in the Microsoft allow-list.' } });
+    expect(sent.map((call) => call.method)).toEqual(['POST']);
+  });
+
+  it('gives a failure with no code when the monitor failed with no error', async () => {
+    const answer = await createWriteGraph(tokens, longAction([], acceptedAt(MONITOR), [{ status: 'failed' }]), fakeClock()).postAndWait(COPY, BODY);
+    expect(answer).toEqual({ ok: false, error: { type: 'api_error', status: 500, message: 'Graph stopped the action with no reason.' } });
+  });
+});
+
+describe('the clock of the poll', () => {
+  it('tells the time of the system and waits for real', async () => {
+    expect(Math.abs(SYSTEM_CLOCK.now() - Date.now())).toBeLessThan(1000);
+    const start = Date.now();
+    await SYSTEM_CLOCK.wait(1);
+    expect(Date.now()).toBeGreaterThanOrEqual(start);
   });
 });
