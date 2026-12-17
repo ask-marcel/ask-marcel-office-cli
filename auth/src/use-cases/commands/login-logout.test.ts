@@ -40,13 +40,13 @@ describe('login command', () => {
   // A plain `login` that found a valid basic token used to return "authenticated"
   // with elevated still missing, which put the user in a loop: the command that
   // needs elevated says "run login", login says authenticated, the command fails
-  // again, forever. Trying the silent re-capture and falling back to the forced
-  // dance is what breaks the loop; this case pins the fallback leg, since the
+  // again, forever. Trying the silent re-capture and falling back to the full
+  // capture is what breaks the loop; this case pins the fallback leg, since the
   // shared fake's default `getElevatedAccessToken` is a cancelled capture.
   it('re-captures the elevated token when a login finds it missing, instead of reporting success without it', async () => {
-    const calls: Array<{ force?: boolean } | undefined> = [];
+    const calls: Array<{ force?: boolean; renew?: boolean } | undefined> = [];
     const fakeAuth = fakeAuthManager({
-      getAccessToken: async (options?: { force?: boolean }) => {
+      getAccessToken: async (options?: { force?: boolean; renew?: boolean }) => {
         calls.push(options);
         return ok(accessTokenUnsafe('tok'));
       },
@@ -57,7 +57,7 @@ describe('login command', () => {
 
     expect(result.ok).toBe(true);
     expect(calls.length).toBe(2);
-    expect(calls[1]).toEqual({ force: true });
+    expect(calls[1]).toEqual({ renew: true });
   });
 
   it('does not open the browser when every token is already available', async () => {
@@ -127,11 +127,11 @@ describe('login command', () => {
     expect(calls).toEqual([undefined]);
   });
 
-  it('falls back to the force dance when the silent re-capture fails', async () => {
-    const calls: Array<{ force?: boolean } | undefined> = [];
+  it('falls back to the full capture with the cookies kept when the silent re-capture fails', async () => {
+    const calls: Array<{ force?: boolean; renew?: boolean } | undefined> = [];
     let silentCalls = 0;
     const fakeAuth = fakeAuthManager({
-      getAccessToken: async (options?: { force?: boolean }) => {
+      getAccessToken: async (options?: { force?: boolean; renew?: boolean }) => {
         calls.push(options);
         return ok(accessTokenUnsafe('tok'));
       },
@@ -145,7 +145,7 @@ describe('login command', () => {
     await login(fakeAuth);
 
     expect(silentCalls).toBe(1);
-    expect(calls).toEqual([undefined, { force: true }]);
+    expect(calls).toEqual([undefined, { renew: true }]);
   });
 
   it('does not attempt a silent re-capture when elevated is already available', async () => {
