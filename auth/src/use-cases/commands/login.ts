@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { AuthError, AuthSession } from '../ports/auth-session.ts';
+import { BROWSER_LAUNCH_TIMEOUT_CODE } from '../ports/auth-session.ts';
 import { sessionHasEnded } from './session-report.ts';
 
 const schema = z.object({}).strict();
@@ -25,6 +26,8 @@ const cannotRenewItself = async (auth: AuthSession): Promise<boolean> => {
   return (await auth.getCachedIc3Info?.())?.available === false;
 };
 
+const browserDidNotStart = (error: AuthError): boolean => error.type === 'auth_failed' && error.code === BROWSER_LAUNCH_TIMEOUT_CODE;
+
 /**
  * Sign in, and guarantee the browser-only tier is actually there afterwards.
  *
@@ -45,9 +48,13 @@ const cannotRenewItself = async (auth: AuthSession): Promise<boolean> => {
  * every elevated expiry through it produced a credential prompt each time, and
  * then destroyed the very session the prompt had just established.
  *
- * The silent route is not always available (expired profile cookies, a failed
- * launch, a blocked navigation), so any failure falls back to the forced dance:
- * it can prompt, but it polls for five minutes and a human can finish it.
+ * The silent route can fail (expired profile cookies, a blocked navigation, a
+ * page with no token). Then the full capture of `--renew` runs: it can prompt,
+ * but it polls for five minutes and a human can finish it. It keeps the cookies.
+ * The forced dance ran here before, and a browser that started too slowly one
+ * time thus cost the 90-day session. No failure of the silent route proves that
+ * the cookies are bad, so only `login --force` clears them. A browser that did
+ * not start at all ends the login: the next run starts with the same session.
  *
  * Supersedes the 2026-07-16 decision to escalate straight to `{ force: true }`.
  * That entry feared a hand-rolled re-capture would no-op against the browser
@@ -88,9 +95,9 @@ const execute = async (auth: AuthSession, options?: LoginOptions): Promise<Resul
   // still fail fast, since nobody is there to type.
   const silent = await auth.getElevatedAccessToken({ awaitSignIn: true });
   if (silent.ok) return authenticated;
-  // Silent capture failed (expired profile cookies, launch or nav failure):
-  // fall back to the full dance, which can prompt but has a 5-minute poll.
-  return auth.getAccessToken({ force: true });
+  if (browserDidNotStart(silent.error)) return silent;
+  // Fall back to the full capture, which can prompt but has a 5-minute poll.
+  return auth.getAccessToken({ renew: true });
 };
 
 export { execute, schema };
