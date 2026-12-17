@@ -14,11 +14,9 @@ type BrowserTokenResult = { accessToken: AccessToken; refreshToken: string | nul
 
 /**
  * Discriminated outcome of an elevated-token capture attempt. Distinct
- * failure variants let the caller pick the right error message AND let
- * the auto-heal in auth.ts decide whether a retry is worthwhile (a
- * recoverable failure like `launch_timeout` or `sso_timeout` is worth
- * one retry after wiping the profile; `navigation_failed` is a network
- * issue, not worth retrying).
+ * failure variants let the caller pick the right error message. None of them
+ * proves that the sign-in of the profile ended, so no caller wipes the profile
+ * or clears its cookies because of one.
  *
  * was previously `AccessToken | null`, which conflated
  * "browser launch hung", "navigation broke", and "silent-SSO polling
@@ -191,6 +189,9 @@ type LaunchOptions = {
   headless: boolean;
   channel?: 'msedge' | 'chrome';
   args: string[];
+  // Playwright stops the browser when it did not start in this time. Its own
+  // default is 180 s, and zero means no limit.
+  timeout?: number;
 };
 
 type RequestLike = {
@@ -261,8 +262,8 @@ type BrowserAuthConfig = {
    */
   readonly elevatedRecaptureTimeoutMs?: number;
   /**
-   * Hard deadline on `launchPersistentContext` + `newPage` for the
-   * elevated capture path. Defaults to 15s. Distinct from
+   * Hard deadline on `launchPersistentContext`, for all the browsers it
+   * tries, and then on `newPage`. Defaults to 60 s. Distinct from
    * `elevatedRecaptureTimeoutMs` so the error message can name which
    * step hung — launch vs polling. Audit previously
    * unguarded, so a hung Playwright launch (corrupt persistent profile
@@ -473,12 +474,17 @@ const createPlaywrightApi = (loader: PlaywrightLoader): BrowserAuthApi => ({
 });
 
 // Settable from the environment so a slow launch can be told from a blocked
-// one without shipping a build: 15s is measured against a warm macOS launch,
-// and a cold Windows first run pays profile creation and AV scanning on top.
-const envLaunchTimeoutMs = (): number => {
+// one without shipping a build. The limit was 15 s, measured against a warm
+// macOS launch, and a server with little free memory needed more (2026-12-14).
+// One long limit and no retry: a retry stops a browser that is almost ready.
+const launchTimeoutMs = (): number => {
   const fromEnv = Number(process.env['ASKMARCEL_LAUNCH_TIMEOUT_MS']);
-  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 15_000;
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 60_000;
 };
+
+// Playwright stopped the browser at the limit it was given. That limit is all
+// the time the launch had left, so no other browser is tried after it.
+const stoppedByPlaywright = (e: unknown): boolean => e instanceof Error && e.name === 'TimeoutError';
 
 type Timings = {
   readonly initialSettleMs: number;
@@ -500,7 +506,7 @@ const resolveTimings = (config: BrowserAuthConfig): Timings => ({
   navigationTimeoutMs: config.navigationTimeoutMs ?? 30_000,
   elevatedRecaptureTimeoutMs: config.elevatedRecaptureTimeoutMs ?? 20_000,
   elevatedPreferenceGraceMs: config.elevatedPreferenceGraceMs ?? 3000,
-  elevatedLaunchTimeoutMs: config.elevatedLaunchTimeoutMs ?? envLaunchTimeoutMs(),
+  elevatedLaunchTimeoutMs: config.elevatedLaunchTimeoutMs ?? launchTimeoutMs(),
 });
 
 // The bearer token of an outgoing request, with the two claims every listener
@@ -564,12 +570,15 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   const reasonOf = (e: unknown): string => (e instanceof Error ? (e.message.split('\n')[0] ?? 'unknown') : String(e));
 
   const launchContext = async (headless: boolean): Promise<ContextLike> => {
+    const deadline = Date.now() + elevatedLaunchTimeoutMs;
+    const remainingMs = (): number => Math.max(1, deadline - Date.now());
     for (const channel of ['msedge', 'chrome'] as const) {
       try {
         const ctx = await api.launchPersistentContext(profileDir, {
           headless,
           channel,
           args: ['--disable-blink-features=AutomationControlled'],
+          timeout: remainingMs(),
         });
         logger.info('browser_launched', { channel, headless });
         trace(`[DEBUG] browser launched with channel: ${channel} (headless=${headless})\n`);
@@ -578,6 +587,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
         const reason = reasonOf(e);
         logger.info('browser_launch_failed', { channel, reason });
         trace(`[DEBUG] browser launch failed for channel: ${channel} — ${reason}\n`);
+        if (stoppedByPlaywright(e)) throw e;
       }
     }
     // The bundled Chromium is the last rung, and the one most likely to be
@@ -586,6 +596,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
       const ctx = await api.launchPersistentContext(profileDir, {
         headless,
         args: ['--disable-blink-features=AutomationControlled'],
+        timeout: remainingMs(),
       });
       logger.info('browser_launched', { channel: 'bundled', headless });
       trace(`[DEBUG] browser launched with channel: bundled (headless=${headless})\n`);
@@ -621,7 +632,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
    * forbids custom Error subclasses.
    */
   const ELEVATED_LAUNCH_TIMEOUT_MESSAGE = 'ask-marcel-office:elevated_launch_timeout';
-  const isLaunchTimeout = (e: unknown): boolean => e instanceof Error && e.message === ELEVATED_LAUNCH_TIMEOUT_MESSAGE;
+  const isLaunchTimeout = (e: unknown): boolean => stoppedByPlaywright(e) || (e instanceof Error && e.message === ELEVATED_LAUNCH_TIMEOUT_MESSAGE);
   const withLaunchTimeout = async <T>(p: Promise<T>, ms: number): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<T>((_, reject) => {
@@ -634,16 +645,25 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     }
   };
 
+  // Playwright stops a browser at the launch limit, but the two clocks are not
+  // the same: one that still opens after the capture gave up is closed, so it
+  // does not keep the profile or the process. Its own failure changes nothing.
+  const closeLateBrowser = (launch: Promise<ContextLike>): void => {
+    launch.then((late) => late.close()).catch(() => undefined);
+  };
+
   type Session = { readonly ctx: ContextLike; readonly page: PageLike };
 
   // Launch a browser and open a page, each under the launch deadline. Undefined
   // on a timeout, after `onTimeout` names the phase; any other failure throws.
   const openSession = async (headless: boolean, onTimeout: (phase: 'launch' | 'newPage') => void): Promise<Session | undefined> => {
     let ctx: ContextLike;
+    const launch = launchContext(headless);
     try {
-      ctx = await withLaunchTimeout(launchContext(headless), elevatedLaunchTimeoutMs);
+      ctx = await withLaunchTimeout(launch, elevatedLaunchTimeoutMs);
     } catch (e) {
       if (!isLaunchTimeout(e)) throw e;
+      closeLateBrowser(launch);
       onTimeout('launch');
       return undefined;
     }
@@ -683,7 +703,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     // the cookies are stale and silent SSO can't proceed without UI prompts
     // we don't drive. Use a SHORT deadline (default 20s) and fail fast with
     // a clear discriminated failure so the caller can decide whether to
-    // retry (after wiping the profile) or surface the error.
+    // retry or surface the error.
     // Two budgets, chosen by who is waiting. A background command keeps the
     // short cap and fails fast. A human who ran `login` gets the interactive
     // one, because on this tenant a SUCCESSFUL silent capture measured longer
@@ -1214,7 +1234,7 @@ const createBrowserAuth = (deps: {
   });
 };
 
-export { createBrowserAuth, createBrowserAuthFromApi, createPlaywrightApi };
+export { createBrowserAuth, createBrowserAuthFromApi, createPlaywrightApi, launchTimeoutMs };
 export type {
   BothTokensResult,
   BrowserAuth,
