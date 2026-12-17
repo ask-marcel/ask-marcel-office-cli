@@ -8,6 +8,10 @@ type AuthFailureCause = 'session_ended';
 
 type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: AuthFailureCause } | { type: 'auth_cancelled' };
 
+// The code of a browser that did not start in its time limit. The sign-in is
+// not in doubt, so `login` stops there and keeps the browser cookies.
+const BROWSER_LAUNCH_TIMEOUT_CODE = 'browser_launch_timeout';
+
 // Decode-only preflight info for one token tier: availability, remaining runway,
 // and the scopes granted to that token (decoded from its `scp` claim; empty when
 // the token or the claim is absent).
@@ -40,4 +44,5 @@ type AuthSession = {
   readonly logout: () => Promise<Result<void, AuthError>>;
 };
 
+export { BROWSER_LAUNCH_TIMEOUT_CODE };
 export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, SessionEnd };

@@ -67,7 +67,8 @@ const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps)
       const loginAuth = deps.makeLoginAuth ? deps.makeLoginAuth() : auth;
       const result = await login.execute(loginAuth, { force, renew });
       if (!result.ok) {
-        output.fail(result.error.type === 'auth_cancelled' ? AUTH_CANCELLED_MESSAGE : result.error.message);
+        if (result.error.type === 'auth_cancelled') output.fail(AUTH_CANCELLED_MESSAGE);
+        else output.fail(result.error.message, result.error.code);
         return;
       }
       // Slim confirmation: which tokens are available now, and where to look next.
@@ -103,7 +104,8 @@ const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps)
         'Scopes:        granted by Microsoft to the Teams web client (CLIENT_ID 5e3ce6c0-...);',
         '               this CLI cannot request additional scopes. To inspect the granted set,',
         '               run `{auth-bin} status`.',
-        'Stuck flow:    `{auth-bin} logout` then re-run; the browser fallback opens a fresh Edge / Chrome window.',
+        'Stuck flow:    run it again: a failed sign-in keeps the browser cookies. Only if each try fails, run',
+        '               `{auth-bin} logout` first: it deletes the browser profile, and then a password is necessary.',
       ].join('\n  ')
     )
   );

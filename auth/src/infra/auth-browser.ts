@@ -8,8 +8,10 @@ import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
 import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from './auth.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
-import type { BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
-import { createBrowserAuth } from './browser-auth.ts';
+import type { BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, ElevatedTokenResult, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
+import { createBrowserAuth, launchTimeoutMs } from './browser-auth.ts';
+import { launchTimeoutMessage, ssoTimeoutMessage } from './browser-capture-texts.ts';
+import { BROWSER_LAUNCH_TIMEOUT_CODE } from '../use-cases/ports/auth-session.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import type { TokenCacheLock } from './token-cache-lock.ts';
@@ -34,6 +36,15 @@ const CAPTURE_OPTIONS: Readonly<Record<SignInMode, SignInCaptureOptions>> = {
   renew: { skipCacheProbe: true, keepCookies: true },
   force: { skipCacheProbe: true },
 };
+
+// The browser did not start in time. It says nothing about the sign-in, so the
+// error has a code of its own: no caller may clear the cookies because of it.
+const launchTimedOut = (what: string, needed = ''): Result<never, AuthError> =>
+  err({ type: 'auth_failed', message: `${launchTimeoutMessage(what, launchTimeoutMs())}${needed}`, code: BROWSER_LAUNCH_TIMEOUT_CODE });
+
+// A sign-in that gave no token: the browser did not start, or nobody finished it.
+const noSignIn = (elevated: ElevatedTokenResult): Result<never, AuthError> =>
+  !elevated.ok && elevated.reason === 'launch_timeout' ? launchTimedOut('sign-in') : err({ type: 'auth_cancelled' });
 
 type BrowserRungsDeps = {
   readonly browserAuth: BrowserAuth;
@@ -100,7 +111,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       // load, so the third capture leg piggy-backs on the existing
       // browser run — zero additional UI prompts.
       const { teams: result, elevated, chatsvcagg, ic3, fromCache } = await browserAuth.acquireBothTokens(TEAMS_URL, CAPTURE_OPTIONS[mode]);
-      if (!result) return err({ type: 'auth_cancelled' });
+      if (!result) return noSignIn(elevated);
       // The poll short-circuited because a concurrent process landed a
       // fresh token in the cache. Do NOT persist (refreshToken is null here —
       // writing would clobber the winner's rotated refresh token) and leave the
@@ -158,18 +169,20 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     return inFlightBrowserAcquire;
   };
 
-  // Distinct error messages per failure mode (launch-hang, navigation
-  // failure, silent-SSO timeout) so an LLM gets actionable remediation
-  // rather than a one-size-fits-all message.
+  // Distinct errors per failure mode (launch-hang, navigation failure,
+  // silent-SSO timeout) so an LLM gets actionable remediation rather than a
+  // one-size-fits-all message. Only a browser that did not start has a code:
+  // `login` then stops, where it goes on after the other failures.
+  type SecondaryTier = keyof SecondaryTokenCommands;
+  const recaptureFailed = (tier: SecondaryTier, reason: ElevatedFailureReason, messageOf: (reason: ElevatedFailureReason) => string): Result<never, AuthError> =>
+    reason === 'launch_timeout' ? launchTimedOut(tier, neededByNote(secondaryTokenCommands[tier])) : err({ type: 'auth_failed', message: messageOf(reason) });
+
   const recoverableElevatedFailureMessage = (reason: ElevatedFailureReason): string => {
     const needed = neededByNote(secondaryTokenCommands.elevated);
-    if (reason === 'launch_timeout') {
-      return `elevated browser launch timed out (15s) — likely a corrupt persistent profile or filesystem lock, or endpoint-security / EDR software blocking the local DevTools (CDP) connection Playwright uses to drive the browser. Run \`{auth-bin} logout && {auth-bin} login\` to wipe the profile and retry; if a browser opens but no page ever loads, it is the second cause — running under Node rather than Bun avoids some EDR policies (\`npm i -g @ask-marcel/office-auth\`), otherwise add a security exclusion. \`ASKMARCEL_LAUNCH_TIMEOUT_MS\` raises the budget, \`ASKMARCEL_TRACE=1\` names the failing browser.${needed}`;
-    }
     if (reason === 'navigation_failed') {
       return `elevated capture failed: navigation to m365.cloud.microsoft did not complete — network issue, corp-proxy block, or tenant policy. Check connectivity and retry. If persistent, the commands that need the elevated token will be unavailable.${needed}`;
     }
-    return `elevated token capture timed out — silent SSO against m365.cloud.microsoft did not yield a Bearer within 20s. The persistent browser-profile cookies are likely expired. Run \`{auth-bin} logout && {auth-bin} login\` — this now wipes the profile too.${needed}`;
+    return `${ssoTimeoutMessage('elevated', 'm365.cloud.microsoft', '20 s, or in 5 minutes when a person waits')}${needed}`;
   };
 
   const recaptureElevated = async (options?: { readonly awaitSignIn?: boolean }): Promise<Result<AccessToken, AuthError>> =>
@@ -178,7 +191,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     try {
       const captured = await browserAuth.acquireElevatedToken(options);
       if (!captured.ok) {
-        return err({ type: 'auth_failed', message: recoverableElevatedFailureMessage(captured.reason) });
+        return recaptureFailed('elevated', captured.reason, recoverableElevatedFailureMessage);
       }
       const saved = await persistElevated(captured.token);
       if (!saved.ok) return saved;
@@ -210,13 +223,10 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
 
   const recoverableChatsvcaggFailureMessage = (reason: ElevatedFailureReason): string => {
     const needed = neededByNote(secondaryTokenCommands.chatsvcagg);
-    if (reason === 'launch_timeout') {
-      return `chatsvcagg browser launch timed out (15s) — likely a corrupt persistent profile or filesystem lock. Run \`{auth-bin} logout && {auth-bin} login\` to wipe the profile and retry.${needed}`;
-    }
     if (reason === 'navigation_failed') {
       return 'chatsvcagg capture failed: navigation to teams.cloud.microsoft did not complete — network issue, corp-proxy block, or tenant policy. Check connectivity and retry. If persistent, the Teams chat-content commands will be unavailable.';
     }
-    return `chatsvcagg token capture timed out — silent SSO against teams.microsoft.com did not yield a Bearer within 20s. The persistent browser-profile cookies are likely expired. Run \`{auth-bin} logout && {auth-bin} login\` — this now wipes the profile too.${needed}`;
+    return `${ssoTimeoutMessage('chatsvcagg', 'teams.cloud.microsoft', '20 s')}${needed}`;
   };
 
   const recaptureChatsvcagg = async (): Promise<Result<AccessToken, AuthError>> => underLock('browser', async () => recaptureChatsvcaggHoldingLock());
@@ -224,7 +234,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     try {
       const captured = await browserAuth.acquireChatsvcaggToken();
       if (!captured.ok) {
-        return err({ type: 'auth_failed', message: recoverableChatsvcaggFailureMessage(captured.reason) });
+        return recaptureFailed('chatsvcagg', captured.reason, recoverableChatsvcaggFailureMessage);
       }
       const saved = await persistChatsvcagg(captured.token, captured.region);
       if (!saved.ok) return saved;
@@ -251,13 +261,10 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
 
   const recoverableIc3FailureMessage = (reason: ElevatedFailureReason): string => {
     const needed = neededByNote(secondaryTokenCommands.ic3);
-    if (reason === 'launch_timeout') {
-      return `ic3 browser launch timed out (15s) — likely a corrupt persistent profile or filesystem lock. Run \`{auth-bin} logout && {auth-bin} login\` to wipe the profile and retry.${needed}`;
-    }
     if (reason === 'navigation_failed') {
       return 'ic3 capture failed: navigation to teams.cloud.microsoft did not complete — network issue, corp-proxy block, or tenant policy. Check connectivity and retry. If persistent, the chat-history command will be unavailable.';
     }
-    return `ic3 token capture timed out — silent SSO against teams.microsoft.com did not yield a Bearer within 20s. The persistent browser-profile cookies are likely expired. Run \`{auth-bin} logout && {auth-bin} login\` — this now wipes the profile too.${needed}`;
+    return `${ssoTimeoutMessage('ic3', 'teams.cloud.microsoft', '20 s')}${needed}`;
   };
 
   const recaptureIc3 = async (): Promise<Result<AccessToken, AuthError>> => underLock('browser', async () => recaptureIc3HoldingLock());
@@ -265,7 +272,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     try {
       const captured = await browserAuth.acquireIc3Token();
       if (!captured.ok) {
-        return err({ type: 'auth_failed', message: recoverableIc3FailureMessage(captured.reason) });
+        return recaptureFailed('ic3', captured.reason, recoverableIc3FailureMessage);
       }
       const saved = await persistIc3(captured.token, captured.region);
       if (!saved.ok) return saved;
