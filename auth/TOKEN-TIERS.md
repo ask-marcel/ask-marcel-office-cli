@@ -90,8 +90,11 @@ M365ChatClient (`c0ab8ce9`) or OfficeHome (`4765445b`), with or without
 signed in.
 
 `login` tries the silent capture first (`getElevatedAccessToken()`, 15 to 17 s,
-cookies untouched). It uses the forced sign-in on each failure, with no branch
-by reason (2026-08-30). On the command path of the auth bin,
+cookies untouched). A browser that does not start in time
+(`browser_launch_timeout`) ends the login. After each other failure, `login` runs
+the full capture with the cookies kept. Before, it ran the forced sign-in after
+each failure, with no branch by reason. Thus one slow browser start deleted
+`ESTSAUTHPERSISTENT` (seen on a server, 2026-12-14). On the command path of the auth bin,
 `recaptureElevatedViaBrowser` is true only at a terminal
 (`auth/src/composition/build-auth-deps.ts`). Thus an MCP or CI run gets
 `secondary_token_unavailable` immediately. The elevated tier has a flag of its

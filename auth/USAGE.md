@@ -290,6 +290,15 @@ gives it a virtual screen that nobody looks at.
    0 */12 * * * PATH="$HOME/.bun/bin:$PATH" xvfb-run -a ask-marcel-office-auth login --renew
    ```
 
+A server with little free memory can start the browser slowly. If the browser
+does not start in 60 s, the renewal stops with the error code
+`browser_launch_timeout`. The cookies stay, so the next run can succeed with no
+password. If this occurs frequently, add `ASKMARCEL_LAUNCH_TIMEOUT_MS=120000`
+before `xvfb-run` in the line of cron.
+
+CAUTION: Do not run `logout` or `login --force` for this error. They delete the
+"Stay signed in" cookie, and then a password is necessary.
+
 If Microsoft asks for the password or MFA again, the renewal under `xvfb-run`
 waits 5 minutes and fails. This occurs when the cookies expire, when your
 password changes, or when a rule of your organization asks again. Then do the
@@ -302,7 +311,7 @@ that.
 | Variable | What it does | Default |
 |:--|:--|:--|
 | `ASKMARCEL_BROWSER_PROFILE` | The folder of the browser profile | `~/.ask-marcel/browser-profile` |
-| `ASKMARCEL_LAUNCH_TIMEOUT_MS` | The time for the browser launch of the elevated capture, in milliseconds | `15000` |
+| `ASKMARCEL_LAUNCH_TIMEOUT_MS` | The time that the browser has to start, in milliseconds | `60000` |
 | `ASKMARCEL_TRACE` | `1` shows which browser failed to start, and why | not set |
 | `ASKMARCEL_LOG_LEVEL` | The log level. The logs go to stderr. | `error` |
 | `HOME` / `USERPROFILE` | The folder that holds `~/.ask-marcel/` | required |
@@ -317,6 +326,7 @@ The read and write packages also read `ASKMARCEL_TOKEN_COMMAND` and the
 | `not_authenticated` | You are not signed in, or the sign-in session ended (about 24 hours after the browser sign-in). Run `ask-marcel-office-auth login`. |
 | `secondary_token_unavailable` | The elevated, chatsvcagg or ic3 token is not available. For the elevated token, run `ask-marcel-office-auth login` in a terminal on a machine with a browser. The chat tiers usually refresh on the next chat command, until the sign-in session ends. When the message says that the session ended, run `ask-marcel-office-auth login`. |
 | `auth_cancelled` | The sign-in stopped. If you closed the window, run `login` again. If the browser stayed on a blank page, security software can block it. Try the Node install, and set `ASKMARCEL_TRACE=1` to see the cause. |
+| `browser_launch_timeout` | The browser did not start in time. The sign-in is kept. Run the command again. If it fails again, set `ASKMARCEL_LAUNCH_TIMEOUT_MS` to a higher value. |
 | `sign_in_in_progress` | Another process signs in or refreshes. Wait, then ask again. `ask-marcel-office-auth status` shows the tokens when it is done. |
 | `token_cache_unwritable` | Make `~/.ask-marcel` writable by this user, then run `ask-marcel-office-auth login`. |
 | `session_cannot_renew` | `login` signed you in, but the token cache holds no refresh token, so no token renews itself. Run `ask-marcel-office-auth login --force`. |
