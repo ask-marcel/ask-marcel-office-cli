@@ -6,6 +6,28 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Fixed: a slow browser start deleted the "Stay signed in" cookie
+
+When the browser needed more than 15 s to start, a plain `login` ran the forced
+sign-in next. The forced sign-in clears the browser cookies, and with them the
+"Stay signed in" cookie of 90 days. The next sign-in then needed a password.
+On 2026-12-14, on a Linux server with less than 1 GB of free memory, a plain
+`login` cleared the cookies two times in 8 hours. In a later run there, the
+browser did not start in 15 s, and two browsers competed for the same profile.
+
+- The browser has 60 s to start. The limit is for all the browsers that the
+  sign-in tries. `ASKMARCEL_LAUNCH_TIMEOUT_MS` sets another limit.
+- Playwright gets the same limit, so it stops a browser that is too slow. Before,
+  the late browser opened, stayed open, and kept the process alive.
+- A browser that does not start in time ends the sign-in with the error code
+  `browser_launch_timeout`. `login` does not start a second browser. Before,
+  `login --renew` reported "Authentication cancelled" for this.
+- When the elevated capture of a plain `login` fails for another reason, the full
+  capture that follows keeps the cookies. Now only `login --force` clears them.
+- The error texts of a slow browser and of a page with no token say that the
+  sign-in is kept, and tell you to try again. They give `logout` last, with its
+  cost: a password is then necessary.
+
 ### Added: the sign-in on a Linux server with no screen
 
 USAGE.md tells how to sign in on a Linux server with no screen: the Chromium of
