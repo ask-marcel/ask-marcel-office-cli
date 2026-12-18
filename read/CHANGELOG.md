@@ -6,6 +6,25 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: --mark-quoted on convert-mail-to-markdown and convert-group-post-to-markdown
+
+- With `--keep-quoted true`, `--mark-quoted true` writes one fixed line,
+  alone on its line, where the quoted reply chain or forwarded-message block
+  starts: `<!-- ask-marcel:quoted-part -->`. A caller can split the full body
+  at the line into the own text and the quoted part.
+- The text before the line is the same bytes as the text before the strip
+  marker line of the default form. This is also true when the cut is inside a
+  blockquote or a list item. The command converts the quoted part on its
+  own, so the quoted part loses the outer blockquote level or list indent,
+  but no text.
+- The cut uses the same markers as the default strip, for HTML and plain-text
+  bodies. A body with no quoted part has no line. The answer has no quote
+  `note`, the same as with `--keep-quoted true` alone.
+- The command refuses `--mark-quoted true` without `--keep-quoted true`
+  with a `validation_error`.
+- The other commands that take `--keep-quoted` (`.msg`, `.eml`, attachments,
+  zip files, drive items) do not have the option.
+
 ### Added: list-todo-task-attachments
 
 - `list-todo-task-attachments --todo-task-list-id --todo-task-id` lists the
