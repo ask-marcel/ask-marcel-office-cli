@@ -189,3 +189,50 @@ describe('marking where the quoted part of a mail starts', () => {
     expect(option?.description).toContain(LINE);
   });
 });
+
+const post = commands['convert-group-post-to-markdown'];
+if (!post) throw new Error('convert-group-post-to-markdown is not registered');
+
+// A group post with a body only, so the envelope text is the body alone.
+const renderPost = async (content: string, params: Record<string, string>): Promise<{ readonly result: Awaited<ReturnType<typeof post.execute>>; readonly gets: string[] }> => {
+  const gets: string[] = [];
+  const graph = fakeGraphClient({
+    get: async (path) => {
+      gets.push(path);
+      return ok({ body: { contentType: 'html', content }, hasAttachments: false });
+    },
+  });
+  const result = await post.execute(graph, { groupId: 'g1', threadId: 't1', postId: 'p1', ...params });
+  return { result, gets };
+};
+
+describe('marking where the quoted part of a group post starts', () => {
+  it('writes a post that answers an Outlook mail as the own text, the line, then the quoted chain, with the own text of the default form', async () => {
+    const cut = envelopeOf((await renderPost(outlookReply, {})).result).text;
+    const { text, note } = envelopeOf((await renderPost(outlookReply, MARKED)).result);
+
+    const [own = '', quoted = ''] = text.split(LINE);
+    expect(own).toBe('Hi Sam,\n\nThe figures for Q3 are attached.\n\n');
+    expect(own).toBe(beforeStripMarker(cut));
+    expect(quoted.startsWith('\n\n**From:** Alex Kim')).toBe(true);
+    expect(quoted).toContain('Can you send the Q3 figures?');
+    expect(note).toBeUndefined();
+  });
+
+  it('refuses --mark-quoted true without --keep-quoted true before any Graph call', async () => {
+    const { result, gets } = await renderPost(outlookReply, { markQuoted: 'true' });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.type).toBe('validation_error');
+    expect(result.error.message).toContain('--mark-quoted true needs --keep-quoted true');
+    expect(gets).toEqual([]);
+  });
+
+  it('names the option and the exact line in the help of the group post command', () => {
+    const option = post.meta.options.find((o) => o.name === 'mark-quoted');
+
+    expect(option?.key).toBe('markQuoted');
+    expect(option?.description).toContain(LINE);
+  });
+});

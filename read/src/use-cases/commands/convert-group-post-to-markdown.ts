@@ -7,6 +7,7 @@ import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands
 import { formatAddress, nonEmpty, renderMessageAsMarkdown } from './convert-mail-to-markdown.ts';
 import type { MailLikeResource } from './convert-mail-to-markdown.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
+import { markQuotedOption, markQuotedSchemaField, quotedModeOf } from './mail-quote-stripper.ts';
 import type { Converters } from '../ports/converters.ts';
 import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 
@@ -16,6 +17,7 @@ const schema = z.object({
   postId: z.string().min(1),
   inlineImages: z.enum(['true', 'false']).optional(),
   keepQuoted: z.enum(['true', 'false']).optional(),
+  markQuoted: markQuotedSchemaField,
 });
 
 // A post's `sender` is the person who wrote it while `from` is normally the
@@ -41,9 +43,11 @@ const createExecute =
     const parsed = schema.safeParse(params);
     if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
     const { groupId, threadId, postId } = parsed.data;
+    const quoted = quotedModeOf(parsed.data.keepQuoted, parsed.data.markQuoted);
+    if (!quoted.ok) return quoted;
     return renderMessageAsMarkdown(converters, graph, `/groups/${groupId}/threads/${threadId}/posts/${postId}`, {
       inlineImages: parsed.data.inlineImages === 'true',
-      quoted: parsed.data.keepQuoted === 'true' ? 'keep' : 'strip',
+      quoted: quoted.value,
       attachmentHint: POST_ATTACHMENT_HINT,
       renderHeaders: renderPostHeaders,
     });
@@ -91,6 +95,7 @@ const meta: ReadCommandMeta = {
         'Quoted reply chains and forwarded-message blocks are stripped by default and replaced with a single visible marker naming this flag; the `note` reports the share of the body text that went with them. Pass `--keep-quoted true` to preserve the full body. The markers recognised are the ones `convert-mail-to-markdown` documents.',
       argumentHint: { kind: 'magicValue', values: ['true', 'false'] },
     },
+    markQuotedOption,
   ],
   example: "{read-bin} convert-group-post-to-markdown --group-id 'a1b2c3d4-...' --thread-id 'AAQkAD...' --post-id 'AQMkAD...'",
   responseShape:
