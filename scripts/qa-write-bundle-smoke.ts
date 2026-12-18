@@ -204,7 +204,12 @@ const probeCli = (rt: string): ReadonlyArray<Check> => {
   // A dry-run of a new draft needs no read, so it runs with no token request.
   const dryRun = run(rt, ['create-mail-draft', ...DRAFT_FLAGS, '--dry-run', '--output', 'json'], DRAFT_ON);
   const badRun = run(rt, ['undo', '../token-cache', '--output', 'json']);
-  const unknownRun = run(rt, ['undo', '20261118T090507Z-00000000', '--output', 'json']);
+  // The id has the time of this run: the journal keeps a run 30 days, so an id with a fixed date answers run_expired after that.
+  const unknownRunId = `${new Date()
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z')
+    .replaceAll(/[-:]/g, '')}-00000000`;
+  const unknownRun = run(rt, ['undo', unknownRunId, '--output', 'json']);
   // No option and no terminal (stdin is not one here): the list, and no question.
   const configList = run(rt, ['config', '--output', 'json']);
   const configEnable = run(rt, ['config', '--enable', 'create-mail-draft', '--output', 'json']);
