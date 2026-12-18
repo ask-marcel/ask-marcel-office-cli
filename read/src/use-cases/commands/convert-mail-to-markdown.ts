@@ -7,7 +7,7 @@ import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands
 import { embedInlineImages, replaceUnresolvedCidImages } from './inline-image-embedder.ts';
 import type { InlineAttachment } from './inline-image-embedder.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
-import { markQuotedOption, markQuotedPlainText, markQuotedSchemaField, quotedModeOf, stripQuotedPlainText, stripQuotedReplies } from './mail-quote-stripper.ts';
+import { markQuotedHtml, markQuotedOption, markQuotedPlainText, markQuotedSchemaField, quotedModeOf, stripQuotedPlainText, stripQuotedReplies } from './mail-quote-stripper.ts';
 import type { QuotedMode } from './mail-quote-stripper.ts';
 import { findPlainTextQuoteBoundary, findQuoteBoundary } from '@ask-marcel/office-core/use-cases/commands/quote-boundary.ts';
 import type { Converters } from '../ports/converters.ts';
@@ -271,7 +271,7 @@ type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean;
 // `--mark-quoted true`: the full body with the line where the quoted part
 // starts. Nothing is stripped, so there is no removed share to report.
 const renderMarkedBody = (converters: Converters, isHtml: boolean, inlined: string): Result<RenderedBody, GraphError> => {
-  const marked = isHtml ? converters.htmlToMarkdown(inlined) : ok(markQuotedPlainText(inlined));
+  const marked = isHtml ? markQuotedHtml(inlined, converters.htmlToMarkdown) : ok(markQuotedPlainText(inlined));
   if (!marked.ok) return marked;
   return ok({ bodyMd: marked.value, quotedStripped: false, quotedBoundary: -1 });
 };

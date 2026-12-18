@@ -47,6 +47,31 @@ const markQuotedPlainText = (text: string): string => {
   return cut === -1 ? text : `${text.slice(0, cut)}${QUOTED_PART_LINE}\n${text.slice(cut)}`;
 };
 
+// The lines of a converted cut form before the line that holds its strip
+// marker. The marker is the last element of the cut HTML, so its last
+// occurrence is the real one even when the own text quotes the phrase.
+const linesBeforeStripMarker = (markdown: string): string => markdown.slice(0, markdown.lastIndexOf('\n', markdown.lastIndexOf(MARKER_TEXT)) + 1);
+
+/**
+ * The full HTML body as Markdown, with the line where the quoted part starts.
+ * The own text is taken from the default cut form, not converted alone: a cut
+ * inside an open block (a blockquote, a list item) puts the strip marker inside
+ * that block, and the caller needs the text before the line to be the same
+ * bytes as the text before that marker line. The quoted part is converted on
+ * its own: the parser drops the end tags of the blocks it opened in the own
+ * text, so it reads as top-level Markdown and loses no text.
+ */
+const markQuotedHtml = (html: string, toMarkdown: (html: string) => Result<string, GraphError>): Result<string, GraphError> => {
+  const cut = findQuoteBoundary(html);
+  if (cut === -1) return toMarkdown(html);
+  const own = toMarkdown(`${html.slice(0, cut)}${STRIP_MARKER}`);
+  if (!own.ok) return own;
+  const quoted = toMarkdown(html.slice(cut));
+  if (!quoted.ok) return quoted;
+  const quotedPart = quoted.value === '' ? '' : `\n\n${quoted.value}`;
+  return ok(`${linesBeforeStripMarker(own.value)}${QUOTED_PART_LINE}${quotedPart}`);
+};
+
 // What the mail and group post commands do with the quoted part: cut it (the
 // default), keep it, or keep it with the line. The line marks a part of the
 // full body, so `--mark-quoted true` alone is refused, not ignored.
@@ -92,5 +117,15 @@ const markQuotedOption: CommandOptionMeta = {
   argumentHint: { kind: 'magicValue', values: ['true', 'false'] },
 };
 
-export { keepQuotedOption, keepQuotedSchemaField, markQuotedOption, markQuotedPlainText, markQuotedSchemaField, quotedModeOf, stripQuotedPlainText, stripQuotedReplies };
+export {
+  keepQuotedOption,
+  keepQuotedSchemaField,
+  markQuotedHtml,
+  markQuotedOption,
+  markQuotedPlainText,
+  markQuotedSchemaField,
+  quotedModeOf,
+  stripQuotedPlainText,
+  stripQuotedReplies,
+};
 export type { QuotedMode };
