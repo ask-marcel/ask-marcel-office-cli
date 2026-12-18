@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import type { Result } from '@ask-marcel/office-core/domain/result.ts';
+import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { CommandOptionMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { findPlainTextQuoteBoundary, findQuoteBoundary } from '@ask-marcel/office-core/use-cases/commands/quote-boundary.ts';
 
@@ -12,9 +15,18 @@ import { findPlainTextQuoteBoundary, findQuoteBoundary } from '@ask-marcel/offic
  * Pure string transform.
  */
 
-const STRIP_MARKER = '<p><em>[Quoted reply chain removed — pass --keep-quoted true to include it]</em></p>';
+const MARKER_TEXT = 'Quoted reply chain removed — pass --keep-quoted true to include it';
 
-const PLAINTEXT_MARKER = '[Quoted reply chain removed — pass --keep-quoted true to include it]';
+const STRIP_MARKER = `<p><em>[${MARKER_TEXT}]</em></p>`;
+
+const PLAINTEXT_MARKER = `[${MARKER_TEXT}]`;
+
+// What `--mark-quoted true` writes, alone on its line, where the quoted part
+// starts. A caller splits the full body at it, so it is a contract: never
+// reword it. An HTML comment, so a Markdown viewer does not show it, and
+// turndown drops the comments of a mail body, so a mail cannot carry it unless
+// a person types it.
+const QUOTED_PART_LINE = '<!-- ask-marcel:quoted-part -->';
 
 const stripQuotedReplies = (html: string): { readonly html: string; readonly stripped: boolean } => {
   const cut = findQuoteBoundary(html);
@@ -26,6 +38,29 @@ const stripQuotedPlainText = (text: string): { readonly text: string; readonly s
   const cut = findPlainTextQuoteBoundary(text);
   if (cut === -1) return { text, stripped: false };
   return { text: `${text.slice(0, cut)}${PLAINTEXT_MARKER}`, stripped: true };
+};
+
+// The full plain-text body with the line where the quoted part starts. Every
+// plain-text boundary is line-anchored, so the line is alone on its line.
+const markQuotedPlainText = (text: string): string => {
+  const cut = findPlainTextQuoteBoundary(text);
+  return cut === -1 ? text : `${text.slice(0, cut)}${QUOTED_PART_LINE}\n${text.slice(cut)}`;
+};
+
+// What the mail and group post commands do with the quoted part: cut it (the
+// default), keep it, or keep it with the line. The line marks a part of the
+// full body, so `--mark-quoted true` alone is refused, not ignored.
+type QuotedMode = 'strip' | 'keep' | 'mark';
+
+const quotedModeOf = (keepQuoted: string | undefined, markQuoted: string | undefined): Result<QuotedMode, GraphError> => {
+  if (markQuoted === 'true' && keepQuoted !== 'true') {
+    return err({
+      type: 'validation_error',
+      message: '--mark-quoted true needs --keep-quoted true: the line marks where the quoted part starts in the full body.',
+    });
+  }
+  if (markQuoted === 'true') return ok('mark');
+  return ok(keepQuoted === 'true' ? 'keep' : 'strip');
 };
 
 // Shared `--keep-quoted` schema field + option meta for every command that can
@@ -44,4 +79,18 @@ const keepQuotedOption: CommandOptionMeta = {
   argumentHint: { kind: 'magicValue', values: ['true', 'false'] },
 };
 
-export { keepQuotedOption, keepQuotedSchemaField, stripQuotedPlainText, stripQuotedReplies };
+// Shared `--mark-quoted` schema field + option meta for the two commands that
+// render a whole message: `convert-mail-to-markdown` and
+// `convert-group-post-to-markdown`.
+const markQuotedSchemaField = z.enum(['true', 'false']).optional();
+
+const markQuotedOption: CommandOptionMeta = {
+  name: 'mark-quoted',
+  key: 'markQuoted',
+  required: false,
+  description: `Only together with \`--keep-quoted true\`. Pass \`--mark-quoted true\` to write one fixed line, alone on its line, where the quoted reply chain or forwarded-message block starts: \`${QUOTED_PART_LINE}\`. The text before the line is the same bytes as the text before the strip marker line of the default form, so a caller can split the full body into the own text and the quoted part. The cut uses the same markers as the default strip. A body with no quoted part has no line. The line is an HTML comment, so a Markdown viewer does not show it. \`--mark-quoted true\` without \`--keep-quoted true\` is refused with a validation error.`,
+  argumentHint: { kind: 'magicValue', values: ['true', 'false'] },
+};
+
+export { keepQuotedOption, keepQuotedSchemaField, markQuotedOption, markQuotedPlainText, markQuotedSchemaField, quotedModeOf, stripQuotedPlainText, stripQuotedReplies };
+export type { QuotedMode };

@@ -7,7 +7,8 @@ import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands
 import { embedInlineImages, replaceUnresolvedCidImages } from './inline-image-embedder.ts';
 import type { InlineAttachment } from './inline-image-embedder.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
-import { stripQuotedPlainText, stripQuotedReplies } from './mail-quote-stripper.ts';
+import { markQuotedOption, markQuotedPlainText, markQuotedSchemaField, quotedModeOf, stripQuotedPlainText, stripQuotedReplies } from './mail-quote-stripper.ts';
+import type { QuotedMode } from './mail-quote-stripper.ts';
 import { findPlainTextQuoteBoundary, findQuoteBoundary } from '@ask-marcel/office-core/use-cases/commands/quote-boundary.ts';
 import type { Converters } from '../ports/converters.ts';
 import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
@@ -24,6 +25,7 @@ const schema = z.object({
   messageId: z.string().min(1),
   inlineImages: z.enum(['true', 'false']).optional(),
   keepQuoted: z.enum(['true', 'false']).optional(),
+  markQuoted: markQuotedSchemaField,
 });
 
 // multi-MB attachments timeout fix. `?$expand=attachments`
@@ -228,7 +230,7 @@ const removedSharePercent = (body: string, boundary: number): number => {
 
 type MarkdownRenderOptions = {
   readonly inlineImages: boolean;
-  readonly keepQuoted: boolean;
+  readonly quoted: QuotedMode;
   /** Closing line of the attachments list, naming the command that fetches their bytes. */
   readonly attachmentHint: string;
   readonly renderHeaders: (m: MailLikeResource) => string;
@@ -266,7 +268,17 @@ type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean;
 // short body look like it had GROWN. Locating the boundary a second time is a
 // regex scan over a string already in memory, cheaper than widening the
 // strippers' return type for this one caller.
-const renderBody = (converters: Converters, isHtml: boolean, inlined: string, keepQuoted: boolean): Result<RenderedBody, GraphError> => {
+// `--mark-quoted true`: the full body with the line where the quoted part
+// starts. Nothing is stripped, so there is no removed share to report.
+const renderMarkedBody = (converters: Converters, isHtml: boolean, inlined: string): Result<RenderedBody, GraphError> => {
+  const marked = isHtml ? converters.htmlToMarkdown(inlined) : ok(markQuotedPlainText(inlined));
+  if (!marked.ok) return marked;
+  return ok({ bodyMd: marked.value, quotedStripped: false, quotedBoundary: -1 });
+};
+
+const renderBody = (converters: Converters, isHtml: boolean, inlined: string, quoted: QuotedMode): Result<RenderedBody, GraphError> => {
+  if (quoted === 'mark') return renderMarkedBody(converters, isHtml, inlined);
+  const keepQuoted = quoted === 'keep';
   if (isHtml) {
     // Strip quoted reply chains before turndown (the Outlook / Gmail markers
     // are still HTML at this point). v1 covers HTML bodies only — plain-text
@@ -308,7 +320,7 @@ const envelopeNote = (attachmentsListNote: string | undefined, strippedPercent: 
 // always live one segment below it, so the only things that differ between the
 // two are the header line-up and the fetch hint, which arrive as options.
 const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph, resourcePath: string, options: MarkdownRenderOptions): Promise<Result<unknown, GraphError>> => {
-  const { inlineImages: embedInlineImagesEnabled, keepQuoted } = options;
+  const { inlineImages: embedInlineImagesEnabled, quoted } = options;
 
   const fetched = await graph.get(resourcePath);
   if (!fetched.ok) return fetched;
@@ -325,7 +337,7 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
   // cid with no matching attachment) becomes a readable placeholder so the
   // markdown never carries a broken cid: link.
   const inlined = replaceUnresolvedCidImages(embedded, labelsByContentId(attachments));
-  const body = renderBody(converters, m.body?.contentType === 'html', inlined, keepQuoted);
+  const body = renderBody(converters, m.body?.contentType === 'html', inlined, quoted);
   if (!body.ok) return body;
   const { bodyMd, quotedStripped, quotedBoundary } = body.value;
   const fileList = renderFileAttachmentsList(attachments, !embedInlineImagesEnabled, options.attachmentHint);
@@ -348,6 +360,8 @@ const createExecute =
   async (graph: ReadGraph, params: Record<string, string>): Promise<Result<unknown, GraphError>> => {
     const parsed = schema.safeParse(params);
     if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
+    const quoted = quotedModeOf(parsed.data.keepQuoted, parsed.data.markQuoted);
+    if (!quoted.ok) return quoted;
     return renderMessageAsMarkdown(converters, graph, `/me/messages/${parsed.data.messageId}`, {
       // Embedding is opt-in (`--inline-images true`): the default skips the
       // per-image bytes fetch entirely and renders placeholders instead, which
@@ -355,8 +369,9 @@ const createExecute =
       inlineImages: parsed.data.inlineImages === 'true',
       // Quoted reply chains / forwarded-message blocks are stripped by default
       // (they duplicate content already in earlier messages and blow the context
-      // budget). Pass `--keep-quoted true` to preserve the full body.
-      keepQuoted: parsed.data.keepQuoted === 'true',
+      // budget). Pass `--keep-quoted true` to preserve the full body, and
+      // `--mark-quoted true` with it to mark where the quoted part starts.
+      quoted: quoted.value,
       attachmentHint: MAIL_ATTACHMENT_HINT,
       renderHeaders,
     });
@@ -391,6 +406,7 @@ const meta: ReadCommandMeta = {
         'Quoted reply chains and forwarded-message blocks are stripped by default (they duplicate content already present in earlier messages and inflate the context budget). The stripped tail is replaced with a single visible marker naming this flag, so nothing is removed silently. Pass `--keep-quoted true` to preserve the full body. Only well-known structural markers are cut: in HTML bodies Outlook `divRplyFwdMsg` / `appendonsend` / `stopSpelling`, Gmail `gmail_quote`, the Outlook reply border separator (`#E1E1E1` on desktop, `#B5C4DF` on Mac/mobile, in either the hex or the `border-color:rgb(\u2026)` longhand new Outlook writes), the new-Outlook `mail-editor-reference-message-container` but only when a header block opens inside it (the same id also wraps a body that quotes nothing, so the id alone never cuts), and a bold `From:`/`Sent:` header-label pair (localized variants recognized: 发件人/发送时间, De/Envoyé, Von/Gesendet, Da/Inviato, De/Enviado, Van/Verzonden, 差出人/送信日時, 보낸 사람/보낸 날짜 — a lone bolded "From:" without its companion label never cuts); in plain-text bodies the `Original Message` banner, the `On … wrote:` attribution line, leading `>` quote lines, and the same localized `From:`+`Sent:` line pairs. When a chain is stripped the `note` reports what share of the body\u2019s readable text went with it (`removed 62% of the body text`), so a caller can tell a normal strip from one that swallowed the message without refetching to compare.',
       argumentHint: { kind: 'magicValue', values: ['true', 'false'] },
     },
+    markQuotedOption,
   ],
   example: "{read-bin} convert-mail-to-markdown --message-id 'AAMkAD...'",
   responseShape:

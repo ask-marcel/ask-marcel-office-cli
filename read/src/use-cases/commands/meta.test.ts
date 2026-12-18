@@ -226,6 +226,9 @@ describe('command meta — invariants on every registered command', () => {
           // processing toggle (skip the quoted-reply-chain strip on the HTML
           // body before turndown); not a URL placeholder.
           'keep-quoted',
+          // `--mark-quoted true` (with `--keep-quoted true`) writes a line at
+          // the quote boundary after the fetch; not a URL placeholder.
+          'mark-quoted',
           // `--include-hidden-folders true` on the four mail-folder listings
           // appends Graph's PLAIN (non-$) `includeHiddenFolders=true` query
           // param from inside the path function. Runtime-additive like the

@@ -43,7 +43,7 @@ const createExecute =
     const { groupId, threadId, postId } = parsed.data;
     return renderMessageAsMarkdown(converters, graph, `/groups/${groupId}/threads/${threadId}/posts/${postId}`, {
       inlineImages: parsed.data.inlineImages === 'true',
-      keepQuoted: parsed.data.keepQuoted === 'true',
+      quoted: parsed.data.keepQuoted === 'true' ? 'keep' : 'strip',
       attachmentHint: POST_ATTACHMENT_HINT,
       renderHeaders: renderPostHeaders,
     });
