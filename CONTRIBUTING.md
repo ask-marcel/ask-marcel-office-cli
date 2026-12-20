@@ -161,13 +161,23 @@ the remote, or on a branch that is more than one day old.
 1. Start a branch from a fetched `main`, and land it on the same day.
 2. To keep the branch current, rebase it onto `main`. Do not merge `main`
    into it.
-3. Land the pull request with "Rebase and merge" when CI is green, and only on
-   the go of the maintainer. Do not use a merge commit or a squash.
+3. Nobody presses merge: a green pull request lands itself. When every job of
+   `ci.yml` passes on a pull request, `.github/workflows/land.yml` runs
+   `scripts/land-on-green.sh` from `main`. The script waits for the other
+   checks on the head, then rebase-merges the pull request at the head that CI
+   tested. It skips a draft and a pull request from a fork. It refuses (a red
+   run of `land` under Actions) when a check did not pass, or when the branch
+   is behind `main`: rebase onto `main` and push, and CI runs again. Pushing
+   the branch and opening the pull request is thus the last human decision.
+   To review each pull request by hand before it lands, set the repository
+   variable `LAND_ON_GREEN` to `off`. Do not use a merge commit or a squash.
    `scripts/check-commit-range.sh` fails a pull request or a push that holds a
    merge commit, or a commit of more than 10 files or 300 lines. Thus
    `git commit --no-verify` does not get past the size limit.
 4. GitHub deletes the branch when it lands. Start the next work from the new
-   `main`.
+   `main`. A merge by the land workflow starts no `push` run of `ci` on
+   `main`; the pull request run, on a head that contains `main`, is the test
+   of that tree.
 
 The maintainer sets these repository settings by hand, one time.
 `check-host.py` reads them each day:

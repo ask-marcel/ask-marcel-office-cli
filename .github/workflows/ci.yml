@@ -38,6 +38,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # ready_for_review: a draft marked ready runs CI again, so land.yml sees it pass
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
 jobs:
@@ -90,6 +92,8 @@ jobs:
         run: |
           bash scripts/check-branches.sh --selftest
           python3 scripts/check-host.py --selftest
+      - name: land-on-green selftest (a draft and no pull request skip; a failed, cancelled or running check and a head behind main refuse; land.yml runs it)
+        run: bash scripts/land-on-green.sh --selftest
       - name: install gitleaks (pinned and checksum-verified)
         env:
           GITLEAKS_VERSION: 8.30.1
