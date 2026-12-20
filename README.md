@@ -87,6 +87,14 @@ as an unsent draft. No package ships it. To use it, copy `skills/` to
 
 ## Develop
 
+Set up a checkout one time. The second command switches on the commit hooks
+(`.githooks/`); `bun install` warns while they are off.
+
+```sh
+bun install
+git config core.hooksPath .githooks
+```
+
 - [CONTRIBUTING.md](CONTRIBUTING.md): the workspace, the commands of each
   folder, the pre-commit hook and the CI jobs.
 - [QA playbook](docs/QA-PLAYBOOK.md): the full health check of the command
