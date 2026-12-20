@@ -8,12 +8,19 @@ fails on each finding:
 
   DEFAULT  the default branch is not main;
   RULE     main lacks an active rule of a type the ruleset file lists (host-ruleset.json:
-           deletion, non_fast_forward, required_linear_history);
+           deletion, non_fast_forward, required_linear_history, pull_request,
+           required_status_checks), or holds it with other parameters: each parameter the file
+           names must match, and each status check it requires must be required on the host;
   MERGE    merge commits or squash merges are allowed, rebase merges are not, or a merged head
            branch is not deleted automatically.
 
 It needs read access only. REST hides the merge settings from a read-only token, so they come from
 GraphQL (probed 2026-10-15); a setting GitHub still does not show is an error, never a pass.
+
+main is changed only through a pull request whose CI checks are green (the pull_request and
+required_status_checks rules; the contexts are the check runs ci.yml reports, integration 15368 is
+GitHub Actions). The pull request asks for no approving review while the repository has one
+maintainer: raise required_approving_review_count when a second one joins.
 
 Adapted from the atelier asset, without --apply (the owner sets the host by hand, CONTRIBUTING.md,
 Landing a branch) and without the HOST_RULESET opt-out (the repository is public).
@@ -77,8 +84,8 @@ class GitHub:
         return {"default": (repo.get("defaultBranchRef") or {}).get("name"),
                 **{rest: repo.get(graphql) for rest, (graphql, _) in MERGE.items()}}
 
-    def rules_on_main(self) -> set:
-        return {rule.get("type") for rule in self._api(f"repos/{self.repo}/rules/branches/main") or []}
+    def rules_on_main(self) -> list:
+        return [rule for rule in self._api(f"repos/{self.repo}/rules/branches/main") or [] if isinstance(rule, dict)]
 
 
 def load_ruleset(path: Path) -> dict:
@@ -91,7 +98,32 @@ def load_ruleset(path: Path) -> dict:
     kinds = [rule.get("type") for rule in rules or [] if isinstance(rule, dict)]
     if not kinds or not body.get("name") or not all(isinstance(kind, str) and kind for kind in kinds):
         raise HostError(f"the ruleset {path} names no rule to hold main to")
+    for rule in rules:
+        if rule["type"] == "required_status_checks" and not required_checks(rule.get("parameters") or {}):
+            raise HostError(f"the ruleset {path} has a required_status_checks rule that names no check")
     return body
+
+
+def required_checks(parameters: dict) -> set:
+    """The status checks a rule requires, each as (context, integration id or None)."""
+    return {(check.get("context"), check.get("integration_id"))
+            for check in parameters.get("required_status_checks") or [] if isinstance(check, dict)}
+
+
+def drift(wanted: dict, held: dict) -> list:
+    """The parameters of a file rule that a host rule of its type does not hold. A required check
+    the host adds is no drift; a merge method it adds is. Lists of plain values compare as sets."""
+    seen = held.get("parameters") or {}
+    off = []
+    for name, want in (wanted.get("parameters") or {}).items():
+        got = seen.get(name)
+        if name == "required_status_checks":
+            missing = sorted(context for context, app in required_checks(wanted["parameters"])
+                             if not any(context == c and app in (None, a) for c, a in required_checks(seen)))
+            off += [f"the check {context!r} is not required" for context in missing]
+        elif (sorted(want) if isinstance(want, list) else want) != (sorted(got) if isinstance(got, list) else got):
+            off.append(f"{name} is {json.dumps(got)}, the file wants {json.dumps(want)}")
+    return off
 
 
 def check(host: GitHub, ruleset: dict) -> list:
@@ -101,8 +133,12 @@ def check(host: GitHub, ruleset: dict) -> list:
     if seen["default"] != "main":
         findings.append(f"DEFAULT  the default branch is {seen['default']}, not main")
     active = host.rules_on_main()
-    findings += [f"RULE  main has no active {rule['type']} rule" for rule in ruleset["rules"]
-                 if rule["type"] not in active]
+    for rule in ruleset["rules"]:
+        held = [drift(rule, seen_rule) for seen_rule in active if seen_rule.get("type") == rule["type"]]
+        if not held:
+            findings.append(f"RULE  main has no active {rule['type']} rule")
+        elif all(held):
+            findings += [f"RULE  main's {rule['type']} rule: {off}" for off in held[0]]
     for rest, (graphql, wanted) in MERGE.items():
         if not isinstance(seen[rest], bool):
             raise HostError(f"GitHub did not show {graphql} to this token, so {rest} cannot be checked")
@@ -119,8 +155,8 @@ def run(host: GitHub, ruleset: dict) -> int:
         print(f"\n  {len(findings)} finding(s) on {host.repo}: the owner sets them in the repository settings "
               f"(CONTRIBUTING.md, Landing a branch).\n  {RULE}", file=sys.stderr)
         return 1
-    print(f"check-host: {host.repo}: main is the default branch, protected by the ruleset; rebase merges only, "
-          "head branches deleted on merge")
+    print(f"check-host: {host.repo}: main is the default branch, protected by the ruleset (a pull request with green "
+          "checks); rebase merges only, head branches deleted on merge")
     return 0
 
 
@@ -156,23 +192,30 @@ def main(argv: list[str]) -> int:
 
 
 class FakeGitHub:
-    """A repository in memory. Its rules sit on the default branch, as the ruleset targets it."""
+    """A repository in memory. Its rules sit on the default branch, as the ruleset targets it. A
+    rule given by its type alone holds the parameters the ruleset file names (held, set by the
+    selftest); a rule given as a dict is returned as GitHub would return it."""
+
+    held: dict = {}
 
     def __init__(self, default: str = "main", rules: tuple = (), merge: dict | None = None) -> None:
-        self.repo, self.default, self.rules = "acme/widget", default, set(rules)
+        self.repo, self.default, self.rules = "acme/widget", default, list(rules)
         self.merge = dict(merge if merge is not None else {rest: want for rest, (_, want) in MERGE.items()})
 
     def settings(self) -> dict:
         return {"default": self.default, **self.merge}
 
-    def rules_on_main(self) -> set:
-        return set(self.rules) if self.default == "main" else set()
+    def rules_on_main(self) -> list:
+        if self.default != "main":
+            return []
+        return [rule if isinstance(rule, dict) else {"type": rule, **self.held.get(rule, {})} for rule in self.rules]
 
 
 def selftest() -> int:
     failures: list[str] = []
     ruleset = load_ruleset(Path(__file__).resolve().parent / "host-ruleset.json")
     kinds = [rule["type"] for rule in ruleset["rules"]]
+    FakeGitHub.held = {rule["type"]: {"parameters": rule["parameters"]} for rule in ruleset["rules"] if "parameters" in rule}
     good = {rest: want for rest, (_, want) in MERGE.items()}
 
     def outcome(host: FakeGitHub) -> tuple[int, str]:
@@ -202,9 +245,41 @@ def selftest() -> int:
                f"MERGE  {rest} is {json.dumps(not want)}")
         expect(f"{rest} not shown", outcome(FakeGitHub(rules=kinds, merge={**good, rest: None})), 2,
                f"did not show {graphql}")
+    # main through a pull request with green checks: a rule of the right type with other
+    # parameters is a finding for each parameter, and a check the host adds is no drift.
+    gate = FakeGitHub.held["required_status_checks"]["parameters"]
+    door = FakeGitHub.held["pull_request"]["parameters"]
+    first = gate["required_status_checks"][0]["context"]
+
+    def held_but(kind: str, parameters: dict) -> list:
+        return [k for k in kinds if k != kind] + [{"type": kind, "parameters": parameters}]
+
+    expect("a required check missing on the host", outcome(FakeGitHub(rules=held_but("required_status_checks", {
+        **gate, "required_status_checks": gate["required_status_checks"][1:]}))), 1,
+        f"required_status_checks rule: the check '{first}' is not required")
+    expect("a required check from another app", outcome(FakeGitHub(rules=held_but("required_status_checks", {
+        **gate, "required_status_checks": [{**c, "integration_id": 1} for c in gate["required_status_checks"]]}))), 1,
+        f"the check '{first}' is not required")
+    expect("a check the host adds", outcome(FakeGitHub(rules=held_but("required_status_checks", {
+        **gate, "required_status_checks": [*gate["required_status_checks"], {"context": "extra"}]}))), 0,
+        "protected by the ruleset")
+    expect("a branch behind main allowed to merge", outcome(FakeGitHub(rules=held_but("required_status_checks", {
+        **gate, "strict_required_status_checks_policy": False}))), 1,
+        "strict_required_status_checks_policy is false, the file wants true")
+    expect("a merge commit allowed by the pull request rule", outcome(FakeGitHub(rules=held_but("pull_request", {
+        **door, "allowed_merge_methods": ["merge", "rebase"]}))), 1, "allowed_merge_methods is")
+    expect("a pull request rule asking for a review", outcome(FakeGitHub(rules=held_but("pull_request", {
+        **door, "required_approving_review_count": 1}))), 1, "required_approving_review_count is 1, the file wants 0")
+    expect("one of two pull request rules holds the file", outcome(FakeGitHub(rules=[
+        *held_but("pull_request", {**door, "required_approving_review_count": 1}), "pull_request"])), 0,
+        "protected by the ruleset")
+    if [rule["type"] for rule in ruleset["rules"]][-2:] != ["pull_request", "required_status_checks"] or not first:
+        failures.append("host-ruleset.json no longer requires a pull request and a status check")
+
     # The input: ruleset files that hold main to nothing.
     with tempfile.TemporaryDirectory() as tmp:
-        for text in ('{"name": "main", "rules": []}', '{"rules": [{"type": "deletion"}]}', "[]", "not json"):
+        for text in ('{"name": "main", "rules": []}', '{"rules": [{"type": "deletion"}]}', "[]", "not json",
+                     '{"name": "main", "rules": [{"type": "required_status_checks", "parameters": {}}]}'):
             (Path(tmp) / "ruleset.json").write_text(text, encoding="utf-8")
             try:
                 load_ruleset(Path(tmp) / "ruleset.json")
@@ -213,7 +288,7 @@ def selftest() -> int:
                 pass
 
     # The real class: the commands gh receives, with subprocess.run stubbed. The GraphQL answer is
-    # the atelier probe's (2026-10-15): GitHub's defaults, five findings with one rule set.
+    # the atelier probe's (2026-10-15): GitHub's defaults, seven findings with one of the five rules set.
     calls: list = []
     answers = {
         "graphql": '{"data": {"repository": {"defaultBranchRef": {"name": "main"}, "isPrivate": false, '
@@ -233,8 +308,8 @@ def selftest() -> int:
         if seen != {"default": "main", **{rest: rest != "delete_branch_on_merge" for rest in MERGE}}:
             failures.append(f"the probe's GraphQL answer read as {seen}")
         findings = check(host, ruleset)
-        if len(findings) != 5:
-            failures.append(f"the probe's answer gave {len(findings)} findings, wanted 5: {findings}")
+        if len(findings) != 7:
+            failures.append(f"the probe's answer gave {len(findings)} findings, wanted 7: {findings}")
     finally:
         subprocess.run = real
     if [args[:1] for args in calls] != [["graphql"], ["graphql"], ["repos/acme/widget/rules/branches/main"]]:
@@ -253,7 +328,7 @@ def selftest() -> int:
     if failures:
         return 1
     print("check-host.py --selftest: each drift fails for its own reason (the default branch, each rule, each "
-          "merge setting), a setting GitHub does not show and a ruleset naming no rule are errors, and gh "
+          "merge setting, each parameter of the pull request and status check rules), a setting GitHub does not show and a ruleset naming no rule are errors, and gh "
           "receives the documented calls")
     return 0
 
