@@ -19,13 +19,16 @@ which cannot hold a ruleset: main's rules are then named as unchecked and never 
 answers that read with a 403 there too (2026-10-18), so the check holds the default branch and the
 merge settings alone; the opt-out itself fails on a repository that is not private.
 
---apply is the owner's one-time setup, idempotent, with an admin token: it points the default
-branch at main (renaming the current default when there is no main), allows rebase merges only,
-deletes head branches on merge, creates or updates the ruleset, then checks. It changes the host's
-configuration, so an agent runs it only on the owner's yes, like a push (rule 25).
+--apply is the owner's one-time setup, with an admin token, in two steps. --apply alone reads the
+host and prints each write it would make, and makes none: point the default branch at main
+(renaming the current default when there is no main), set each merge setting that is not rebase-only
+with head branches deleted, create or update the ruleset. --apply --yes makes those writes, then
+checks; it is idempotent. The writes change the host's configuration, so an agent shows the owner the
+plan and runs --apply --yes only on their yes, like a push (rule 25).
 
   python3 scripts/check-host.py             check (the shipped branches.yml runs it daily)
-  python3 scripts/check-host.py --apply     set the host, then check (the owner, once)
+  python3 scripts/check-host.py --apply     print the writes, make none, then check
+  python3 scripts/check-host.py --apply --yes   make the writes, then check (the owner, once)
   python3 scripts/check-host.py --selftest  prove it fails on each drift
 
 Env: GITHUB_REPOSITORY (owner/name; default: gh repo view), GH_TOKEN (gh's own), RULESET (default:
@@ -172,39 +175,72 @@ def check(host: GitHub, ruleset: dict, opt_out: bool) -> tuple[list, list]:
     return findings, notes
 
 
-def apply(host: GitHub, ruleset: dict, opt_out: bool) -> None:
+def plan(host: GitHub, ruleset: dict, opt_out: bool) -> list:
+    """The writes --apply would make: (what it will do, the write, what it did). Reads the host only.
+
+    The plan is what the owner approves (2026-12-13, after a skills.sh Snyk audit named --apply as an
+    admin-token change to the host): --apply prints it and writes nothing, --apply --yes writes it.
+    A merge setting already at its value is not written."""
     seen = host.settings()
     default = seen["default"]
     if not default:
         raise HostError(f"{host.repo} has no default branch yet: push main first")
+    steps = []
     if default != "main":
         if host.branch_exists("main"):
-            host.set_default("main")
-            print(f"check-host: main is now the default branch ({default} was)")
+            steps.append((f"make main the default branch ({default} is now)", lambda: host.set_default("main"),
+                          f"main is now the default branch ({default} was)"))
         else:
-            host.rename(default, "main")
-            print(f"check-host: renamed {default} to main; in each clone run\n  git branch -m {default} main && "
-                  "git fetch origin && git branch -u origin/main main && git remote set-head origin -a")
-    host.set_merge({rest: wanted for rest, (_, wanted) in MERGE.items()})
-    print("check-host: rebase merges only, head branches deleted on merge")
+            steps.append((f"rename {default} to main, after which each clone renames its own branch",
+                          lambda: host.rename(default, "main"),
+                          f"renamed {default} to main; in each clone run\n  git branch -m {default} main && "
+                          "git fetch origin && git branch -u origin/main main && git remote set-head origin -a"))
+    wrong = {rest: wanted for rest, (_, wanted) in MERGE.items() if seen[rest] is not wanted}
+    if wrong:
+        said = ", ".join(f"{rest} to {json.dumps(wanted)} (now {json.dumps(seen[rest])})" for rest, wanted in wrong.items())
+        steps.append((f"set {said}", lambda: host.set_merge(dict(wrong)),
+                      "rebase merges only, head branches deleted on merge"))
+    if opt_out:
+        return steps
+    kinds = ", ".join(rule["type"] for rule in ruleset["rules"])
+    mine = [own for own in host.rulesets() if own.get("name") == ruleset["name"]]
+    if mine:
+        steps.append((f"update the ruleset {ruleset['name']} (id {mine[0]['id']}) to hold main to {kinds}",
+                      lambda: host.put_ruleset(mine[0]["id"], ruleset), f"the ruleset {ruleset['name']} holds main to {kinds}"))
+    else:
+        def post() -> None:
+            try:
+                host.post_ruleset(ruleset)
+            except HostError as error:
+                raise HostError(f"{error}\n  {FREE_PRIVATE}" if seen["private"] else str(error)) from None
+        steps.append((f"create the ruleset {ruleset['name']}, holding main to {kinds}", post,
+                      f"the ruleset {ruleset['name']} holds main to {kinds}"))
+    return steps
+
+
+def apply(host: GitHub, ruleset: dict, opt_out: bool, write: bool) -> None:
+    steps = plan(host, ruleset, opt_out)
+    waived = "; no ruleset (HOST_RULESET=unavailable)" if opt_out else ""
+    if not write:
+        if not steps:
+            print(f"check-host: --apply has nothing to write on {host.repo}{waived}")
+            return
+        print(f"check-host: --apply would make {len(steps)} write(s) to {host.repo}, and has made none{waived}:")
+        for will, _, _ in steps:
+            print(f"  - {will}")
+        print("  The owner reads these, then runs: python3 scripts/check-host.py --apply --yes")
+        return
+    for _, write_it, did in steps:
+        write_it()
+        print(f"check-host: {did}")
     if opt_out:
         print("check-host: no ruleset written (HOST_RULESET=unavailable)")
-        return
-    mine = [own for own in host.rulesets() if own.get("name") == ruleset["name"]]
-    try:
-        if mine:
-            host.put_ruleset(mine[0]["id"], ruleset)
-        else:
-            host.post_ruleset(ruleset)
-    except HostError as error:
-        raise HostError(f"{error}\n  {FREE_PRIVATE}" if seen["private"] else str(error)) from None
-    print(f"check-host: the ruleset {ruleset['name']} holds main to "
-          + ", ".join(rule["type"] for rule in ruleset["rules"]))
 
 
-def run(host: GitHub, ruleset: dict, opt_out: bool, set_first: bool) -> int:
-    if set_first:
-        apply(host, ruleset, opt_out)
+def run(host: GitHub, ruleset: dict, opt_out: bool, mode: str = "check") -> int:
+    """mode: check (read only), plan (--apply: print the writes, make none), apply (--apply --yes)."""
+    if mode != "check":
+        apply(host, ruleset, opt_out, write=mode == "apply")
     findings, notes = check(host, ruleset, opt_out)
     for note in notes:
         print(f"  · {note}, reported only (HOST_RULESET=unavailable)")
@@ -212,7 +248,7 @@ def run(host: GitHub, ruleset: dict, opt_out: bool, set_first: bool) -> int:
         for finding in findings:
             print(f"  ╳ {finding}", file=sys.stderr)
         print(f"\n  {len(findings)} finding(s) on {host.repo}: the owner runs python3 scripts/check-host.py "
-              f"--apply once, with an admin token.\n  {RULE}", file=sys.stderr)
+              f"--apply to see the writes, then --apply --yes once, with an admin token.\n  {RULE}", file=sys.stderr)
         return 1
     held = "unprotected, by its owner's opt-out" if notes else "protected by the ruleset"
     print(f"check-host: {host.repo}: main is the default branch, {held}; rebase merges only, "
@@ -242,14 +278,15 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
-    if argv not in ([], ["--apply"]):
-        print("usage: check-host.py [--apply | --selftest]", file=sys.stderr)
+    modes = {(): "check", ("--apply",): "plan", ("--apply", "--yes"): "apply"}
+    if tuple(argv) not in modes:
+        print("usage: check-host.py [--apply [--yes] | --selftest]", file=sys.stderr)
         return 2
     try:
         opt_out = opted_out(os.environ.get("HOST_RULESET", ""))
         ruleset = load_ruleset(Path(os.environ.get("RULESET") or Path(__file__).resolve().parent / "host-ruleset.json"))
         host = GitHub(os.environ.get("GITHUB_REPOSITORY") or current_repo())
-        return run(host, ruleset, opt_out, argv == ["--apply"])
+        return run(host, ruleset, opt_out, modes[tuple(argv)])
     except HostError as error:
         print(f"check-host: {error}", file=sys.stderr)
         return 2
@@ -311,11 +348,11 @@ def selftest() -> int:
     kinds = [rule["type"] for rule in ruleset["rules"]]
     good = {rest: want for rest, (_, want) in MERGE.items()}
 
-    def outcome(host: FakeGitHub, opt_out: bool = False, set_first: bool = False) -> tuple[int, str]:
+    def outcome(host: FakeGitHub, opt_out: bool = False, mode: str = "check") -> tuple[int, str]:
         said = io.StringIO()
         with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
             try:
-                code = run(host, ruleset, opt_out, set_first)
+                code = run(host, ruleset, opt_out, mode)
             except HostError as error:
                 print(f"check-host: {error}")
                 code = 2
@@ -351,19 +388,30 @@ def selftest() -> int:
     expect("no opt-out on a private repository on GitHub Free", outcome(FakeGitHub(private=True, paid=False)), 2,
            "Upgrade to GitHub Pro", "HOST_RULESET: unavailable")
 
-    # --apply sets what is missing, writes only through the host, and ends on a passing check.
+    # --apply alone is the plan the owner approves: it names every write, makes none, and the check
+    # that follows still fails. A setting already at its value is not in the plan.
+    planned = FakeGitHub("master", ("master",), merge={**good, "allow_squash_merge": True})
+    expect("--apply without --yes", outcome(planned, mode="plan"), 1, "would make 3 write(s)", "has made none",
+           "rename master to main", "allow_squash_merge to false (now true)", "create the ruleset main",
+           "--apply --yes", "DEFAULT  the default branch is master", absent=("delete_branch_on_merge to",))
+    if planned.writes:
+        failures.append(f"--apply without --yes wrote {planned.writes}")
+    expect("--apply without --yes under the opt-out, nothing to write",
+           outcome(FakeGitHub(private=True, paid=False), opt_out=True, mode="plan"), 0, "nothing to write")
+
+    # --apply --yes sets what is missing, writes only through the host, and ends on a passing check.
     fresh = FakeGitHub("master", ("master",), merge={**good, "allow_squash_merge": True, "delete_branch_on_merge": False})
-    expect("--apply on a repository with nothing set", outcome(fresh, set_first=True), 0,
+    expect("--apply on a repository with nothing set", outcome(fresh, mode="apply"), 0,
            "renamed master to main", "git branch -m master main", "protected by the ruleset")
     moved = FakeGitHub("develop", ("develop", "main"), rulesets=({"id": 3, "name": "main"},))
-    expect("--apply where main and the ruleset exist", outcome(moved, set_first=True), 0,
+    expect("--apply where main and the ruleset exist", outcome(moved, mode="apply"), 0,
            "main is now the default branch (develop was)")
     free = FakeGitHub(private=True, paid=False)
-    expect("--apply on a private repository on GitHub Free", outcome(free, set_first=True), 2, "GitHub Free")
+    expect("--apply on a private repository on GitHub Free", outcome(free, mode="apply"), 2, "GitHub Free")
     waived = FakeGitHub(private=True, paid=False)
-    expect("--apply under the opt-out", outcome(waived, opt_out=True, set_first=True), 0, "no ruleset written")
-    for host, wrote in ((fresh, ["rename master main", "merge", "post"]), (moved, ["default main", "merge", "put 3"]),
-                        (waived, ["merge"])):
+    expect("--apply under the opt-out", outcome(waived, opt_out=True, mode="apply"), 0, "no ruleset written")
+    for host, wrote in ((fresh, ["rename master main", "merge", "post"]), (moved, ["default main", "put 3"]),
+                        (waived, [])):
         if host.writes != wrote:
             failures.append(f"--apply wrote {host.writes}, wanted {wrote}")
 
@@ -455,7 +503,8 @@ def selftest() -> int:
         return 1
     print("check-host.py --selftest: each drift fails for its own reason (the default branch, each rule, each "
           "merge setting), a setting GitHub does not show and a ruleset naming no rule are errors, the opt-out "
-          "holds only on a private repository, --apply renames or repoints, writes the merge settings and "
+          "holds only on a private repository, --apply names its writes and makes none, --apply --yes renames or "
+          "repoints, writes the merge settings that differ and "
           "creates or updates the ruleset, and gh receives the documented calls")
     return 0
 

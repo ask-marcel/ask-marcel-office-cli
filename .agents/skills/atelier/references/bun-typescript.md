@@ -48,7 +48,7 @@ Minimal skeleton:
     "eslint-plugin-prettier": "^5.5.6",
     "eslint-plugin-security": "^4.1.0",
     "eslint-plugin-sonarjs": "^4.2.1",
-    "eslint-plugin-unicorn": "^76.0.0",
+    "eslint-plugin-unicorn": "^79.0.0",
     "globals": "^17.12.0",
     "prettier": "^3.9.9",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
@@ -306,8 +306,9 @@ export default [
   unicornPlugin.configs.recommended,
   {
     // unicorn's recommended set, less what contradicts the standard or prettier: each rule off for
-    // its reason, never inline (hard rule 15). Probed 2026-09-27 against unicorn 61 and 76; a rule
-    // renamed between them is named twice, since 'off' on a rule the installed version lacks is a no-op.
+    // its reason, never inline (hard rule 15). Probed 2026-09-27 against unicorn 61 and 76, and
+    // 2026-10-24 against 79; a rule renamed between them is named twice, since 'off' on a rule the
+    // installed version lacks is a no-op.
     rules: {
       // Formatting is prettier's; these three fight its output (eslint-config-prettier's list).
       'unicorn/empty-brace-spaces': 'off',
@@ -637,8 +638,8 @@ Why: keeping file IO on `Bun.file` is faster, has zero import ceremony, fits the
     - `cp <skill-path>/assets/lint-staged.sh scripts/lint-staged.sh` (hook gate 6 runs it via the `lint:staged` script)
     - `cp <skill-path>/assets/check-commit-messages.sh scripts/check-commit-messages.sh` (CI re-runs the message check over the pushed range, so `--no-verify` cannot slip one past)
     - `cp <skill-path>/assets/check-commit-range.sh scripts/check-commit-range.sh` (the same for commit SIZE: the hook sees one staged diff, CI walks every commit in the range)
-    - `cp <skill-path>/assets/land-on-green.sh scripts/land-on-green.sh` (the CI workflow's `land` job: a green pull request lands itself by rebase, `references/workflow.md` § Landing on green)
-    - `cp <skill-path>/assets/check-branches.sh scripts/check-branches.sh`, `cp <skill-path>/assets/check-host.py scripts/check-host.py`, `cp <skill-path>/assets/host-ruleset.json scripts/host-ruleset.json` and `cp <skill-path>/assets/branches.yml .github/workflows/branches.yml` (the daily watchdog, hard rule 38: a branch whose work already landed or one more than a day off `main`, and a host whose default branch is not `main`, whose `main` is unprotected, or whose merges are not rebase-only with head-branch deletion); after the first push the owner runs `python3 scripts/check-host.py --apply` once, with an admin token (`references/workflow.md`, Branch lifecycle)
+    - `cp <skill-path>/assets/land-on-green.sh scripts/land-on-green.sh` and `cp <skill-path>/assets/land.yml .github/workflows/land.yml` (a green pull request lands itself by rebase, run from `main` after CI succeeds, `references/workflow.md` § Landing on green)
+    - `cp <skill-path>/assets/check-branches.sh scripts/check-branches.sh`, `cp <skill-path>/assets/check-host.py scripts/check-host.py`, `cp <skill-path>/assets/host-ruleset.json scripts/host-ruleset.json` and `cp <skill-path>/assets/branches.yml .github/workflows/branches.yml` (the daily watchdog, hard rule 38: a branch whose work already landed or one more than a day off `main`, and a host whose default branch is not `main`, whose `main` is unprotected, or whose merges are not rebase-only with head-branch deletion); after the first push the owner reads `python3 scripts/check-host.py --apply` (the writes, none made) and runs `--apply --yes` once, with an admin token (`references/workflow.md`, Branch lifecycle)
     - `cp <skill-path>/assets/check-identity.sh scripts/check-identity.sh` (hook gate 4, rule 26: no person, employer, or client named in file contents; CI runs it over the whole tree with `--all`; a private repository also commits `.github/visibility` reading `private`, and the gate then warns instead of blocking)
     - `cp <skill-path>/assets/check-reply.py scripts/check-reply.py` and `mkdir -p .claude && cp <skill-path>/assets/claude-settings.json .claude/settings.json` (the reply gate: a Claude Code Stop hook, not a git hook, that has the agent restate a reply breaking the Interaction section's mechanical rules; merge its `Stop` entry instead when `.claude/settings.json` exists; `references/workflow.md`, Reply gate)
     - `cp <skill-path>/assets/check-disciplines.sh <skill-path>/assets/check-pii-channels.sh <skill-path>/assets/check-io-deadlines.sh <skill-path>/assets/check-data-lifecycle.sh scripts/` (hook gate 5, rules 27, 29, 30: the three discipline tripwires that are core gates, run by the wrapper; CI runs it with `--all`). Where tenants or owners exist, copy `check-isolation-tests.sh` too and call it beside the wrapper in the hook and CI (rule 28, `references/workflow.md`, Discipline tripwires)

@@ -45,6 +45,8 @@ CREATE POLICY tenant_isolation ON invoices
   USING (org_id = current_setting('app.current_org')::uuid);
 ```
 
+The policy ships in the same change as the filter, as a file. A repo with no migration tooling and no `migrations/` folder still gets one: a plain SQL migration, `migrations/NNNN_<table>_tenant_isolation.sql`, numbered after the highest present (`0001` when none is), holding the three statements above. A comment, a TODO, or a closing note that names RLS is not a second layer; it is the miss this section exists to prevent.
+
 Java: run the `set_config` native query inside the same `@Transactional` block as the read. The policy is identical; the layer that forgets is different, the layer that catches is the same.
 
 ## 3. Fail closed
@@ -143,7 +145,7 @@ The in-memory fakes in `src/test-helpers/` must model the boundary, or use-case 
 ## Review checklist (changes in a multi-user code path)
 
 1. Where does the owner id come from? A verified claim (or a branded `OrgId` minted from one), or something the caller controls?
-2. Is there a second enforcement layer (RLS or equivalent) behind the application filter?
+2. Is there a second enforcement layer (RLS or equivalent) behind the application filter, written as a migration file in this diff, not a comment?
 3. What happens when the owner context is missing? Empty result, or everything?
 4. Does the runtime role's grant list match what the code path needs, nothing more?
 5. Does the endpoint ship its cross-tenant 404 test and, at the edge, the forged-header test?

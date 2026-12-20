@@ -19,7 +19,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    # ready_for_review: a draft marked ready runs CI again, so the land job sees it
+    # ready_for_review: a draft marked ready runs CI again, so land.yml sees it pass
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
@@ -41,15 +41,13 @@ jobs:
       - run: bun install --frozen-lockfile # lockfile drift fails here (canon 5.3)
       - name: commit messages (Conventional Commits through commitlint, the hook's grammar, rule 23 / canon 1.3)
         run: |
-          if [ -n "${GITHUB_BASE_REF:-}" ]; then
-            git fetch --quiet origin "$GITHUB_BASE_REF"
-            from="origin/${GITHUB_BASE_REF}"
-          elif [ -n "${GITHUB_EVENT_BEFORE:-}" ] && [ "$GITHUB_EVENT_BEFORE" != "0000000000000000000000000000000000000000" ]; then
-            from="$GITHUB_EVENT_BEFORE"
-          else
-            from="HEAD~1"
-          fi
-          bunx --yes commitlint --from "$from" --to HEAD --verbose
+          # One range path for both variants: check-commit-messages.sh picks the range (the base
+          # ref, the pushed range, the root commit alone on a first push) and runs the validator it
+          # is handed on each message; here that is commitlint, the hook's own grammar. The inline
+          # range this step carried until 2026-12-13 failed a new repository's first push.
+          validator=$(mktemp)
+          printf '#!/usr/bin/env bash\nexec bunx --yes commitlint --edit "$1"\n' > "$validator"
+          COMMIT_MSG_HOOK="$validator" bash scripts/check-commit-messages.sh
       - name: commit size per commit in the range (gate 1 / canon 8.1)
         run: bash scripts/check-commit-range.sh
       - name: package.json (rules 5 and 19, no latest, no foreign lockfile, no node or npm in scripts)
@@ -81,30 +79,11 @@ jobs:
         run: bash scripts/check-docs.sh
       - name: bundle budget per exported package (canon 17.7)
         run: |
+          # a budget that checked nothing is a silent gate: no export folder fails the step
+          checked=0
           for out in packages/*/out; do
             [ -d "$out" ] || continue
             bash scripts/check-bundle-size.sh "$out"
+            checked=$((checked + 1))
           done
-  land:
-    # Land on green (rule 38; references/workflow.md, Landing on green): once every job above passed
-    # on a pull request, rebase-merge it pinned to the tested head and delete its branch, so nobody
-    # presses merge and nothing lands red. A draft, a fork and the repository variable
-    # LAND_ON_GREEN=off skip it. A merge made with GITHUB_TOKEN starts no push run on main, so the
-    # script refuses when main moved since CI ran, and waits for the checks of other workflows.
-    needs: [gates]
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && vars.LAND_ON_GREEN != 'off'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-      checks: read
-    steps:
-      - uses: actions/checkout@v7
-      - name: land on green (rebase merge, pinned to the tested head)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
-          LAND_JOB: land
-        run: bash scripts/land-on-green.sh
+          [ "$checked" -gt 0 ] || { echo "bundle budget: no packages/*/out after the build, so nothing was checked (the layout is packages/<app>, references/nextjs-monorepo.md)" >&2; exit 1; }

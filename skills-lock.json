@@ -1,35 +1,46 @@
 {
-  "version": 1,
   "skills": {
     "atelier": {
-      "source": "vdelacou/atelier",
-      "sourceType": "github",
+      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
+      "computedHash": "dd834c92639f1e918783e3c0718c36693df31cf60f94839c48b42934a16ba57e",
       "skillPath": "skills/atelier/SKILL.md",
-      "computedHash": "9a29fa9dcd08db55ec7fab26a8637afb1e7151b58f6ff8ec10d70111b974f88e"
+      "source": "vdelacou/atelier",
+      "sourceType": "github"
+    },
+    "atelier-distill": {
+      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
+      "computedHash": "05087c7714e247bad65c455c2fcc473d5eb76705bbad0745e12b508b7bda0add",
+      "skillPath": "skills/atelier-distill/SKILL.md",
+      "source": "vdelacou/atelier",
+      "sourceType": "github"
     },
     "atelier-greenfield": {
-      "source": "vdelacou/atelier",
-      "sourceType": "github",
+      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
+      "computedHash": "9b2306a0b7f76b037ad651ec53dfe0ceffd1db26f0937930f361edead13b0fdd",
       "skillPath": "skills/atelier-greenfield/SKILL.md",
-      "computedHash": "4cb2e86be331ea2fe1480d47de17f89691579cd2c397b6f1bf67575735345128"
+      "source": "vdelacou/atelier",
+      "sourceType": "github"
     },
     "atelier-grill-me": {
-      "source": "vdelacou/atelier",
-      "sourceType": "github",
+      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
+      "computedHash": "6ff454837e5315b90f42ec97ddc09ee01da0bed63bae8378c9eb21fbdcdea76f",
       "skillPath": "skills/atelier-grill-me/SKILL.md",
-      "computedHash": "799f367e482691ee93c7ab56e88425d77127b139f2706aca0c37a3c05df92a24"
+      "source": "vdelacou/atelier",
+      "sourceType": "github"
     },
     "atelier-review-me": {
-      "source": "vdelacou/atelier",
-      "sourceType": "github",
+      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
+      "computedHash": "ba1635e0976d3664419c9496e174bf187b8d21dff29d7e215b3af38bfff7b754",
       "skillPath": "skills/atelier-review-me/SKILL.md",
-      "computedHash": "ea3c7c8dfe1e74e0751c46c1f1e945a82fb601533e553f61f723330a308c75d3"
+      "source": "vdelacou/atelier",
+      "sourceType": "github"
     },
     "simplified-technical-english": {
-      "source": "0xpili/simplified-technical-english",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "SKILL.md",
-      "computedHash": "10105781a0199f803d158acdff2ea43f941ec1648582d76dc9ff2bf6ce055ee3"
+      "source": "0xpili/simplified-technical-english",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

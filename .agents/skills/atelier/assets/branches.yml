@@ -5,7 +5,7 @@
 # the trunk for more than a day. Delete or land what it lists. The second step
 # checks the host itself: main the default branch and protected against deletion,
 # force pushes and merge commits, merges by rebase only, head branches deleted on
-# merge (check-host.py; its owner sets them once with --apply).
+# merge (check-host.py; its owner reads --apply, then sets them once with --apply --yes).
 name: branches
 on:
   schedule:

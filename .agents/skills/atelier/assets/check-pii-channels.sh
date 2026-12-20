@@ -31,13 +31,21 @@ MODE="${1:-staged}"
 
 # One stream of `path: content` lines: the staged added lines, or every line of
 # every source file under --all. The patterns then run in a single awk pass.
+# The source roots: src, and each packages/<app>/src of a workspace (the Next.js layout). Until
+# 2026-12-13 every mode read the root src alone, so a monorepo's code was never read.
+src_roots() { for r in src packages/*/src; do [ -d "$r" ] && echo "$r"; done; true; }
+
 all_lines() {
   if [ "$MODE" = "--all" ]; then
-    find src -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.java' \) 2>/dev/null \
-      | grep -v -E '\.test\.(ts|tsx)|test-helpers/|src/test/' \
+    # no source root is nothing to read: under pipefail a failing find exited the guard 1 with no
+    # message until 2026-12-13. Never call find with no root, which would read the whole tree.
+    local roots; roots=$(src_roots); [ -n "$roots" ] || return 0
+    # shellcheck disable=SC2086 # the roots hold no space: src and packages/<app>/src
+    { find $roots -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.java' \) 2>/dev/null || true; } \
+      | { grep -v -E '\.test\.(ts|tsx)|test-helpers/|src/test/' || true; } \
       | while IFS= read -r f; do awk -v p="$f" '{ print p ": " $0 }' "$f"; done
   else
-    git diff --cached -U0 -- 'src/' \
+    git diff --cached -U0 -- 'src/' 'packages/*/src/*' \
       | awk '/^diff --git /{h=1; next} h && /^\+\+\+ /{f=substr($0,7); next} /^@@/{h=0; next} !h && /^\+/{print f": "substr($0,2)}' \
       | grep -v -E '^[^:]*(\.test\.(ts|tsx)|test-helpers/|src/test/)' || true
   fi

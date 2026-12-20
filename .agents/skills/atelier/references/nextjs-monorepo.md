@@ -93,7 +93,7 @@ Activate hooks after install: `bun run prepare`.
     "lint": "eslint --max-warnings=0"
   },
   "dependencies": {
-    "next": "16.4.2",
+    "next": "16.5.1",
     "next-mdx-remote": "^6.0.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -110,7 +110,7 @@ Activate hooks after install: `bun run prepare`.
     "@typescript/native": "npm:typescript@^7.0.2",
     "baseline-browser-mapping": "^2.9.11",
     "eslint": "^9.39.2",
-    "eslint-config-next": "16.4.2",
+    "eslint-config-next": "16.5.1",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-prettier": "^5.5.4",
     "eslint-plugin-react": "^7.37.5",
@@ -654,8 +654,9 @@ export default {
 
 The hook is the fast first line; CI is the gate set that `--no-verify` cannot skip, so make it the
 required status check. The shipped workflow runs, on push to `main` and on pull requests, on a frozen
-lockfile: the commit messages over the pushed range through commitlint (the hook's own grammar, one
-grammar per variant, canon 1.3), the commit-size gate per commit (`scripts/check-commit-range.sh`),
+lockfile: the commit messages over the pushed range (`scripts/check-commit-messages.sh`, the Bun
+variant's range logic, with commitlint as its validator: the hook's own grammar, one grammar per
+variant, canon 1.3), the commit-size gate per commit (`scripts/check-commit-range.sh`),
 gate 2 over every manifest (`scripts/check-package-json.sh`, rules 5 and 19), gitleaks over the full
 history, the identity gate and the discipline wrapper over the whole tree (`--all`), then
 `bun run --filter '*' test`, `lint`, `typecheck` and `build`, the README's Verify block
@@ -675,11 +676,13 @@ cp <skill>/assets/ci-next.yml            .github/workflows/ci.yml
 cp <skill>/assets/audit.yml              .github/workflows/audit.yml
 cp <skill>/assets/check-skill-pin.sh     scripts/check-skill-pin.sh
 cp <skill>/assets/check-commit-range.sh  scripts/check-commit-range.sh
-cp <skill>/assets/land-on-green.sh      scripts/land-on-green.sh     # the CI land job: a green pull request lands itself (workflow.md, Landing on green)
+cp <skill>/assets/check-commit-messages.sh scripts/check-commit-messages.sh
+cp <skill>/assets/land-on-green.sh      scripts/land-on-green.sh
+cp <skill>/assets/land.yml              .github/workflows/land.yml   # a green pull request lands itself (workflow.md, Landing on green)
 cp <skill>/assets/check-branches.sh     scripts/check-branches.sh
 cp <skill>/assets/check-host.py          scripts/check-host.py
 cp <skill>/assets/host-ruleset.json      scripts/host-ruleset.json
-cp <skill>/assets/branches.yml          .github/workflows/branches.yml   # rule 38's daily watchdog; after the first push the owner runs python3 scripts/check-host.py --apply once
+cp <skill>/assets/branches.yml          .github/workflows/branches.yml   # rule 38's daily watchdog; after the first push the owner reads check-host.py --apply, then runs --apply --yes once
 cp <skill>/assets/check-package-json.sh  scripts/check-package-json.sh
 cp <skill>/assets/check-bundle-size.sh   scripts/check-bundle-size.sh
 cp <skill>/assets/check-docs.sh          scripts/check-docs.sh
@@ -882,7 +885,7 @@ This module-level singleton is the **sanctioned rule-4 exception** for this vari
 2. `bun init -y`, then replace `package.json` with the skeleton above (rename `name`).
 3. Create `tsconfig.json`, `eslint.config.mjs`, `postcss.config.mjs`, and `next.config.ts` with the blocks above.
 4. Create `.vscode/settings.json` and `.vscode/extensions.json` at the repo root if not present.
-5. From repo root: copy `assets/gitattributes` to `.gitattributes` (LF on every machine), then the CI workflows and their scripts as the CI section above shows (`assets/ci-next.yml` to `.github/workflows/ci.yml`, `assets/audit.yml` to `.github/workflows/audit.yml`; `check-skill-pin.sh`, `check-commit-range.sh`, `check-package-json.sh`, `check-docs.sh`, `check-identity.sh`, `check-disciplines.sh` with `check-pii-channels.sh`, `check-io-deadlines.sh` and `check-data-lifecycle.sh`, `check-bundle-size.sh` to `scripts/`, `chmod +x`; gate 2 is what the hook calls first), then `bun install`, then `bun run prepare` to install git hooks.
+5. From repo root: copy `assets/gitattributes` to `.gitattributes` (LF on every machine), then the CI workflows and their scripts as the CI section above shows (`assets/ci-next.yml` to `.github/workflows/ci.yml`, `assets/audit.yml` to `.github/workflows/audit.yml`; `check-skill-pin.sh`, `check-commit-range.sh`, `check-commit-messages.sh`, `check-package-json.sh`, `check-docs.sh`, `check-identity.sh`, `check-disciplines.sh` with `check-pii-channels.sh`, `check-io-deadlines.sh` and `check-data-lifecycle.sh`, `check-bundle-size.sh` to `scripts/`, `chmod +x`; gate 2 is what the hook calls first), then `bun install`, then `bun run prepare` to install git hooks.
 6. Create `src/lib/utils/logger.ts`.
 7. Set up `app/globals.css` for Tailwind v4.
 8. Lay out `src/components/{atoms,molecules,organisms}/`, `src/page/`, `src/lib/`, `src/config/`, `src/types/`.
