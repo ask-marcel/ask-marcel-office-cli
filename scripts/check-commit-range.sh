@@ -72,6 +72,13 @@ fi
 MAX_FILES="${MAX_FILES:-10}"
 MAX_LINES="${MAX_LINES:-300}"
 
+# Vendored and generated files are not counted: bun.lock, which the package
+# manager writes, and .agents/skills/**, which `bunx skills` copies in wholesale.
+# A refresh of either is one upstream change that no slicing can make smaller.
+# Same rule as ask-marcel-studio. Keep check-commit-size.sh and
+# check-commit-range.sh in lockstep.
+VENDORED='^(bun[.]lock|[.]agents/skills/)'
+
 base="${1:-}"
 head="${2:-HEAD}"
 # GitHub's synthetic merge of a pull request into its base: judge the PR's own commits instead
@@ -97,8 +104,8 @@ fi
 
 violations=0
 for sha in $(git rev-list --no-merges "${base}..${head}"); do
-  files=$(git show --pretty="" --name-only --diff-filter=ACMR "$sha" | grep -c '^' || true)
-  lines=$(git show --pretty="" --numstat "$sha" | awk '{ sum += $1 + $2 } END { print sum + 0 }')
+  files=$(git show --pretty="" --name-only --diff-filter=ACMR "$sha" | grep -cvE "$VENDORED" || true)
+  lines=$(git show --pretty="" --numstat "$sha" | awk -v vendored="$VENDORED" '$3 !~ vendored { sum += $1 + $2 } END { print sum + 0 }')
   if [ "${files:-0}" -gt "$MAX_FILES" ] || [ "${lines:-0}" -gt "$MAX_LINES" ]; then
     printf '  ╳ COMMIT TOO BIG  %s  %s files / %s lines  (max %s / %s)\n' \
       "$(git rev-parse --short "$sha")" "$files" "$lines" "$MAX_FILES" "$MAX_LINES" >&2

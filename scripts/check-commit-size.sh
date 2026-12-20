@@ -19,8 +19,15 @@ set -euo pipefail
 MAX_FILES=10
 MAX_LINES=300
 
-files=$(git diff --cached --name-only --diff-filter=ACMR | grep -c '^' || true)
-lines=$(git diff --cached --numstat | awk '{ sum += $1 + $2 } END { print sum + 0 }')
+# Vendored and generated files are not counted: bun.lock, which the package
+# manager writes, and .agents/skills/**, which `bunx skills` copies in wholesale.
+# A refresh of either is one upstream change that no slicing can make smaller.
+# Same rule as ask-marcel-studio. Keep check-commit-size.sh and
+# check-commit-range.sh in lockstep.
+VENDORED='^(bun[.]lock|[.]agents/skills/)'
+
+files=$(git diff --cached --name-only --diff-filter=ACMR | grep -cvE "$VENDORED" || true)
+lines=$(git diff --cached --numstat | awk -v vendored="$VENDORED" '$3 !~ vendored { sum += $1 + $2 } END { print sum + 0 }')
 
 if [ "${files:-0}" -le "$MAX_FILES" ] && [ "${lines:-0}" -le "$MAX_LINES" ]; then
   exit 0
