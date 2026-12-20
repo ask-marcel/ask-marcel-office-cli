@@ -176,8 +176,14 @@ The maintainer sets these repository settings by hand, one time.
 - Merge commits and squash merges are off, and rebase merges are on.
 - "Automatically delete head branches" is on.
 - A ruleset named `main` on the default branch, with no bypass, holds the
-  rules of `scripts/host-ruleset.json`: restrict deletions, block force pushes
-  and require linear history.
+  rules of `scripts/host-ruleset.json`: restrict deletions, block force pushes,
+  require linear history, require a pull request (rebase merges only) and
+  require the status checks of `ci.yml` (every job of the `ci` workflow, with
+  the branch up to date with `main`). Nobody pushes to `main` directly. The
+  pull request needs no approving review while the repository has one
+  maintainer; raise `required_approving_review_count` when a second one joins.
+  A new or renamed CI job changes the names of the checks: change the file in
+  the same commit.
 
 ## The docs
 
