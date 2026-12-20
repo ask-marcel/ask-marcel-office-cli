@@ -28,6 +28,8 @@
   "scripts": {
     "test": "bun run --filter '@ask-marcel/*' --filter 'ask-marcel-office-cli' test",
     "lint": "eslint --cache --max-warnings=0",
+    "prepare": "bash scripts/check-hooks.sh || true",
+    "check:hooks": "bash scripts/check-hooks.sh",
     "lint:staged": "bash scripts/lint-staged.sh",
     "lint:strict": "LINT_STRICT=1 eslint --max-warnings=0",
     "typecheck": "bun --bun x tsc --noEmit",

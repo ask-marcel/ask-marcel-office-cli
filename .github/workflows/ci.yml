@@ -66,6 +66,8 @@ jobs:
         run: bun scripts/check-ci-matrix.ts
       - name: commit-msg hook selftest (a non-conventional header is rejected)
         run: bash scripts/commit-msg-selftest.sh
+      - name: hooks check selftest (a clone whose core.hooksPath is not .githooks is reported)
+        run: bash scripts/check-hooks.sh --selftest
       - name: commit messages (every pushed commit passes the commit-msg hook, --no-verify included)
         env:
           # The branch tip BEFORE this push. On a push the script's default

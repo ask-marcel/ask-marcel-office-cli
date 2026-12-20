@@ -32,6 +32,13 @@ bun install
 git config core.hooksPath .githooks
 ```
 
+Git keeps `core.hooksPath` in the local config of the clone, not in the
+repository, so a new clone has no hooks until you run the second command. A
+linked worktree (`git worktree add`) shares the config of its clone. Each
+`bun install` runs `scripts/check-hooks.sh`, which warns when the hooks are off
+and changes nothing. `bun run check:hooks` runs the check alone (exit 1 when
+the hooks are off).
+
 In a new checkout, run the auth bin one time (`bun run src/main.ts status` in
 `auth/`) before a read or write command. Only the auth bin records the token
 helper in `~/.ask-marcel/token-helper.json`. Run it again when you change
