@@ -34,12 +34,6 @@
       "skillPath": "skills/atelier-review-me/SKILL.md",
       "source": "vdelacou/atelier",
       "sourceType": "github"
-    },
-    "simplified-technical-english": {
-      "computedHash": "",
-      "skillPath": "SKILL.md",
-      "source": "0xpili/simplified-technical-english",
-      "sourceType": "github"
     }
   },
   "version": 2
