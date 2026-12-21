@@ -173,7 +173,10 @@ the remote, or on a branch that is more than one day old.
    is behind `main`: rebase onto `main` and push, and CI runs again. Pushing
    the branch and opening the pull request is thus the last human decision.
    To review each pull request by hand before it lands, set the repository
-   variable `LAND_ON_GREEN` to `off`. Do not use a merge commit or a squash.
+   variable `LAND_ON_GREEN` to `off`. Dependabot pull requests
+   (`.github/dependabot.yml`) never land by themselves: `land.yml` skips a
+   `dependabot/` branch, and the owner reads and merges each one by hand.
+   Do not use a merge commit or a squash.
    `scripts/check-commit-range.sh` fails a pull request or a push that holds a
    merge commit, or a commit of more than 10 files or 300 lines. Thus
    `git commit --no-verify` does not get past the size limit.

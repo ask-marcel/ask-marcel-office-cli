@@ -1,0 +1,30 @@
+# .github/dependabot.yml - Dependabot proposes, a person lands (CONTRIBUTING.md, Landing a branch)
+#
+# Each week Dependabot opens pull requests for the Bun packages (bun.lock at the root, which holds
+# every workspace folder) and for the pinned actions of .github/workflows/. The minor and patch
+# updates of an ecosystem come in one grouped pull request; a major update comes alone. land.yml
+# skips a dependabot/ branch: the owner reads each pull request and merges it by hand.
+# The prefixes pass .githooks/commit-msg: Dependabot adds the colon and the subject.
+# scripts/check-dependabot.ts holds this file and the skip in land.yml.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      bun-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
