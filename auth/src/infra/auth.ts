@@ -949,6 +949,20 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
     });
 
+  // The status and the codes of the refusal, as the redemption names them. A
+  // refresh token past the end of its sign-in session is said as such.
+  const sharePointRefusal = (error: AuthError): Result<never, AuthError> => {
+    const detail = error.type === 'auth_failed' ? error.message : 'cancelled';
+    if (error.type === 'auth_failed' && error.cause === 'session_ended') {
+      return err({ type: 'auth_failed', message: sessionEndedMessage(`the SharePoint token (${detail})`), code: SECONDARY_TOKEN_UNAVAILABLE_CODE, cause: 'session_ended' });
+    }
+    return err({
+      type: 'auth_failed',
+      message: `No SharePoint token for this host (${detail}): the host may belong to another tenant, or its administrator may not allow this client.`,
+      code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
+    });
+  };
+
   // A token for one SharePoint host: the cache, then a redemption of the shared
   // refresh token for that host. Never a browser. The events name the tier, not
   // the host.
@@ -969,7 +983,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     if (savedMeanwhile !== undefined && savedMeanwhile !== dead) return ok(accessTokenUnsafe(savedMeanwhile));
     if (!holdsRefreshToken(current, 'sharepoint')) return noSharePointCredentials();
     const redeemed = await redeemRefreshToken(current.refresh_token, 'common', `https://${host}/.default offline_access`, 'sharepoint');
-    if (!redeemed.ok) return redeemed;
+    if (!redeemed.ok) return sharePointRefusal(redeemed.error);
     return keepSharePointToken(host, current.refresh_token, redeemed.value);
   };
 
@@ -1299,8 +1313,15 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     return oneRedemptionAtATime(async () => underLock('refresh', async () => redeemGuestToken(tenant, current)));
   };
 
+  const replaySharePoint = async (host: SharePointHost, refused: TokenFingerprint): Promise<Result<AccessToken, AuthError>> => {
+    const current = freshSharePointToken(await readCache(), host);
+    if (current !== undefined && (await notRefused(current, refused))) return ok(accessTokenUnsafe(current));
+    return oneRedemptionAtATime(async () => underLock('refresh', async () => redeemSharePointToken(host, current)));
+  };
+
   const replay = (request: TokenRequest, refused: TokenFingerprint): Promise<Result<AccessToken, AuthError>> => {
     if (request.tier === 'guest') return replayGuest(request.tenant, refused);
+    if (request.tier === 'sharepoint') return replaySharePoint(request.host, refused);
     if (request.tier === 'chatsvcagg') return replaySubstrate(chatsvcaggTier, chatsvcaggUnavailable, refused);
     if (request.tier === 'ic3') return replaySubstrate(ic3Tier, ic3Unavailable, refused);
     if (request.tier === 'elevated') return replayElevated(refused);
