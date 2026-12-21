@@ -148,10 +148,28 @@ describe('the sharepoint tier hands out a token for one SharePoint host', () => 
   it('refuses an answer token whose audience is not SharePoint, keeps nothing of it, and accepts the SharePoint audience forms', async () => {
     const fs = cacheHolding({});
     const graph = await ladderOn(fs, tokenEndpoint([tokenFor('https://graph.microsoft.com', 'graph')])).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    const message = graph.ok ? '' : JSON.stringify(graph.error);
+    expect(message).toContain('audience class another_audience');
+    for (const part of ['graph', 'microsoft.com', 'https', TENANT]) expect(message).not.toContain(part);
     expect(graph).toMatchObject({ ok: false, error: { type: 'auth_failed', code: 'secondary_token_unavailable', message: expect.stringContaining('unusable') } });
     expect(cacheOf(fs)['sharepoint_tokens']).toBeUndefined();
     expect(cacheOf(fs)['refresh_token']).toBe('rotated-1');
-    const forms = [`00000003-0000-0ff1-ce00-000000000000@${TENANT}`, `00000003-0000-0ff1-ce00-000000000000/contoso-my.sharepoint.com@${TENANT}`];
+    const refused: ReadonlyArray<[AccessToken, string, ReadonlyArray<string>]> = [
+      [tokenFor('https://contoso.sharepoint.com', 'site'), 'url_of_another_host', ['contoso', 'sharepoint.com', 'https']],
+      [tokenFor(`00000003-0000-0ff1-ce00-000000000000/contoso.sharepoint.com@${TENANT}`, 'site'), 'app_id_with_another_host', ['00000003', 'contoso', TENANT]],
+      [jwt({ exp: now() + 3600, tid: TENANT, name: 'no-audience' }), 'no_audience', [TENANT]],
+    ];
+    for (const [answer, audienceClass, parts] of refused) {
+      const result = await ladderOn(cacheHolding({}), tokenEndpoint([answer])).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+      const said = result.ok ? '' : JSON.stringify(result.error);
+      expect(said).toContain(`unusable token (audience class ${audienceClass})`);
+      for (const part of parts) expect(said).not.toContain(part);
+    }
+    const forms = [
+      '00000003-0000-0ff1-ce00-000000000000',
+      `00000003-0000-0ff1-ce00-000000000000@${TENANT}`,
+      `00000003-0000-0ff1-ce00-000000000000/contoso-my.sharepoint.com@${TENANT}`,
+    ];
     for (const aud of forms) {
       const minted = tokenFor(aud, 'minted');
       expect(await ladderOn(cacheHolding({}), tokenEndpoint([minted])).issueToken({ tier: 'sharepoint', host: ONEDRIVE })).toEqual(ok(minted));

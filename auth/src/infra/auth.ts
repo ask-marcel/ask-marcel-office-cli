@@ -484,14 +484,35 @@ const refusalCodes = async (res: Response): Promise<RefusalCodes> => {
   return { ...(error === undefined ? {} : { error }), ...(aadsts === undefined ? {} : { aadsts }) };
 };
 
-// The audiences a SharePoint token for `host` may carry: the URL of the host,
-// or the app id of SharePoint Online at a tenant, with the host or without it.
-// Anything else (a Graph token, a token of another host) is not kept. The live
-// probe of the redemption sets the form Entra really gives; change it here only.
+// The form of the audience of a SharePoint token for `host`, as a class from a
+// closed set: a refusal names the class, never the value (which holds a host or
+// a tenant id). The first four are the forms Entra may give for the SharePoint
+// resource of the host; any other is not kept. The live probe of the redemption
+// sets the form Entra really gives; change the accepted set here only.
 const SHAREPOINT_APP_ID = '00000003-0000-0ff1-ce00-000000000000';
-const isSharePointAudience = (aud: unknown, host: SharePointHost): boolean => {
-  if (typeof aud !== 'string') return false;
-  return aud === `https://${host}` || aud.startsWith(`${SHAREPOINT_APP_ID}@`) || aud.startsWith(`${SHAREPOINT_APP_ID}/${host}@`);
+type AudienceClass =
+  | 'url_of_the_host'
+  | 'app_id_alone'
+  | 'app_id_at_tenant'
+  | 'app_id_with_host_at_tenant'
+  | 'url_of_another_host'
+  | 'app_id_with_another_host'
+  | 'another_audience'
+  | 'no_audience';
+const ACCEPTED_AUDIENCES: ReadonlyArray<AudienceClass> = ['url_of_the_host', 'app_id_alone', 'app_id_at_tenant', 'app_id_with_host_at_tenant'];
+
+const appIdAudienceClass = (aud: string, host: SharePointHost): AudienceClass => {
+  if (aud === SHAREPOINT_APP_ID) return 'app_id_alone';
+  if (aud.startsWith(`${SHAREPOINT_APP_ID}@`)) return 'app_id_at_tenant';
+  if (aud.startsWith(`${SHAREPOINT_APP_ID}/${host}@`)) return 'app_id_with_host_at_tenant';
+  return aud.startsWith(`${SHAREPOINT_APP_ID}/`) ? 'app_id_with_another_host' : 'another_audience';
+};
+
+const audienceClass = (aud: unknown, host: SharePointHost): AudienceClass => {
+  if (typeof aud !== 'string') return 'no_audience';
+  if (aud === `https://${host}`) return 'url_of_the_host';
+  if (aud.startsWith(SHAREPOINT_APP_ID)) return appIdAudienceClass(aud, host);
+  return /^https:\/\/[a-z0-9-]+\.sharepoint\.com$/i.test(aud) ? 'url_of_another_host' : 'another_audience';
 };
 
 // The tier a redemption is for, named in its failure event. A guest call is
@@ -997,8 +1018,10 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const keepSharePointToken = async (host: SharePointHost, previous: string, redeemed: Redeemed): Promise<Result<AccessToken, AuthError>> => {
     const savedRefresh = await saveRotatedRefreshToken(previous, redeemed.refreshToken);
     if (!savedRefresh.ok) return savedRefresh;
-    if (!isSharePointAudience(decodeJwtPayload(redeemed.accessToken)['aud'], host)) {
-      return err({ type: 'auth_failed', message: 'The SharePoint redemption returned an unusable token, so it was not kept.', code: SECONDARY_TOKEN_UNAVAILABLE_CODE });
+    const audience = audienceClass(decodeJwtPayload(redeemed.accessToken)['aud'], host);
+    if (!ACCEPTED_AUDIENCES.includes(audience)) {
+      const message = `The SharePoint redemption returned an unusable token (audience class ${audience}), so it was not kept.`;
+      return err({ type: 'auth_failed', message, code: SECONDARY_TOKEN_UNAVAILABLE_CODE });
     }
     const latest = (await readCache()) ?? { access_token: '', expires_on: 0, refresh_token: '' };
     const entry = { access_token: redeemed.accessToken, expires_on: Math.floor(Date.now() / 1000) + redeemed.expiresIn };
