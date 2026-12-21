@@ -66,6 +66,10 @@ jobs:
           bun scripts/check-ci-matrix.ts --selftest
       - name: the workspace matrix covers every workspace folder (no folder goes ungated or unmutated)
         run: bun scripts/check-ci-matrix.ts
+      - name: required checks (host-ruleset.json requires exactly the checks this file reports, each from GitHub Actions; selftest first)
+        run: |
+          bun scripts/check-required-checks.ts --selftest
+          bun scripts/check-required-checks.ts
       - name: commit-msg hook selftest (a non-conventional header is rejected)
         run: bash scripts/commit-msg-selftest.sh
       - name: hooks check selftest (a clone whose core.hooksPath is not .githooks is reported)
