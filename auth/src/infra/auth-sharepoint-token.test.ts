@@ -3,6 +3,7 @@ import type { AccessToken } from '@ask-marcel/office-core/domain/access-token.ts
 import { accessTokenUnsafe } from '@ask-marcel/office-core/domain/access-token.ts';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import { sharePointHostUnsafe } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
+import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
 import type { FileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
 import { unsignedJwt } from '@ask-marcel/office-core/test-helpers/jwt.ts';
@@ -155,5 +156,113 @@ describe('the sharepoint tier hands out a token for one SharePoint host', () => 
       const minted = tokenFor(aud, 'minted');
       expect(await ladderOn(cacheHolding({}), tokenEndpoint([minted])).issueToken({ tier: 'sharepoint', host: ONEDRIVE })).toEqual(ok(minted));
     }
+  });
+});
+
+// A token endpoint that answers each redemption as `answer` says for its scope,
+// and records what it was sent.
+const endpointAnswering = (answer: (scope: string | null) => Response): FetchFn & { readonly redemptions: Redemption[] } => {
+  const recorder = tokenEndpoint([]);
+  const endpoint = async (url: string, init?: RequestInit): Promise<Response> => {
+    await recorder(url, init);
+    return answer(recorder.redemptions.at(-1)?.scope ?? null);
+  };
+  return Object.assign(endpoint, { redemptions: recorder.redemptions });
+};
+
+const refusal = (aadsts: string): Response =>
+  new Response(JSON.stringify({ error: 'invalid_grant', error_description: `${aadsts}: refused. Trace ID: 0f3c2a1b` }), { status: 400 });
+const LEAKED = 'eyJleaked-secret';
+const SESSION = JSON.stringify({ access_token: '', expires_on: 0, refresh_token: 'the-refresh-token' });
+const sessionOnDisk = (): FileSystemFake => {
+  const fs = createFileSystemFake();
+  fs.seed(CACHE_PATH, SESSION);
+  return fs;
+};
+
+describe('the sharepoint tier when no token can be had', () => {
+  it('reports a refused redemption as secondary_token_unavailable, names the status and the AADSTS code, and writes nothing', async () => {
+    const fs = sessionOnDisk();
+    const result = await ladderOn(
+      fs,
+      endpointAnswering(() => refusal('AADSTS65001'))
+    ).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    expect(result.ok ? '' : JSON.stringify(result.error)).toContain('AADSTS65001');
+    expect(result).toMatchObject({ ok: false, error: { type: 'auth_failed', code: 'secondary_token_unavailable', message: expect.stringContaining('400') } });
+    expect(fs.snapshot(CACHE_PATH)).toBe(SESSION);
+  });
+
+  it('a refused sharepoint redemption does not end the other tiers: the basic token still renews from the same refresh token', async () => {
+    const graph = tokenFor('https://graph.microsoft.com', 'basic');
+    const endpoint = endpointAnswering((scope) =>
+      scope?.includes('sharepoint') === true ? refusal('AADSTS65001') : new Response(JSON.stringify({ access_token: graph, expires_in: 3600 }), { status: 200 })
+    );
+    const ladder = ladderOn(sessionOnDisk(), endpoint);
+    await ladder.issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    expect(await ladder.issueToken({ tier: 'basic' })).toEqual(ok(graph));
+    expect(endpoint.redemptions.map((sent) => sent.refreshToken)).toEqual(['the-refresh-token', 'the-refresh-token']);
+  });
+
+  it('reports a refresh token past the end of the sign-in session as the end of the session', async () => {
+    const result = await ladderOn(
+      sessionOnDisk(),
+      endpointAnswering(() => refusal('AADSTS700084'))
+    ).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { type: 'auth_failed', code: 'secondary_token_unavailable', cause: 'session_ended', message: expect.stringContaining('The sign-in session ended') },
+    });
+  });
+
+  it('a 200 answer that is not a token names the status only, keeps the cache, and quotes nothing of the body in the result or the log', async () => {
+    const fs = sessionOnDisk();
+    const logger = createLoggerFake();
+    const page = `<html><body>Sign in again. access_token=${LEAKED}</body></html>`;
+    const result = await ladderOn(
+      fs,
+      endpointAnswering(() => new Response(page, { status: 200 })),
+      logger
+    ).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    expect(JSON.stringify([result, logger.calls])).not.toContain('leaked');
+    expect(result).toMatchObject({ ok: false, error: { code: 'secondary_token_unavailable', message: expect.stringContaining('refresh failed (200)') } });
+    expect(fs.snapshot(CACHE_PATH)).toBe(SESSION);
+  });
+});
+
+describe('the sharepoint tier replays a token a service refused', () => {
+  it('redeems past the refused token when the cache still holds it, and hands back a newer cached token with no request', async () => {
+    const refused = sharePointToken(ONEDRIVE, 'refused');
+    const minted = sharePointToken(ONEDRIVE, 'minted');
+    const fingerprint = await tokenFingerprint(refused);
+    const endpoint = tokenEndpoint([minted]);
+    const holdingRefused = cacheHolding({ sharepoint_tokens: { [ONEDRIVE]: { access_token: refused, expires_on: now() + 3600 } } });
+    expect(await ladderOn(holdingRefused, endpoint).issueToken({ tier: 'sharepoint', host: ONEDRIVE }, fingerprint)).toEqual(ok(minted));
+    expect(endpoint.redemptions).toHaveLength(1);
+
+    const newer = sharePointToken(ONEDRIVE, 'newer');
+    const holdingNewer = cacheHolding({ sharepoint_tokens: { [ONEDRIVE]: { access_token: newer, expires_on: now() + 3600 } } });
+    expect(await ladderOn(holdingNewer, unreachable).issueToken({ tier: 'sharepoint', host: ONEDRIVE }, fingerprint)).toEqual(ok(newer));
+  });
+
+  // Rule 27: the events name the tier, never the host, a token or the refresh token.
+  it('logs no token, no refresh token and no host in any of its events', async () => {
+    const logger = createLoggerFake();
+    const cached = sharePointToken(ONEDRIVE, 'cached');
+    const minted = sharePointToken(SITE, 'minted');
+    await ladderOn(cacheHolding({ sharepoint_tokens: { [ONEDRIVE]: { access_token: cached, expires_on: now() + 3600 } } }), unreachable, logger).issueToken({
+      tier: 'sharepoint',
+      host: ONEDRIVE,
+    });
+    await ladderOn(cacheHolding({}), tokenEndpoint([minted]), logger).issueToken({ tier: 'sharepoint', host: SITE });
+    await ladderOn(cacheHolding({}), tokenEndpoint([minted]), logger).issueToken({ tier: 'sharepoint', host: SITE }, await tokenFingerprint(cached));
+    await ladderOn(
+      sessionOnDisk(),
+      endpointAnswering(() => refusal('AADSTS65001')),
+      logger
+    ).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    await ladderOn(cacheHolding({ refresh_token: '' }), unreachable, logger).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    const events = JSON.stringify(logger.calls);
+    expect(logger.calls.length).toBeGreaterThan(4);
+    for (const secret of ['eyJ', 'the-refresh-token', 'rotated-', 'contoso', 'sharepoint.com']) expect(events).not.toContain(secret);
   });
 });
