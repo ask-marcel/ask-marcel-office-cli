@@ -19,6 +19,9 @@
 
 set -euo pipefail
 
+# A hook or an alias hands git its repository (GIT_DIR and the rest, one name per line); the self-test must never act on it.
+unset $(git rev-parse --local-env-vars)
+
 here=$(cd "$(dirname "$0")" && pwd)
 hook="$here/../.githooks/commit-msg"
 failures=0
@@ -76,8 +79,22 @@ commit 'wip half done'
 range_expect pass 'pushed range of clean headers' 'HEAD~2..HEAD~1'
 range_expect fail 'pushed range holding one bad header' 'HEAD~2..HEAD'
 
+# A run from a hook or an alias (GIT_DIR set): a child run on a throwaway victim must leave it as it was.
+if [ -z "${COMMIT_MSG_SELFTEST_CHILD:-}" ]; then
+  # A worktree's git dir does not end in /.git, which is what lets a stray git init mark it bare.
+  git init -q --separate-git-dir "$work/victim-git" "$work/victim"
+  before=$(cat "$work/victim-git/config" "$work/victim-git/HEAD"; find "$work/victim-git/refs")
+  COMMIT_MSG_SELFTEST_CHILD=1 GIT_DIR="$work/victim-git" bash "$here/commit-msg-selftest.sh" > /dev/null 2>&1 || true
+  if [ "$before" = "$(cat "$work/victim-git/config" "$work/victim-git/HEAD"; find "$work/victim-git/refs")" ]; then
+    echo "  ok    a run with GIT_DIR set leaves the surrounding repository alone"
+  else
+    echo "  FAIL  a run with GIT_DIR set changed the surrounding repository"
+    failures=$((failures + 1))
+  fi
+fi
+
 if [ "$failures" -ne 0 ]; then
   echo "commit-msg selftest: ${failures} case(s) failed" >&2
   exit 1
 fi
-echo "commit-msg selftest: all cases passed"
+echo "commit-msg selftest: all cases passed (a run with GIT_DIR set leaves the surrounding repository alone)"

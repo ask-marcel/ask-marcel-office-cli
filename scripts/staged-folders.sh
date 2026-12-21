@@ -57,6 +57,8 @@ dispatch() {
 
 selftest() {
   local folders status=0
+  # A hook or an alias hands git its repository (GIT_DIR and the rest, one name per line); the self-test must never act on it.
+  unset $(git rev-parse --local-env-vars)
   folders=$'core\nauth\nread\nwrite'
   # expect <label> <expected, space-separated> <staged paths, space-separated>
   expect() {
@@ -98,8 +100,22 @@ selftest() {
   }
   expect_move 'a move out of the root src into core runs the root and every folder' '. core auth read write' 'src/x.ts' 'core/src/x.ts'
   expect_move 'a move from read to write runs both' 'read write' 'read/src/a.ts' 'write/src/a.ts'
+  # A run from a hook or an alias (GIT_DIR set): a child run on a throwaway victim must leave it as it was.
+  if [ -z "${STAGED_FOLDERS_SELFTEST_CHILD:-}" ]; then
+    local tmp before
+    tmp=$(mktemp -d)
+    # A worktree's git dir does not end in /.git, which is what lets a stray git init mark it bare.
+    git init -q --separate-git-dir "$tmp/victim-git" "$tmp/victim"
+    before=$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")
+    STAGED_FOLDERS_SELFTEST_CHILD=1 GIT_DIR="$tmp/victim-git" bash "$0" --selftest > /dev/null 2>&1 || true
+    if [ "$before" != "$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")" ]; then
+      echo "staged-folders: SELFTEST FAILED, a run with GIT_DIR set changed the surrounding repository" >&2
+      status=1
+    fi
+    rm -rf "$tmp"
+  fi
   if [ "$status" -eq 0 ]; then
-    echo "staged-folders: selftest passed (a folder, two folders, core, a shared config, the root and both sides of a move each dispatch as promised)."
+    echo "staged-folders: selftest passed (a folder, two folders, core, a shared config, the root and both sides of a move each dispatch as promised; a run with GIT_DIR set leaves the surrounding repository alone)."
   fi
   return "$status"
 }

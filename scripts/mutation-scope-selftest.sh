@@ -22,6 +22,9 @@
 
 set -euo pipefail
 
+# A hook or an alias hands git its repository (GIT_DIR and the rest, one name per line); the self-test must never act on it.
+unset $(git rev-parse --local-env-vars)
+
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/mutation-scope.sh
 . "$here/mutation-scope.sh"
@@ -196,8 +199,17 @@ status=0
 PATH="$work/bin:$PATH" MUTATE_NO_FETCH=1 BASE=HEAD~2 SHARD_INDEX=2 SHARD_COUNT=2 bash "$here/mutate-changed.sh" > /dev/null 2>&1 || status=$?
 expect 'mutate:changed fails on a bad shard setting' 'failed' "$([ "$status" -ne 0 ] && echo failed || echo passed)"
 
+# A run from a hook or an alias (GIT_DIR set): a child run on a throwaway victim must leave it as it was.
+if [ -z "${MUTATION_SCOPE_SELFTEST_CHILD:-}" ]; then
+  # A worktree's git dir does not end in /.git, which is what lets a stray git init mark it bare.
+  git init -q --separate-git-dir "$work/victim-git" "$work/victim"
+  before=$(cat "$work/victim-git/config" "$work/victim-git/HEAD"; find "$work/victim-git/refs")
+  MUTATION_SCOPE_SELFTEST_CHILD=1 GIT_DIR="$work/victim-git" bash "$here/mutation-scope-selftest.sh" > /dev/null 2>&1 || true
+  expect 'a run with GIT_DIR set leaves the surrounding repository alone' "$before" "$(cat "$work/victim-git/config" "$work/victim-git/HEAD"; find "$work/victim-git/refs")"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "mutation-scope selftest: ${failures} case(s) failed" >&2
   exit 1
 fi
-echo "mutation-scope selftest: passed"
+echo "mutation-scope selftest: passed (a run with GIT_DIR set leaves the surrounding repository alone)"
