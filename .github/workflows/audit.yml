@@ -1,0 +1,39 @@
+# .github/workflows/audit.yml - the daily watchdog of the dependencies and of the GitHub settings
+# (atelier references/workflow.md, Dependency scanning and Branch lifecycle). Not a merge gate: a
+# new advisory in a dependency that nobody touched, or a setting changed by hand on GitHub, shows
+# up in no pull request, so this runs each day and can be started by hand.
+#
+# Adapted from the atelier asset and from the sister repository's audit.yml. The audit job runs
+# the same audit as the gates job of ci.yml, on the locked tree. The settings job runs
+# check-host.py exactly as branches.yml runs it; branches.yml itself (the branch age) is started by
+# hand only. The two are separate jobs, so a red audit still shows the state of the settings.
+# Actions are pinned at a full commit SHA, as in ci.yml (scripts/check-action-pins.ts).
+# scripts/check-audit-workflow.ts holds this shape.
+name: audit
+on:
+  schedule:
+    - cron: '0 6 * * *' # each day: new advisories in untouched dependencies, and drifted settings
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile # also fails on lockfile drift
+      - run: bun audit --audit-level=high
+  settings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: main is the default branch and protected, merges rebase only (rule 38)
+        env:
+          # The default token first. If GitHub hides a setting from it, the check fails with
+          # exit 2 and names the setting; then a read-only fine-grained token goes here.
+          GH_TOKEN: ${{ github.token }}
+          RULESET: scripts/host-ruleset.json
+        run: python3 scripts/check-host.py

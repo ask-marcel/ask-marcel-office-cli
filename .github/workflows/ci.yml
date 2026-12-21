@@ -70,6 +70,10 @@ jobs:
         run: |
           bun scripts/check-required-checks.ts --selftest
           bun scripts/check-required-checks.ts
+      - name: audit workflow (audit.yml audits the dependencies and checks the GitHub settings each day, read-only; selftest first)
+        run: |
+          bun scripts/check-audit-workflow.ts --selftest
+          bun scripts/check-audit-workflow.ts
       - name: action pins (every uses of every workflow is a full commit SHA or a local action; selftest first)
         run: |
           bun scripts/check-action-pins.ts --selftest

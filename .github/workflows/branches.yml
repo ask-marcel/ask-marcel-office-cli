@@ -1,12 +1,13 @@
 # .github/workflows/branches.yml - the branch watchdog (hard rule 38; atelier
 # references/workflow.md, Branch lifecycle). Not a merge gate: a branch goes
-# stale while nobody pushes to it, so this runs on a schedule and fails when a
-# branch whose work already landed is still on the remote, or one has stayed off
-# the trunk for more than a day. Delete or land what it lists. The second step
-# checks the host itself: main the default branch and protected against deletion,
-# force pushes and merge commits, merges by rebase only, head branches deleted on
-# merge (check-host.py; the owner sets them by hand, CONTRIBUTING.md, Landing a
-# branch).
+# stale while nobody pushes to it. This runs only when started by hand (its
+# schedule was removed on 2026-11-22) and fails when a branch whose work already
+# landed is still on the remote, or one has stayed off the trunk for more than a
+# day. Delete or land what it lists. The second step checks the host itself: main
+# the default branch and protected against deletion, force pushes and merge
+# commits, merges by rebase only, head branches deleted on merge (check-host.py;
+# the owner sets them by hand, CONTRIBUTING.md, Landing a branch). audit.yml runs
+# the same host check each day.
 #
 # Adapted from the atelier asset: actions/checkout stays on v4, as in ci.yml.
 name: branches

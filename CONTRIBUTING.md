@@ -151,11 +151,14 @@ not pinned at a full commit SHA (`scripts/check-action-pins.ts`): a tag can
 move, a SHA cannot. Write the release in a comment after the SHA
 (`# v4.4.0`), and keep the same major when you raise a pin.
 
-`.github/workflows/branches.yml` runs each day. It is not a merge gate.
-`scripts/check-branches.sh` fails on a branch that has landed but is still on
-the remote, or on a branch that is more than one day old.
-`scripts/check-host.py` fails when the settings of the repository change (see
-[Landing a branch](#landing-a-branch)).
+`.github/workflows/audit.yml` runs each day, and `.github/workflows/branches.yml`
+runs when you start it by hand. They are not merge gates. `audit.yml` runs
+`bun audit --audit-level=high` on the locked tree, and
+`scripts/check-host.py`, which fails when the settings of the repository change
+(see [Landing a branch](#landing-a-branch)). `branches.yml` runs
+`scripts/check-branches.sh`, which fails on a branch that has landed but is
+still on the remote, or on a branch that is more than one day old, and then
+`check-host.py` too.
 
 ## Landing a branch
 
@@ -186,7 +189,7 @@ the remote, or on a branch that is more than one day old.
    of that tree.
 
 The maintainer sets these repository settings by hand, one time.
-`check-host.py` reads them each day:
+`check-host.py` reads them each day (`audit.yml`):
 
 - The default branch is `main`.
 - Merge commits and squash merges are off, and rebase merges are on.
