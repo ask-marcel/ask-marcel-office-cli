@@ -2,6 +2,8 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { TokenInfo, TokenReport, TokenReportError, TokenTierInfo } from '../ports/token-report.ts';
 import type { SessionReport } from './session-report.ts';
+import type { SharePointStatus } from './sharepoint-status.ts';
+import { sharePointStatus } from './sharepoint-status.ts';
 import { sessionHasEnded, sessionReport } from './session-report.ts';
 import type { OptionalTier } from './token-tier-capability.ts';
 import { TIER_CAPABILITY } from './token-tier-capability.ts';
@@ -36,6 +38,7 @@ type StatusReport = {
   readonly elevated: StatusTier;
   readonly chatsvcagg: StatusTier;
   readonly ic3: StatusTier;
+  readonly sharepoint: SharePointStatus;
   // Only if the cache holds the refresh token, never the token or a part of it.
   readonly refreshToken: 'cached' | 'missing';
   readonly session: SessionReport;
@@ -75,6 +78,7 @@ const execute = async (source: TokenReport): Promise<Result<StatusReport, TokenR
     elevated: withReads(info.value.elevated, 'elevated'),
     chatsvcagg: withReads(info.value.chatsvcagg, 'chatsvcagg'),
     ic3: withReads(info.value.ic3, 'ic3'),
+    sharepoint: sharePointStatus(info.value),
     refreshToken: info.value.refreshTokenCached ? 'cached' : 'missing',
     session: sessionReport(info.value.session),
     hint: routeOf(info.value).hint,

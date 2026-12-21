@@ -6,7 +6,8 @@
 // Shared by `login` (which lists them per available / missing tier) and
 // `status` (which attaches one to each tier block). It lives here rather
 // than in either command because two commands describing the same four tiers
-// differently would be a bug the type system cannot catch.
+// differently would be a bug the type system cannot catch. `sharepoint` is shown
+// by `status` only: `login` knows no host, so it is not an optional tier.
 //
 // Deliberately hardcoded rather than derived from the command registry: these
 // describe the TIERS, which change far more rarely than the commands behind
@@ -20,6 +21,7 @@ const TIER_CAPABILITY: Readonly<Record<string, string>> = {
   elevated: 'file version history, Teams chat list',
   chatsvcagg: 'Teams chat message content',
   ic3: 'Teams chat history',
+  sharepoint: 'Teams meeting transcripts, from the recording file',
 };
 
 const OPTIONAL_TIERS = ['elevated', 'chatsvcagg', 'ic3'] as const;
