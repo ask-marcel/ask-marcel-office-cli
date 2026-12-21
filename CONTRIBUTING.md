@@ -193,7 +193,8 @@ The maintainer sets these repository settings by hand, one time.
   pull request needs no approving review while the repository has one
   maintainer; raise `required_approving_review_count` when a second one joins.
   A new or renamed CI job changes the names of the checks: change the file in
-  the same commit.
+  the same commit. `scripts/check-required-checks.ts` (in `gates`) fails when
+  the required checks and the checks of `ci.yml` differ.
 
 ## The docs
 
