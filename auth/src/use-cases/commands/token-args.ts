@@ -1,5 +1,6 @@
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import { parseSharePointHost } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import { tenantId } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { parseTokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
@@ -13,21 +14,18 @@ type TokenFailureLine = { readonly errorCode: string; readonly tier: TokenTier |
 
 type TokenArgs = { readonly request: TokenRequest; readonly rejected?: TokenFingerprint };
 
-type Flag = '--tier' | '--tenant' | '--reject';
+type Flag = '--tier' | '--tenant' | '--host' | '--reject';
 
-// The helper does not take the sharepoint tier from a caller yet.
-type AskedTier = Exclude<TokenTier, 'sharepoint'>;
-
-const TIERS: ReadonlyArray<AskedTier> = ['basic', 'elevated', 'chatsvcagg', 'ic3', 'guest'];
-const FLAGS: ReadonlyArray<Flag> = ['--tier', '--tenant', '--reject'];
+const TIERS: ReadonlyArray<TokenTier> = ['basic', 'elevated', 'chatsvcagg', 'ic3', 'guest', 'sharepoint'];
+const FLAGS: ReadonlyArray<Flag> = ['--tier', '--tenant', '--host', '--reject'];
 
 // No message echoes what the caller passed: a bearer pasted where a fingerprint
 // belongs would otherwise land on stdout in a failure line.
-const FLAGS_MESSAGE = 'The token helper takes --tier, --tenant and --reject, each at most once and each followed by its value.';
+const FLAGS_MESSAGE = 'The token helper takes --tier, --tenant, --host and --reject, each at most once and each followed by its value.';
 const TIER_MESSAGE = `--tier must be one of: ${TIERS.join(', ')}.`;
 const REJECT_MESSAGE = '--reject must be the fingerprint of the refused token: its SHA-256 as 64 lowercase hex digits.';
 const USAGE_REMEDY =
-  'Call it as `{auth-bin} token --tier <basic|elevated|chatsvcagg|ic3|guest> [--tenant <guid>] [--reject <fingerprint>]`; --tenant goes with the guest tier only.';
+  'Call it as `{auth-bin} token --tier <basic|elevated|chatsvcagg|ic3|guest|sharepoint> [--tenant <guid>] [--host <host>] [--reject <fingerprint>]`; --tenant goes with the guest tier only, --host with the sharepoint tier only.';
 
 const invalid = (message: string, tier: TokenTier | null): Result<never, TokenFailureLine> => err({ errorCode: 'invalid_arguments', tier, message, remedy: USAGE_REMEDY });
 
@@ -45,13 +43,28 @@ const readFlags = (argv: ReadonlyArray<string>): Partial<Record<Flag, string>> |
   return flags;
 };
 
-// A guest token comes from a partner tenant's authority, so that tier and only
-// that tier names one.
-const requestFor = (tier: AskedTier, tenant: string | undefined): Result<TokenRequest, string> => {
-  if (tier !== 'guest') return tenant === undefined ? ok({ tier }) : err('--tenant goes with the guest tier only.');
+const guestRequest = (tenant: string | undefined): Result<TokenRequest, string> => {
   if (tenant === undefined) return err('The guest tier needs --tenant <guid>, the partner tenant that issues the token.');
   const id = tenantId(tenant);
-  return id.ok ? ok({ tier, tenant: id.value }) : err('--tenant must be a tenant GUID (8-4-4-4-12 hex digits).');
+  return id.ok ? ok({ tier: 'guest', tenant: id.value }) : err('--tenant must be a tenant GUID (8-4-4-4-12 hex digits).');
+};
+
+const sharePointRequest = (host: string | undefined): Result<TokenRequest, string> => {
+  if (host === undefined) return err('The sharepoint tier needs --host <host>, the SharePoint host of the file (for example contoso-my.sharepoint.com).');
+  const parsed = parseSharePointHost(host);
+  return parsed.ok ? ok({ tier: 'sharepoint', host: parsed.value }) : err('--host must be a SharePoint host: one name, then .sharepoint.com, with no port and no path.');
+};
+
+// A guest token comes from a partner tenant's authority, and a SharePoint token
+// is good for one host: each of the two tiers, and only that tier, names its own.
+const requestFor = (tier: TokenTier, flags: Partial<Record<Flag, string>>): Result<TokenRequest, string> => {
+  const tenant = flags['--tenant'];
+  const host = flags['--host'];
+  if (tier !== 'guest' && tenant !== undefined) return err('--tenant goes with the guest tier only.');
+  if (tier !== 'sharepoint' && host !== undefined) return err('--host goes with the sharepoint tier only.');
+  if (tier === 'guest') return guestRequest(tenant);
+  if (tier === 'sharepoint') return sharePointRequest(host);
+  return ok({ tier });
 };
 
 const parseTokenArgs = (argv: ReadonlyArray<string>): Result<TokenArgs, TokenFailureLine> => {
@@ -59,7 +72,7 @@ const parseTokenArgs = (argv: ReadonlyArray<string>): Result<TokenArgs, TokenFai
   if (flags === undefined) return invalid(FLAGS_MESSAGE, null);
   const tier = TIERS.find((known) => known === flags['--tier']);
   if (tier === undefined) return invalid(TIER_MESSAGE, null);
-  const request = requestFor(tier, flags['--tenant']);
+  const request = requestFor(tier, flags);
   if (!request.ok) return invalid(request.error, tier);
   const raw = flags['--reject'];
   if (raw === undefined) return ok({ request: request.value });

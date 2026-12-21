@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { accessTokenUnsafe } from '@ask-marcel/office-core/domain/access-token.ts';
+import { sharePointHostUnsafe } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import { tenantIdUnsafe } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { parseTokenArgs } from './token-args.ts';
 
 const GUID = '8f2c1a4e-3b6d-4c9a-9e1f-2a7b5c8d0e3f';
+const ONEDRIVE = 'contoso-my.sharepoint.com';
 const TOKEN = accessTokenUnsafe(`${btoa(JSON.stringify({ alg: 'RS256' }))}.${btoa(JSON.stringify({ exp: 1_900_000_000, aud: 'https://graph.microsoft.com' }))}.sig`);
 
 const argsFor = (argv: ReadonlyArray<string>): ReturnType<typeof parseTokenArgs> => parseTokenArgs(argv);
@@ -23,17 +25,28 @@ describe('token helper: what a caller asks for', () => {
     expect(argsFor(['--reject', fingerprint, '--tier', 'chatsvcagg'])).toEqual({ ok: true, value: { request: { tier: 'chatsvcagg' }, rejected: fingerprint } });
   });
 
+  it('a caller asking for the sharepoint tier of a host gets the request for that host', () => {
+    expect(argsFor(['--tier', 'sharepoint', '--host', ONEDRIVE])).toEqual({ ok: true, value: { request: { tier: 'sharepoint', host: sharePointHostUnsafe(ONEDRIVE) } } });
+  });
+
+  it('a caller replaying a refused sharepoint token passes its fingerprint with the host, in any argument order', async () => {
+    const fingerprint = await tokenFingerprint(TOKEN);
+    const request = { tier: 'sharepoint', host: sharePointHostUnsafe(ONEDRIVE) } as const;
+    expect(argsFor(['--reject', fingerprint, '--host', ONEDRIVE, '--tier', 'sharepoint'])).toEqual({ ok: true, value: { request, rejected: fingerprint } });
+    expect(argsFor(['--host', ONEDRIVE, '--tier', 'sharepoint', '--reject', fingerprint])).toEqual({ ok: true, value: { request, rejected: fingerprint } });
+  });
+
   const refused = (argv: ReadonlyArray<string>): { errorCode: string; tier: string | null; message: string; remedy: string } => {
     const args = argsFor(argv);
     if (args.ok) throw new Error('expected the arguments to be refused');
     return args.error;
   };
 
-  it('refuses a call with no tier, naming the five tiers it accepts', () => {
+  it('refuses a call with no tier, naming the six tiers it accepts', () => {
     const line = refused([]);
     expect(line.errorCode).toBe('invalid_arguments');
     expect(line.tier).toBeNull();
-    expect(line.message).toContain('basic, elevated, chatsvcagg, ic3, guest');
+    expect(line.message).toContain('basic, elevated, chatsvcagg, ic3, guest, sharepoint');
     expect(line.remedy).toContain('--tier');
   });
 
@@ -67,6 +80,28 @@ describe('token helper: what a caller asks for', () => {
     expect(line).toMatchObject({ errorCode: 'invalid_arguments', tier: 'guest' });
     expect(line.message).toContain('GUID');
     expect(JSON.stringify(line)).not.toContain('contoso');
+  });
+
+  it('refuses a sharepoint request that names no host', () => {
+    const line = refused(['--tier', 'sharepoint']);
+    expect(line).toMatchObject({ errorCode: 'invalid_arguments', tier: 'sharepoint' });
+    expect(line.message).toContain('needs --host');
+  });
+
+  it('refuses a host on a tier other than sharepoint, and a tenant on the sharepoint tier', () => {
+    const hostOnBasic = refused(['--tier', 'basic', '--host', ONEDRIVE]);
+    expect(hostOnBasic).toMatchObject({ errorCode: 'invalid_arguments', tier: 'basic' });
+    expect(hostOnBasic.message).toContain('sharepoint tier only');
+    const tenantOnSharePoint = refused(['--tier', 'sharepoint', '--host', ONEDRIVE, '--tenant', GUID]);
+    expect(tenantOnSharePoint).toMatchObject({ errorCode: 'invalid_arguments', tier: 'sharepoint' });
+    expect(tenantOnSharePoint.message).toContain('guest tier only');
+  });
+
+  it('refuses a host that is not a SharePoint host without echoing it', () => {
+    const line = refused(['--tier', 'sharepoint', '--host', 'graph.microsoft.com/evil']);
+    expect(line).toMatchObject({ errorCode: 'invalid_arguments', tier: 'sharepoint' });
+    expect(line.message).toContain('SharePoint host');
+    expect(JSON.stringify(line)).not.toContain('graph.microsoft.com');
   });
 
   // A caller that pastes the bearer where the fingerprint goes must not see it
