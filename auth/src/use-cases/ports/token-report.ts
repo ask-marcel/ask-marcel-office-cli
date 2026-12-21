@@ -62,6 +62,13 @@ type TokenInfo = {
    */
   readonly chatsvcagg: TokenTierInfo;
   readonly ic3: TokenTierInfo;
+  /**
+   * The SharePoint token of each host the cache holds, keyed by host and sorted
+   * by host. Absent when the cache holds none, the normal state until a command
+   * first reads a file on a host. An unavailable host carries no `reason`:
+   * `status` writes its own.
+   */
+  readonly sharepoint?: Readonly<Record<string, TokenTierInfo>>;
 };
 
 // The report reads only the token cache, so nothing can cancel it. Its one error

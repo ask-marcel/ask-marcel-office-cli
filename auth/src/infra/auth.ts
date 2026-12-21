@@ -4,6 +4,7 @@ import { decodeJwtPayload } from '@ask-marcel/office-core/domain/jwt-utils.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { SharePointHost } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
+import { parseSharePointHost } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import type { TenantId } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
@@ -963,6 +964,27 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     return entry.access_token;
   };
 
+  // The status report of each cached SharePoint host, sorted by host. A key that
+  // is not a SharePoint host (a hand-edited cache) is not reported, so the report
+  // carries no free text. The reason of an unavailable host is status's own text.
+  const isCachedHost = (key: string): boolean => {
+    const parsed = parseSharePointHost(key);
+    return parsed.ok && parsed.value === key;
+  };
+
+  const sharePointHostInfo = (entry: { access_token: string; expires_on: number } | undefined, refresh: TokenTierInfo['refresh']): TokenTierInfo => {
+    const expiresInSeconds = typeof entry?.expires_on === 'number' ? Math.floor(entry.expires_on - Date.now() / 1000) : undefined;
+    const available = Boolean(entry?.access_token) && (expiresInSeconds ?? 0) > ELEVATED_BUFFER_SECONDS;
+    return { available, expiresInSeconds, scopes: decodeScopes(entry?.access_token), refresh };
+  };
+
+  const sharePointReport = (cached: CachedToken | null, refresh: TokenTierInfo['refresh']): Pick<TokenInfo, 'sharepoint'> => {
+    const slot = cached?.sharepoint_tokens ?? {};
+    const hosts = Object.keys(slot).filter(isCachedHost).toSorted();
+    if (hosts.length === 0) return {};
+    return { sharepoint: Object.fromEntries(hosts.map((host) => [host, sharePointHostInfo(slot[host], refresh)])) };
+  };
+
   const noSharePointCredentials = (): Result<never, AuthError> =>
     err({
       type: 'auth_failed',
@@ -1272,6 +1294,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       elevated: buildTier(await getCachedElevatedInfo(), ELEVATED_ROUTE),
       chatsvcagg: buildTier(await getCachedChatsvcaggInfo(), route),
       ic3: buildTier(await getCachedIc3Info(), route),
+      ...sharePointReport(await readCache(), route.refresh),
     });
   };
 

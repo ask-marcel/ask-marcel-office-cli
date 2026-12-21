@@ -284,3 +284,41 @@ describe('the sharepoint tier replays a token a service refused', () => {
     for (const secret of ['eyJ', 'the-refresh-token', 'rotated-', 'contoso', 'sharepoint.com']) expect(events).not.toContain(secret);
   });
 });
+
+describe('the token report lists the cached SharePoint tokens, one per host', () => {
+  const FABRIKAM = 'fabrikam-my.sharepoint.com';
+  const basic = (): AccessToken => tokenFor('https://graph.microsoft.com', 'basic');
+  const hostToken = (host: string, expiresOn: number): { access_token: string; expires_on: number } => ({
+    access_token: jwt({ exp: expiresOn, aud: `https://${host}`, scp: 'AllSites.Read', tid: TENANT }),
+    expires_on: expiresOn,
+  });
+
+  it('reports each cached host from the cache alone, sorted by host, fresh or expired, and logs no host', async () => {
+    const fs = cacheHolding({ access_token: basic(), sharepoint_tokens: { [FABRIKAM]: hostToken(FABRIKAM, now() - 600), [ONEDRIVE]: hostToken(ONEDRIVE, now() + 3600) } });
+    const endpoint = tokenEndpoint([]);
+    const logger = createLoggerFake();
+    const report = await ladderOn(fs, endpoint, logger).getTokenInfo();
+    expect(JSON.stringify(logger.calls)).not.toContain('contoso');
+    expect(JSON.stringify(logger.calls)).not.toContain('fabrikam');
+    expect(endpoint.redemptions).toEqual([]);
+    const hosts = report.ok ? report.value.sharepoint : undefined;
+    expect(Object.keys(hosts ?? {})).toEqual([ONEDRIVE, FABRIKAM]);
+    expect(hosts?.[ONEDRIVE]).toEqual({ available: true, expiresInSeconds: expect.any(Number), scopes: ['AllSites.Read'], refresh: 'automatic' });
+    expect(hosts?.[FABRIKAM]).toMatchObject({ available: false, scopes: ['AllSites.Read'], refresh: 'automatic' });
+    expect(hosts?.[FABRIKAM]?.expiresInSeconds).toBeLessThan(0);
+  });
+
+  it('reports no cache key that is not a SharePoint host, and has no sharepoint member when no host is cached', async () => {
+    const odd = {
+      'evil.example': hostToken('evil.example', now() + 3600),
+      'contoso.sharepoint.com:443': hostToken(SITE, now() + 3600),
+      'Contoso.sharepoint.com': hostToken(SITE, now() + 3600),
+      [SITE]: hostToken(SITE, now() + 3600),
+    };
+    const listed = await ladderOn(cacheHolding({ access_token: basic(), sharepoint_tokens: odd }), unreachable).getTokenInfo();
+    expect(Object.keys((listed.ok ? listed.value.sharepoint : undefined) ?? {})).toEqual([SITE]);
+    const cold = await ladderOn(cacheHolding({ access_token: basic() }), unreachable).getTokenInfo();
+    expect(cold.ok && Object.hasOwn(cold.value, 'sharepoint')).toBe(false);
+    expect(cold.ok).toBe(true);
+  });
+});
