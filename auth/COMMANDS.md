@@ -15,7 +15,7 @@ The auth package has no Microsoft Graph command. It signs you in for `@ask-marce
 | `ask-marcel-office-auth login` | Authenticate against Microsoft Graph using the Teams web client (cached token → refresh → browser fallback). |
 | `ask-marcel-office-auth logout` | Clear the cached tokens and the browser profile so the next command forces a fresh sign-in. |
 | `ask-marcel-office-auth mcp` | Start the Model Context Protocol server of the auth package over stdio. |
-| `ask-marcel-office-auth status` | Show the four cached tokens (basic, elevated, chatsvcagg and ic3). |
+| `ask-marcel-office-auth status` | Show the four cached tokens (basic, elevated, chatsvcagg and ic3) and the SharePoint token of each host. |
 
 <!-- AUTO-GENERATED-LIFECYCLE:END -->
 
