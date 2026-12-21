@@ -3,6 +3,7 @@ import { accessToken, accessTokenUnsafe, SUBSTRATE_AUDIENCE } from '@ask-marcel/
 import { decodeJwtPayload } from '@ask-marcel/office-core/domain/jwt-utils.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import type { SharePointHost } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import type { TenantId } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
@@ -81,6 +82,14 @@ type CachedToken = {
    * shared RT slot is correct and per-tenant RT chains are not needed).
    */
   guest_tokens?: Partial<Record<string, { access_token: string; expires_on: number }>>;
+  /**
+   * SharePoint tokens, keyed by the SharePoint host they are good for
+   * (`contoso-my.sharepoint.com` for a OneDrive, `contoso.sharepoint.com` for a
+   * team site): the transcript of a meeting is read from its recording file,
+   * which sits on one of the two. Same shared refresh token as the other tiers,
+   * and the same `Object.hasOwn` read as `guest_tokens`.
+   */
+  sharepoint_tokens?: Partial<Record<string, { access_token: string; expires_on: number }>>;
   /**
    * The time (seconds since the epoch) of the browser sign-in that gave the
    * refresh token. Entra stops that refresh token about 24 hours later
@@ -475,9 +484,19 @@ const refusalCodes = async (res: Response): Promise<RefusalCodes> => {
   return { ...(error === undefined ? {} : { error }), ...(aadsts === undefined ? {} : { aadsts }) };
 };
 
+// The audiences a SharePoint token for `host` may carry: the URL of the host,
+// or the app id of SharePoint Online at a tenant, with the host or without it.
+// Anything else (a Graph token, a token of another host) is not kept. The live
+// probe of the redemption sets the form Entra really gives; change it here only.
+const SHAREPOINT_APP_ID = '00000003-0000-0ff1-ce00-000000000000';
+const isSharePointAudience = (aud: unknown, host: SharePointHost): boolean => {
+  if (typeof aud !== 'string') return false;
+  return aud === `https://${host}` || aud.startsWith(`${SHAREPOINT_APP_ID}@`) || aud.startsWith(`${SHAREPOINT_APP_ID}/${host}@`);
+};
+
 // The tier a redemption is for, named in its failure event. A guest call is
 // named `guest`, never by its tenant.
-type RedemptionTier = 'basic' | 'chatsvcagg' | 'ic3' | 'guest';
+type RedemptionTier = 'basic' | 'chatsvcagg' | 'ic3' | 'guest' | 'sharepoint';
 const substrateTierOf = (resource: string): RedemptionTier => (resource === IC3_RESOURCE ? 'ic3' : 'chatsvcagg');
 
 // The rungs of the ladder that need a browser. auth-browser.ts supplies them to
@@ -913,6 +932,68 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
     });
 
+  // `Object.hasOwn`, as for a guest token: the host comes from the caller.
+  const freshSharePointToken = (cached: CachedToken | null, host: SharePointHost): string | undefined => {
+    const slot = cached?.sharepoint_tokens;
+    if (!slot || !Object.hasOwn(slot, host)) return undefined;
+    const entry = slot[host];
+    if (!entry?.access_token || !entry.expires_on) return undefined;
+    if (Date.now() / 1000 >= entry.expires_on - ELEVATED_BUFFER_SECONDS) return undefined;
+    return entry.access_token;
+  };
+
+  const noSharePointCredentials = (): Result<never, AuthError> =>
+    err({
+      type: 'auth_failed',
+      message: 'No SharePoint token: the token cache holds no refresh token to redeem for one. Run `{auth-bin} login` in a terminal to sign in, then ask again.',
+      code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
+    });
+
+  // A token for one SharePoint host: the cache, then a redemption of the shared
+  // refresh token for that host. Never a browser. The events name the tier, not
+  // the host.
+  const getSharePointAccessToken = async (host: SharePointHost): Promise<Result<AccessToken, AuthError>> => {
+    const fresh = freshSharePointToken(await readCache(), host);
+    if (fresh !== undefined) {
+      logger.info('auth.sharepoint.cache_hit');
+      return ok(accessTokenUnsafe(fresh));
+    }
+    return oneRedemptionAtATime(async () => underLock('refresh', async () => redeemSharePointToken(host)));
+  };
+
+  // Runs in its turn, so it reads the cache again: a token for the host saved
+  // while it waited is the one to use, unless it is the one the caller found dead.
+  const redeemSharePointToken = async (host: SharePointHost, dead?: string): Promise<Result<AccessToken, AuthError>> => {
+    const current = await readCache();
+    const savedMeanwhile = freshSharePointToken(current, host);
+    if (savedMeanwhile !== undefined && savedMeanwhile !== dead) return ok(accessTokenUnsafe(savedMeanwhile));
+    if (!holdsRefreshToken(current, 'sharepoint')) return noSharePointCredentials();
+    const redeemed = await redeemRefreshToken(current.refresh_token, 'common', `https://${host}/.default offline_access`, 'sharepoint');
+    if (!redeemed.ok) return redeemed;
+    return keepSharePointToken(host, current.refresh_token, redeemed.value);
+  };
+
+  // The rotated refresh token goes into the shared slot first, as for the other
+  // tiers, and is kept also when the answer token is not: Entra single-uses the
+  // refresh token, so dropping the rotated one would end the session at the next
+  // command. Then the token entry is merged into the cache as it is NOW: the
+  // redemption awaited the network, and another tier may have saved a token
+  // meanwhile (the 2026-07-15 clobber).
+  type Redeemed = { readonly accessToken: string; readonly expiresIn: number; readonly refreshToken: string | undefined };
+  const keepSharePointToken = async (host: SharePointHost, previous: string, redeemed: Redeemed): Promise<Result<AccessToken, AuthError>> => {
+    const savedRefresh = await saveRotatedRefreshToken(previous, redeemed.refreshToken);
+    if (!savedRefresh.ok) return savedRefresh;
+    if (!isSharePointAudience(decodeJwtPayload(redeemed.accessToken)['aud'], host)) {
+      return err({ type: 'auth_failed', message: 'The SharePoint redemption returned an unusable token, so it was not kept.', code: SECONDARY_TOKEN_UNAVAILABLE_CODE });
+    }
+    const latest = (await readCache()) ?? { access_token: '', expires_on: 0, refresh_token: '' };
+    const entry = { access_token: redeemed.accessToken, expires_on: Math.floor(Date.now() / 1000) + redeemed.expiresIn };
+    const saved = await writeCache({ ...latest, sharepoint_tokens: { ...latest.sharepoint_tokens, [host]: entry } });
+    if (!saved.ok) return saved;
+    logger.info('auth.ladder.rung', { rung: 'sharepoint' });
+    return ok(accessTokenUnsafe(redeemed.accessToken));
+  };
+
   const getGuestAccessToken = async (tenant: TenantId): Promise<Result<AccessToken, AuthError>> => {
     const cached = await readCache();
     const fresh = freshGuestToken(cached, tenant);
@@ -1232,6 +1313,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const issueToken = (request: TokenRequest, rejected?: TokenFingerprint): Promise<Result<AccessToken, AuthError>> => {
     if (rejected !== undefined) return replay(request, rejected);
     if (request.tier === 'guest') return getGuestAccessToken(request.tenant);
+    if (request.tier === 'sharepoint') return getSharePointAccessToken(request.host);
     if (request.tier === 'chatsvcagg') return getChatsvcaggAccessToken();
     if (request.tier === 'ic3') return getIc3AccessToken();
     if (request.tier === 'elevated') return getElevatedAccessToken({ awaitSignIn: true });
