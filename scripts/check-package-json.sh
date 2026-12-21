@@ -205,6 +205,8 @@ selftest_case() {
 
 selftest() {
   local tmp status=0
+  # A hook or an alias hands git its repository (GIT_DIR and the rest, one name per line); the self-test must never act on it.
+  unset $(git rev-parse --local-env-vars)
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-package-json.XXXXXX")
   mkdir -p "$tmp/clean/my pkg" "$tmp/dirty-folder/my pkg" "$tmp/dirty-root/pkg"
   printf '{ "dependencies": { "next": "16.1.1" } }\n' > "$tmp/clean/package.json"
@@ -234,6 +236,19 @@ selftest() {
   selftest_case "$tmp/empty" 1 "an empty version in a dependency block" || status=1
   selftest_case "$tmp/x" 1 "the version \"x\"" || status=1
   selftest_case "$tmp/alias" 1 "an npm: alias with no version" || status=1
+  # A run from a hook or an alias (GIT_DIR and its kin set): a child run on a throwaway victim must leave it as it was.
+  if [ -z "${CHECK_PACKAGE_JSON_SELFTEST_CHILD:-}" ]; then
+    local before
+    # A worktree's git dir does not end in /.git, which is what lets a stray git init mark it bare.
+    git init -q --separate-git-dir "$tmp/victim-git" "$tmp/victim"
+    before=$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")
+    CHECK_PACKAGE_JSON_SELFTEST_CHILD=1 GIT_DIR="$tmp/victim-git" GIT_WORK_TREE="$tmp/victim" GIT_INDEX_FILE="$tmp/victim-git/index" \
+      bash "$0" --selftest > /dev/null 2>&1 || true
+    if [ "$before" != "$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")" ]; then
+      echo "check-package-json: SELFTEST FAILED, a run with GIT_DIR set changed the surrounding repository" >&2
+      status=1
+    fi
+  fi
   rm -rf "$tmp"
   if [ "$status" -eq 0 ]; then
     echo "check-package-json: selftest passed (a clean tree passes; \"latest\", \"*\", \"x\", \"\", a bare npm: alias, a foreign lockfile and a script that calls node are each rejected)."
