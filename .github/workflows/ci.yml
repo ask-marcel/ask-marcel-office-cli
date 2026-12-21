@@ -74,6 +74,10 @@ jobs:
         run: |
           bun scripts/check-action-pins.ts --selftest
           bun scripts/check-action-pins.ts
+      - name: dependabot (both ecosystems are asked for, and land.yml skips a dependabot/ branch; selftest first)
+        run: |
+          bun scripts/check-dependabot.ts --selftest
+          bun scripts/check-dependabot.ts
       - name: commit-msg hook selftest (a non-conventional header is rejected)
         run: bash scripts/commit-msg-selftest.sh
       - name: hooks check selftest (a clone whose core.hooksPath is not .githooks is reported)

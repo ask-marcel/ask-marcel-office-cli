@@ -5,7 +5,8 @@
 # head CI tested and delete its branch, so nobody presses merge and nothing lands red. A
 # workflow_run job always runs this file and the checkout from the default branch, never from the
 # pull request: the write token below never meets code a pull request can change. A draft, a fork,
-# and the repository variable LAND_ON_GREEN=off skip it.
+# and the repository variable LAND_ON_GREEN=off skip it. So does a Dependabot branch (dependabot/):
+# the owner reads and merges each Dependabot pull request by hand (scripts/check-dependabot.ts).
 #
 # Adapted from the atelier asset: actions/checkout stays on v4, as in ci.yml and branches.yml.
 # A merge made with this token starts no push run of ci on main; the script refuses a head behind
@@ -19,7 +20,7 @@ permissions:
   contents: read
 jobs:
   land:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && vars.LAND_ON_GREEN != 'off'
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && vars.LAND_ON_GREEN != 'off' && !startsWith(github.event.workflow_run.head_branch, 'dependabot/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
