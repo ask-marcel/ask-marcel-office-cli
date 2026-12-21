@@ -127,13 +127,21 @@ describe('buildCli command surface', () => {
     expect(out).toContain('no token cached');
   });
 
+  it('prints the sharepoint tokens of status under --output raw-json, one block per host keyed by host', async () => {
+    const hosts = { 'contoso-my.sharepoint.com': { available: true, expiresInSeconds: 3000, scopes: ['AllSites.Read'], refresh: 'automatic' as const } };
+    const cli = buildAuthCli({ auth: authWithTokenInfo(sampleTokenInfo({ sharepoint: hosts })), logger: createLoggerFake(), fs: createFileSystemFake() });
+    const out = await captureStream('stdout', () => cli.parseAsync(['node', 'ask-marcel-office', '--output', 'raw-json', 'status']));
+    const parsed = JSON.parse(out) as { sharepoint?: { hosts?: Record<string, unknown> } };
+    expect(parsed.sharepoint?.hosts).toEqual({ 'contoso-my.sharepoint.com': { available: true, expiresInSeconds: 3000, scopes: ['AllSites.Read'] } });
+  });
+
   it('prints the token report for status under --output json', async () => {
     const auth = fakeAuthManager({ getTokenInfo: async () => ({ ok: true, value: sampleTokenInfo() }) });
     const cli = buildAuthCli({ auth, logger: createLoggerFake(), fs: createFileSystemFake() });
     const out = await captureStream('stdout', () => cli.parseAsync(['node', 'ask-marcel-office', '--output', 'json', 'status']));
     const parsed = JSON.parse(out) as { ok: boolean; data: Record<string, { available?: boolean }> };
     expect(parsed.ok).toBe(true);
-    expect(Object.keys(parsed.data)).toEqual(['basic', 'elevated', 'chatsvcagg', 'ic3', 'refreshToken', 'session', 'hint']);
+    expect(Object.keys(parsed.data)).toEqual(['basic', 'elevated', 'chatsvcagg', 'ic3', 'sharepoint', 'refreshToken', 'session', 'hint']);
     expect(parsed.data['basic']?.available).toBe(true);
     expect(parsed.data['elevated']?.available).toBe(false);
   });

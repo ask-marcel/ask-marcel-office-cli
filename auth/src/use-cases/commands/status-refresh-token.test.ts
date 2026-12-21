@@ -39,8 +39,8 @@ describe('status when the token cache holds the refresh token', () => {
     expect(report['hint']).toBe(REFRESH_HINT);
   });
 
-  it('puts the refreshToken key between the four tiers and the session', async () => {
-    expect(Object.keys(await statusOf(tokenInfo(true, 3600)))).toEqual(['basic', 'elevated', 'chatsvcagg', 'ic3', 'refreshToken', 'session', 'hint']);
+  it('puts the refreshToken key between the tiers and the session', async () => {
+    expect(Object.keys(await statusOf(tokenInfo(true, 3600)))).toEqual(['basic', 'elevated', 'chatsvcagg', 'ic3', 'sharepoint', 'refreshToken', 'session', 'hint']);
   });
 });
 

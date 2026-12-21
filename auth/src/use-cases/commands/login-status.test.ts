@@ -2,6 +2,13 @@ import { describe, expect, it } from 'bun:test';
 import { buildLoginSummary } from './login-status.ts';
 
 describe('login summary (slim auth confirmation)', () => {
+  it('never lists the sharepoint tokens, as available or as missing: login knows no host', () => {
+    for (const available of [true, false]) {
+      const s = buildLoginSummary({ elevatedAvailable: available, chatsvcaggAvailable: available, ic3Available: available });
+      expect(JSON.stringify(s)).not.toContain('sharepoint');
+    }
+  });
+
   it('lists basic plus every currently-available token', () => {
     const s = buildLoginSummary({ elevatedAvailable: true, chatsvcaggAvailable: true, ic3Available: true });
     expect(s.status).toBe('authenticated');

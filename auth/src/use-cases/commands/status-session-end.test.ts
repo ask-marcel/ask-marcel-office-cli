@@ -41,7 +41,7 @@ describe('status of a sign-in session that did not end', () => {
   });
 
   it('puts the session key between refreshToken and the hint', async () => {
-    expect(Object.keys(await statusOf(tokenInfo(RUNNING)))).toEqual(['basic', 'elevated', 'chatsvcagg', 'ic3', 'refreshToken', 'session', 'hint']);
+    expect(Object.keys(await statusOf(tokenInfo(RUNNING)))).toEqual(['basic', 'elevated', 'chatsvcagg', 'ic3', 'sharepoint', 'refreshToken', 'session', 'hint']);
   });
 
   it('keeps the automatic refresh of the basic token', async () => {
