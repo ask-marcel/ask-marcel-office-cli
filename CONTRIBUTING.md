@@ -146,7 +146,10 @@ Run them in the folder before you commit. CI runs them all.
 | `windows-helper` | The token helper round trip on Windows, then the tests of `core/`, `auth/`, `read/`, `write/` and `cli/`, then the build of `auth/`, `read/`, `write/` and `cli/`, then the packed check of the facade |
 
 `gates` fails when the `workspace` matrix misses a folder
-(`scripts/check-ci-matrix.ts`).
+(`scripts/check-ci-matrix.ts`). It also fails when a `uses:` of a workflow is
+not pinned at a full commit SHA (`scripts/check-action-pins.ts`): a tag can
+move, a SHA cannot. Write the release in a comment after the SHA
+(`# v4.4.0`), and keep the same major when you raise a pin.
 
 `.github/workflows/branches.yml` runs each day. It is not a merge gate.
 `scripts/check-branches.sh` fails on a branch that has landed but is still on
