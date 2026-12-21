@@ -52,6 +52,13 @@ describe('the lifecycle entries of the auth package', () => {
     });
   }
 
+  it('says in the status summary and shape that the sharepoint tokens come one block per host', () => {
+    const status = entry('status');
+    expect(status.summary).toContain('the SharePoint token of each host');
+    expect(status.responseShape).toContain('sharepoint: { reads: string, refresh:');
+    expect(status.responseShape).toContain('hosts?: { [host: string]:');
+  });
+
   it('names only commands that the auth package holds', () => {
     const named = AUTH_LIFECYCLE_ENTRIES.flatMap((lifecycle) => textsOf(lifecycle).flatMap(namedCommands));
     expect(named.filter((name) => !AUTH_COMMANDS.includes(name))).toEqual([]);

@@ -113,7 +113,7 @@ const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps)
   const statusCmd = program
     .command('status')
     .description(
-      'Show the four cached tokens (basic, elevated, chatsvcagg and ic3). For each token, it shows if the token is available and the seconds before its expiry. It also shows the scopes, the refresh method, and the data that the token lets you read. It reads only the token cache, and it does not make a Graph call or open a browser.'
+      'Show the four cached tokens (basic, elevated, chatsvcagg and ic3) and the SharePoint token of each host. For each token, it shows if the token is available and the seconds before its expiry. It also shows the scopes, the refresh method, and the data that the token lets you read. It reads only the token cache, and it does not make a Graph call or open a browser.'
     )
     .action(async () => {
       const result = await status.execute(auth);

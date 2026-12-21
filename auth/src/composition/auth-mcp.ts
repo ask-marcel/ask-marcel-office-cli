@@ -78,7 +78,7 @@ const addAuthTools = (server: McpServer, deps: AuthToolsDeps): void => {
     {
       title: 'Show the cached tokens',
       description:
-        'Show the four cached tokens (basic, elevated, chatsvcagg and ic3). For each token, it shows if the token is available and the seconds before its expiry. It also shows the scopes, the refresh method, and the data that the token lets you read. It reads only the token cache, and it does not make a Graph call or open a browser. Call it before login. If the token that a command uses is available, a sign-in is not necessary.',
+        'Show the four cached tokens (basic, elevated, chatsvcagg and ic3) and the SharePoint token of each host. For each token, it shows if the token is available and the seconds before its expiry. It also shows the scopes, the refresh method, and the data that the token lets you read. It reads only the token cache, and it does not make a Graph call or open a browser. Call it before login. If the token that a command uses is available, a sign-in is not necessary.',
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     async (): Promise<CallToolResult> => {
