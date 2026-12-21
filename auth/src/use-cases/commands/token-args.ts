@@ -15,7 +15,10 @@ type TokenArgs = { readonly request: TokenRequest; readonly rejected?: TokenFing
 
 type Flag = '--tier' | '--tenant' | '--reject';
 
-const TIERS: ReadonlyArray<TokenTier> = ['basic', 'elevated', 'chatsvcagg', 'ic3', 'guest'];
+// The helper does not take the sharepoint tier from a caller yet.
+type AskedTier = Exclude<TokenTier, 'sharepoint'>;
+
+const TIERS: ReadonlyArray<AskedTier> = ['basic', 'elevated', 'chatsvcagg', 'ic3', 'guest'];
 const FLAGS: ReadonlyArray<Flag> = ['--tier', '--tenant', '--reject'];
 
 // No message echoes what the caller passed: a bearer pasted where a fingerprint
@@ -44,7 +47,7 @@ const readFlags = (argv: ReadonlyArray<string>): Partial<Record<Flag, string>> |
 
 // A guest token comes from a partner tenant's authority, so that tier and only
 // that tier names one.
-const requestFor = (tier: TokenTier, tenant: string | undefined): Result<TokenRequest, string> => {
+const requestFor = (tier: AskedTier, tenant: string | undefined): Result<TokenRequest, string> => {
   if (tier !== 'guest') return tenant === undefined ? ok({ tier }) : err('--tenant goes with the guest tier only.');
   if (tenant === undefined) return err('The guest tier needs --tenant <guid>, the partner tenant that issues the token.');
   const id = tenantId(tenant);

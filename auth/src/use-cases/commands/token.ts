@@ -28,6 +28,7 @@ const SECONDARY_REMEDY: Readonly<Record<TokenTier, string>> = {
   ic3: 'Run `{auth-bin} login` in a terminal; it renews the Teams chat tokens. Check with `{auth-bin} status`.',
   guest:
     'Check that you are a guest in that tenant and that its administrator allows this client, then run `{auth-bin} login` to renew the session. Check with `{auth-bin} status`.',
+  sharepoint: 'Check that the host is a SharePoint host of your own tenant, then run `{auth-bin} login` in a terminal to renew the session. Check with `{auth-bin} status`.',
 };
 const REMEDY: Readonly<Record<Exclude<FailureCode, 'secondary_token_unavailable'>, string>> = {
   not_authenticated: SIGN_IN,

@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'bun:test';
+import type { AccessToken } from '@ask-marcel/office-core/domain/access-token.ts';
+import { accessTokenUnsafe } from '@ask-marcel/office-core/domain/access-token.ts';
+import { ok } from '@ask-marcel/office-core/domain/result.ts';
+import { sharePointHostUnsafe } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
+import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
+import type { FileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
+import { unsignedJwt } from '@ask-marcel/office-core/test-helpers/jwt.ts';
+import type { LoggerFake } from '@ask-marcel/office-core/test-helpers/logger-fake.ts';
+import { createLoggerFake } from '@ask-marcel/office-core/test-helpers/logger-fake.ts';
+import type { FetchFn } from './auth.ts';
+import { createAuthLadder } from './auth.ts';
+
+// The sharepoint tier: a token for one SharePoint host, redeemed from the
+// shared refresh token with no browser, and cached under that host.
+
+const CACHE_PATH = '/virtual/token-cache.json';
+const ONEDRIVE = sharePointHostUnsafe('contoso-my.sharepoint.com');
+const SITE = sharePointHostUnsafe('contoso.sharepoint.com');
+const TENANT = '6f1e3a92-4b7c-4d51-9e2f-8a3b5c7d1e04';
+const now = (): number => Math.floor(Date.now() / 1000);
+
+const jwt = (claims: Record<string, unknown>): AccessToken => accessTokenUnsafe(unsignedJwt(claims));
+const tokenFor = (aud: string, name: string): AccessToken => jwt({ exp: now() + 3600, aud, tid: TENANT, name });
+const sharePointToken = (host: string, name: string): AccessToken => tokenFor(`https://${host}`, name);
+
+// What one redemption sent to the token endpoint.
+type Redemption = { readonly url: string; readonly scope: string | null; readonly clientId: string | null; readonly refreshToken: string | null; readonly origin: string | null };
+
+// The token endpoint: answers each redemption with the next minted token and a
+// rotated refresh token, and records what it was sent.
+const tokenEndpoint = (minted: ReadonlyArray<string>): FetchFn & { readonly redemptions: Redemption[] } => {
+  const redemptions: Redemption[] = [];
+  const endpoint = async (url: string, init?: RequestInit): Promise<Response> => {
+    const form = new URLSearchParams(String(init?.body));
+    const origin = new Headers(init?.headers).get('origin');
+    redemptions.push({ url, scope: form.get('scope'), clientId: form.get('client_id'), refreshToken: form.get('refresh_token'), origin });
+    const accessToken = minted[redemptions.length - 1] ?? '';
+    return new Response(JSON.stringify({ access_token: accessToken, expires_in: 3600, refresh_token: `rotated-${redemptions.length}` }), { status: 200 });
+  };
+  return Object.assign(endpoint, { redemptions });
+};
+
+// A token endpoint that no test of a cache hit may reach: its answer is no token.
+const unreachable: FetchFn = async () => new Response('', { status: 599 });
+
+const cacheHolding = (entries: Record<string, unknown>): FileSystemFake => {
+  const fs = createFileSystemFake();
+  fs.seed(CACHE_PATH, JSON.stringify({ access_token: '', expires_on: 0, refresh_token: 'the-refresh-token', ...entries }));
+  return fs;
+};
+
+const ladderOn = (fs: FileSystemFake, fetchFn: FetchFn, logger: LoggerFake = createLoggerFake()): ReturnType<typeof createAuthLadder> =>
+  createAuthLadder({ cachePath: CACHE_PATH, browserProfileDir: '/virtual/profile', logger, fs, interactive: false, fetchFn });
+
+const cacheOf = (fs: FileSystemFake): Record<string, unknown> => JSON.parse(fs.snapshot(CACHE_PATH) ?? '{}') as Record<string, unknown>;
+
+describe('the sharepoint tier hands out a token for one SharePoint host', () => {
+  it('a fresh cached token for the host is handed out, and nothing is sent to the token endpoint', async () => {
+    const cached = sharePointToken(ONEDRIVE, 'cached');
+    const fs = cacheHolding({ sharepoint_tokens: { [ONEDRIVE]: { access_token: cached, expires_on: now() + 3600 } } });
+    expect(await ladderOn(fs, unreachable).issueToken({ tier: 'sharepoint', host: ONEDRIVE })).toEqual(ok(cached));
+  });
+
+  it('with no token for the host, the refresh token is redeemed for that host as the Teams web client, and the new token is handed out', async () => {
+    const minted = sharePointToken(ONEDRIVE, 'minted');
+    const endpoint = tokenEndpoint([minted]);
+    expect(await ladderOn(cacheHolding({}), endpoint).issueToken({ tier: 'sharepoint', host: ONEDRIVE })).toEqual(ok(minted));
+    expect(endpoint.redemptions).toEqual([
+      {
+        url: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+        scope: 'https://contoso-my.sharepoint.com/.default offline_access',
+        clientId: '5e3ce6c0-2b1f-4285-8d4b-75ee78787346',
+        refreshToken: 'the-refresh-token',
+        origin: 'https://teams.microsoft.com',
+      },
+    ]);
+  });
+
+  // The 2026-07-15 lesson: a write that starts from an old copy of the cache
+  // drops the tokens of the other tiers.
+  it('keeps the new token under its host, saves the rotated refresh token, and leaves every other token of the cache as it was', async () => {
+    const minted = sharePointToken(ONEDRIVE, 'minted');
+    const others = {
+      access_token: tokenFor('https://graph.microsoft.com', 'basic'),
+      expires_on: now() + 3600,
+      elevated_access_token: tokenFor('https://graph.microsoft.com', 'elevated'),
+      elevated_expires_on: now() + 3600,
+      chatsvcagg_access_token: tokenFor('https://chatsvcagg.teams.microsoft.com', 'chat'),
+      chatsvcagg_expires_on: now() + 3600,
+      chatsvcagg_region: 'emea',
+      ic3_access_token: tokenFor('https://ic3.teams.office.com', 'ic3'),
+      ic3_expires_on: now() + 3600,
+      guest_tokens: { '8f2c1a4e-3b6d-4c9a-9e1f-2a7b5c8d0e3f': { access_token: tokenFor('https://graph.microsoft.com', 'guest'), expires_on: now() + 3600 } },
+      signed_in_at: now() - 600,
+    };
+    const fs = cacheHolding(others);
+    await ladderOn(fs, tokenEndpoint([minted])).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    const { sharepoint_tokens: saved, refresh_token: refreshToken, ...rest } = cacheOf(fs);
+    expect(saved).toEqual({ [ONEDRIVE]: { access_token: minted, expires_on: expect.any(Number) } });
+    expect(refreshToken).toBe('rotated-1');
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(others));
+  });
+
+  it('does not hand the token of one host to a request for another host: each host gets its own redemption, and both stay cached', async () => {
+    const forOneDrive = sharePointToken(ONEDRIVE, 'onedrive');
+    const forSite = sharePointToken(SITE, 'site');
+    const endpoint = tokenEndpoint([forSite]);
+    const fs = cacheHolding({ sharepoint_tokens: { [ONEDRIVE]: { access_token: forOneDrive, expires_on: now() + 3600 } } });
+    expect(await ladderOn(fs, endpoint).issueToken({ tier: 'sharepoint', host: SITE })).toEqual(ok(forSite));
+    expect(endpoint.redemptions.map((sent) => sent.scope)).toEqual(['https://contoso.sharepoint.com/.default offline_access']);
+    expect(cacheOf(fs)['sharepoint_tokens']).toEqual({
+      [ONEDRIVE]: { access_token: forOneDrive, expires_on: expect.any(Number) },
+      [SITE]: { access_token: forSite, expires_on: expect.any(Number) },
+    });
+  });
+
+  it('does not hand out a cached token that expires within five minutes, and redeems a new one', async () => {
+    const minted = sharePointToken(ONEDRIVE, 'minted');
+    const endpoint = tokenEndpoint([minted]);
+    const fs = cacheHolding({ sharepoint_tokens: { [ONEDRIVE]: { access_token: sharePointToken(ONEDRIVE, 'old'), expires_on: now() + 200 } } });
+    expect(await ladderOn(fs, endpoint).issueToken({ tier: 'sharepoint', host: ONEDRIVE })).toEqual(ok(minted));
+    expect(endpoint.redemptions).toHaveLength(1);
+  });
+
+  it('with no refresh token in the cache, sends nothing, tells the caller to run login, and logs the skip for the tier', async () => {
+    const endpoint = tokenEndpoint([sharePointToken(ONEDRIVE, 'never')]);
+    const logger = createLoggerFake();
+    const result = await ladderOn(cacheHolding({ refresh_token: '' }), endpoint, logger).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    expect(result).toMatchObject({ ok: false, error: { type: 'auth_failed', code: 'secondary_token_unavailable', message: expect.stringContaining('`{auth-bin} login`') } });
+    expect(endpoint.redemptions).toEqual([]);
+    expect(logger.calls).toContainEqual({ level: 'warn', event: 'auth.refresh.redeem_skipped', meta: { tier: 'sharepoint', reason: 'no_refresh_token' } });
+  });
+
+  it('sends one redemption when two requests for the same host arrive at once, and both get the same token', async () => {
+    const minted = sharePointToken(ONEDRIVE, 'minted');
+    const endpoint = tokenEndpoint([minted, sharePointToken(ONEDRIVE, 'second')]);
+    const ladder = ladderOn(cacheHolding({}), endpoint);
+    const both = await Promise.all([ladder.issueToken({ tier: 'sharepoint', host: ONEDRIVE }), ladder.issueToken({ tier: 'sharepoint', host: ONEDRIVE })]);
+    expect(both).toEqual([ok(minted), ok(minted)]);
+    expect(endpoint.redemptions).toHaveLength(1);
+  });
+
+  // Entra names the SharePoint resource by the URL of the host, or by the app id
+  // of SharePoint Online at the tenant. A token for anything else (Graph, by a
+  // wrong scope) is not a SharePoint token, and is not kept.
+  it('refuses an answer token whose audience is not SharePoint, keeps nothing of it, and accepts the SharePoint audience forms', async () => {
+    const fs = cacheHolding({});
+    const graph = await ladderOn(fs, tokenEndpoint([tokenFor('https://graph.microsoft.com', 'graph')])).issueToken({ tier: 'sharepoint', host: ONEDRIVE });
+    expect(graph).toMatchObject({ ok: false, error: { type: 'auth_failed', code: 'secondary_token_unavailable', message: expect.stringContaining('unusable') } });
+    expect(cacheOf(fs)['sharepoint_tokens']).toBeUndefined();
+    expect(cacheOf(fs)['refresh_token']).toBe('rotated-1');
+    const forms = [`00000003-0000-0ff1-ce00-000000000000@${TENANT}`, `00000003-0000-0ff1-ce00-000000000000/contoso-my.sharepoint.com@${TENANT}`];
+    for (const aud of forms) {
+      const minted = tokenFor(aud, 'minted');
+      expect(await ladderOn(cacheHolding({}), tokenEndpoint([minted])).issueToken({ tier: 'sharepoint', host: ONEDRIVE })).toEqual(ok(minted));
+    }
+  });
+});

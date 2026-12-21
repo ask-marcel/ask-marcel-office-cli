@@ -3,6 +3,7 @@ import type { AccessToken } from '@ask-marcel/office-core/domain/access-token.ts
 import { accessTokenUnsafe } from '@ask-marcel/office-core/domain/access-token.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import { sharePointHostUnsafe } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import { tenantIdUnsafe } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
@@ -59,6 +60,19 @@ describe('token helper: the line it prints', () => {
     const issuer = fakeIssuer(ok(TOKEN));
     expect(await issue(['--tier', 'guest', '--tenant', GUID, '--reject', fingerprint], issuer)).toEqual({ accessToken: TOKEN, expiresOn: EXP });
     expect(issuer.asked).toEqual([{ request: { tier: 'guest', tenant: tenantIdUnsafe(GUID) }, rejected: fingerprint }]);
+  });
+
+  it('prints a sharepoint token with its expiry and no region', async () => {
+    const request = { tier: 'sharepoint', host: sharePointHostUnsafe('contoso-my.sharepoint.com') } as const;
+    expect(await execute(fakeIssuer(ok(TOKEN)), { request })).toEqual(ok({ accessToken: TOKEN, expiresOn: EXP }));
+  });
+
+  it('gives a sharepoint failure that is not the end of the session the sharepoint remedy and the code secondary_token_unavailable', async () => {
+    const request = { tier: 'sharepoint', host: sharePointHostUnsafe('contoso-my.sharepoint.com') } as const;
+    const line = await execute(fakeIssuer(err({ type: 'auth_failed', message: 'm' })), { request });
+    expect(line).toEqual(err({ errorCode: 'secondary_token_unavailable', tier: 'sharepoint', message: 'm', remedy: expect.stringContaining('your own tenant') }));
+    expect(line.ok ? '' : line.error.remedy).toContain('`{auth-bin} login`');
+    expect(line.ok ? '' : line.error.remedy).toContain('{auth-bin} status');
   });
 
   // The region is pasted into every chat URL the caller builds, so a cache that
