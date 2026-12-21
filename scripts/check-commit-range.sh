@@ -32,6 +32,8 @@ set -euo pipefail
 # can be trusted on a machine that is not running the full smoke suite
 # (canon 15.10: a gate only ever seen green is a hypothesis).
 if [ "${1:-}" = "--selftest" ]; then
+  # A hook or an alias hands git its repository (GIT_DIR and the rest, one name per line); the self-test must never act on it.
+  unset $(git rev-parse --local-env-vars)
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
   gate=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
@@ -65,7 +67,16 @@ if [ "${1:-}" = "--selftest" ]; then
   git checkout -q --detach "$trunk" && git merge -q --no-ff pr2 -m "Merge $(git rev-parse pr2) into $trunk" >/dev/null 2>&1
   out=$(bash "$gate" "$trunk" 2>&1) && { echo "selftest FAIL: a merge inside a pull request was accepted" >&2; exit 1; }
   case "$out" in *"MERGE COMMIT"*"rule 38"*) ;; *) echo "selftest FAIL: a merge inside a pull request was rejected, but not for rule 38:" >&2; echo "$out" >&2; exit 1 ;; esac
-  echo "selftest OK: gate rejects an oversized commit and a merge commit (rule 38), accepts a small one, steps over GitHub's synthetic pull-request merge and still sees a merge inside the pull request"
+  if [ -z "${CHECK_COMMIT_RANGE_SELFTEST_CHILD:-}" ]; then
+    # A worktree's git dir does not end in /.git, which is what lets a stray git init mark it bare.
+    git init -q --separate-git-dir "$tmp/victim-git" "$tmp/victim"
+    before=$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")
+    out=$(CHECK_COMMIT_RANGE_SELFTEST_CHILD=1 GIT_DIR="$tmp/victim-git" bash "$gate" --selftest 2>&1) || true
+    if [ "$before" != "$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")" ]; then
+      echo "selftest FAIL: a self-test run from a hook or an alias (GIT_DIR set) changed the surrounding repository:" >&2; echo "$out" >&2; exit 1
+    fi
+  fi
+  echo "selftest OK: gate rejects an oversized commit and a merge commit (rule 38), accepts a small one, steps over GitHub's synthetic pull-request merge and still sees a merge inside the pull request, and a run with GIT_DIR set leaves the surrounding repository alone"
   exit 0
 fi
 

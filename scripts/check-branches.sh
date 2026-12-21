@@ -22,6 +22,8 @@
 set -euo pipefail
 
 if [ "${1:-}" = "--selftest" ]; then
+  # A hook or an alias hands git its repository (GIT_DIR and the rest, one name per line); the self-test must never act on it.
+  unset $(git rev-parse --local-env-vars)
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   gate=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
@@ -54,7 +56,16 @@ if [ "${1:-}" = "--selftest" ]; then
   expect "MAX_BRANCH_AGE_HOURS was ignored" 1 "LANDED  rebased" "STALE  old" MAX_BRANCH_AGE_HOURS=48
   git push -q origin --delete rebased squashed old
   expect "the cleaned remote failed" 0 "1 open branch" "main"
-  echo "selftest OK: rejects a rebase-merged and a squash-merged branch left on the remote and a day-old one, keeps release/ unless KEEP_BRANCHES says otherwise, passes a fresh branch"
+  if [ -z "${CHECK_BRANCHES_SELFTEST_CHILD:-}" ]; then
+    # A worktree's git dir does not end in /.git, which is what lets a stray git init mark it bare.
+    git init -q --separate-git-dir "$tmp/victim-git" "$tmp/victim"
+    before=$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")
+    out=$(CHECK_BRANCHES_SELFTEST_CHILD=1 GIT_DIR="$tmp/victim-git" bash "$gate" --selftest 2>&1) || true
+    if [ "$before" != "$(cat "$tmp/victim-git/config" "$tmp/victim-git/HEAD"; find "$tmp/victim-git/refs")" ]; then
+      echo "selftest FAIL: a self-test run from a hook or an alias (GIT_DIR set) changed the surrounding repository:" >&2; echo "$out" >&2; exit 1
+    fi
+  fi
+  echo "selftest OK: rejects a rebase-merged and a squash-merged branch left on the remote and a day-old one, keeps release/ unless KEEP_BRANCHES says otherwise, passes a fresh branch, and a run with GIT_DIR set leaves the surrounding repository alone"
   exit 0
 fi
 
