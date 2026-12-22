@@ -59,7 +59,8 @@ renews itself. Only a browser sign-in starts a new session.
 Your organization can ask for a new sign-in more often (a sign-in frequency
 policy). Entra then refuses the refresh token earlier, with `AADSTS70043`. The
 CLI does not know the policy, so `session.endsAt` can be later than the real
-end.
+end. A plain `login` looks at that predicted end, so it can answer with success
+and open no browser. Then run `ask-marcel-office-auth login --renew`.
 
 - The token cache keeps the time of the browser sign-in that gave the refresh
   token. A redemption does not change it. `status` and the answer of `login`

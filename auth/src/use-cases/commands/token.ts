@@ -39,7 +39,7 @@ const REMEDY: Readonly<Record<Exclude<FailureCode, 'secondary_token_unavailable'
 
 // The message of an ended session already tells to run a plain `login`, so its
 // remedy does not say it a second time.
-const SESSION_ENDED_REMEDY = 'After the sign-in, `{auth-bin} status` shows when the new session ends.';
+const SESSION_ENDED_REMEDY = 'After the sign-in, `{auth-bin} status` shows the predicted end of the new session, and a sign-in policy of your organization can end it earlier.';
 
 const INVALID_REGION_MESSAGE = 'The token cache names a Teams region that is not a region name, so no token was handed out.';
 const INVALID_REGION_REMEDY = 'Run `{auth-bin} login --force` in a terminal to capture the region again. Check with `{auth-bin} status`.';

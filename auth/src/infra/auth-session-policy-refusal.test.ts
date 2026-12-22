@@ -3,6 +3,8 @@ import { sharePointHostUnsafe } from '@ask-marcel/office-core/domain/sharepoint-
 import { tenantIdUnsafe } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
 import { createLoggerFake } from '@ask-marcel/office-core/test-helpers/logger-fake.ts';
+import { execute } from '../use-cases/commands/token.ts';
+import type { FetchFn } from './auth.ts';
 import { createAuthLadder } from './auth.ts';
 
 // A tenant can ask for a new sign-in after a few hours (a sign-in frequency
@@ -13,19 +15,26 @@ import { createAuthLadder } from './auth.ts';
 const CACHE_PATH = '/virtual/token-cache.json';
 const PARTNER = tenantIdUnsafe('aaaaaaaa-1111-2222-3333-444444444444');
 
-const refusedWith = (code: string): ReturnType<typeof createAuthLadder> => {
+const RENEW = 'If that login opens no browser, run `{auth-bin} login --renew`.';
+
+const ladderOn = (fetchFn: FetchFn): ReturnType<typeof createAuthLadder> => {
   const fs = createFileSystemFake();
   fs.seed(CACHE_PATH, JSON.stringify({ access_token: 'expired', expires_on: 0, refresh_token: 'the-refresh-token', chatsvcagg_region: 'emea' }));
-  const body = JSON.stringify({ error: 'invalid_grant', error_description: `${code}: The refresh token has expired or is invalid. eyJleaked-secret` });
-  return createAuthLadder({
-    cachePath: CACHE_PATH,
-    browserProfileDir: '/virtual/profile',
-    logger: createLoggerFake(),
-    fs,
-    interactive: false,
-    fetchFn: async () => new Response(body, { status: 400, headers: { 'content-type': 'application/json' } }),
-  });
+  return createAuthLadder({ cachePath: CACHE_PATH, browserProfileDir: '/virtual/profile', logger: createLoggerFake(), fs, interactive: false, fetchFn });
 };
+
+const refusedWith = (code: string): ReturnType<typeof createAuthLadder> => {
+  const body = JSON.stringify({ error: 'invalid_grant', error_description: `${code}: The refresh token has expired or is invalid. eyJleaked-secret` });
+  return ladderOn(async () => new Response(body, { status: 400, headers: { 'content-type': 'application/json' } }));
+};
+
+const askEachTier = async (ladder: ReturnType<typeof createAuthLadder>): Promise<ReadonlyArray<unknown>> => [
+  await ladder.getAccessToken(),
+  await ladder.getChatsvcaggAccessToken(),
+  await ladder.getIc3AccessToken(),
+  await ladder.getGuestAccessToken(PARTNER),
+  await ladder.issueToken({ tier: 'sharepoint', host: sharePointHostUnsafe('contoso.sharepoint.com') }),
+];
 
 const failureOf = (result: unknown): { readonly message: string; readonly code?: string; readonly cause?: string } => {
   expect(result).toMatchObject({ ok: false, error: { type: 'auth_failed' } });
@@ -61,6 +70,29 @@ describe('a redemption that Entra refuses because of the sign-in frequency of th
     const failure = failureOf(await refusedWith('AADSTS70043').issueToken({ tier: 'sharepoint', host: sharePointHostUnsafe('contoso.sharepoint.com') }));
     expect(failure).toMatchObject({ code: 'secondary_token_unavailable', cause: 'session_ended' });
     expect(failure.message).toContain('AADSTS70043');
+  });
+
+  // A plain login looks at the predicted end of the session. With a policy that
+  // end is later than the real one, so it can answer ok and open no browser.
+  it('gives the login that always opens a browser, for each tier that can meet the refusal', async () => {
+    const ladder = refusedWith('AADSTS70043');
+    for (const result of await askEachTier(ladder)) expect(failureOf(result).message).toContain(RENEW);
+  });
+
+  it('does not promise, in the line of the token helper, that status knows the end that a policy sets', async () => {
+    const line = await execute(refusedWith('AADSTS70043'), { request: { tier: 'basic' } });
+    expect(line).toMatchObject({ ok: false, error: { cause: 'session_ended', remedy: expect.stringContaining('a sign-in policy of your organization can end it earlier') } });
+  });
+
+  it('does not take a network error for an ended session', async () => {
+    const offline = ladderOn(async () => {
+      throw new TypeError('fetch failed');
+    });
+    for (const result of await askEachTier(offline)) {
+      const failure = failureOf(result);
+      expect(failure.cause).toBeUndefined();
+      expect(failure.message).not.toContain('The sign-in session ended');
+    }
   });
 
   it('still names AADSTS700084 when the session reached the limit of about 24 hours', async () => {

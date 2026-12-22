@@ -361,7 +361,7 @@ const SESSION_ENDED_AADSTS: ReadonlyArray<string> = ['AADSTS700084', 'AADSTS7004
 // from the result of the redemption, not from the logger, so the token helper
 // (whose logger is silent) gives it too.
 const sessionEndedMessage = (refused: string): string =>
-  `The sign-in session ended, so Entra refused to renew ${refused}. Microsoft limits the sign-in session of this client to about 24 hours after the browser sign-in, and a sign-in policy of your organization can make it shorter. A renewal does not move that limit. Run \`{auth-bin} login\` in a terminal: a plain login starts a new session. A command does not open a browser for this.`;
+  `The sign-in session ended, so Entra refused to renew ${refused}. Microsoft limits the sign-in session of this client to about 24 hours after the browser sign-in, and a sign-in policy of your organization can make it shorter. A renewal does not move that limit. Run \`{auth-bin} login\` in a terminal: a plain login starts a new session. If that login opens no browser, run \`{auth-bin} login --renew\`. A command does not open a browser for this.`;
 const RECAPTURE_ELEVATED_VIA_LOGIN =
   'It carries no refresh token of its own, so re-capture it with `{auth-bin} login`: the login command self-escalates to a browser sign-in when the elevated token is missing. That sign-in needs a host with a display and may prompt, so unlike the other tiers this one cannot be refreshed non-interactively (a warm token cache does not imply warm browser-profile cookies).';
 
