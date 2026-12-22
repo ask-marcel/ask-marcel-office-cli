@@ -17,6 +17,9 @@
 # edit (R0xx) counts as 1 file, and its lines count as for any edit. Keep
 # the counting in lockstep with check-commit-range.sh, the CI mirror.
 #
+# A bun.lock counts as 1 file and 0 lines: nobody reviews it line by line, and one `bun add` rewrote
+# 233 of them. A deletion counts as 1 file: removing 40 files passed as 0 until 2026-12-22.
+#
 # See skills/atelier/references/workflow.md (Commit size limits).
 
 set -euo pipefail
@@ -24,8 +27,8 @@ set -euo pipefail
 MAX_FILES=10
 MAX_LINES=300
 
-files=$(git diff --cached -M --name-status --diff-filter=ACMR | grep -cv '^R100' || true)
-lines=$(git diff --cached -M --numstat | awk '{ sum += $1 + $2 } END { print sum + 0 }')
+files=$(git diff --cached -M --name-status --diff-filter=ACMRD | grep -cv '^R100' || true)
+lines=$(git diff --cached -M --numstat | awk -F'\t' '$3 !~ /(^|\/)bun\.lock$/ { sum += $1 + $2 } END { print sum + 0 }')
 
 if [ "${files:-0}" -le "$MAX_FILES" ] && [ "${lines:-0}" -le "$MAX_LINES" ]; then
   exit 0

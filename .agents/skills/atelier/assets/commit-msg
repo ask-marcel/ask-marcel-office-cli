@@ -38,15 +38,8 @@ msg_file="$1"
 # The header is the first line that is neither a comment nor blank.
 header=$(grep -vE '^[[:space:]]*#' "$msg_file" | grep -vE '^[[:space:]]*$' | head -n 1 || true)
 
-# git auto-generates these; Conventional Commits does not apply. Let them pass.
-case "$header" in
-  'Merge '* | 'Revert '* | 'fixup! '* | 'squash! '* | 'amend! '*)
-    exit 0
-    ;;
-esac
-
-# The @commitlint/config-conventional type set, keep in lockstep with the
-# Next.js variant so both enforce the same contract.
+# The @commitlint/config-conventional type set and header length, kept in lockstep with the
+# Next.js variant. commitlint is stricter on one point: it also refuses a capitalised subject.
 types='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
 max_len=100
 
@@ -77,6 +70,30 @@ fail() {
 EOF
   exit 1
 }
+
+# git writes these headers itself. Locally they pass: a fixup is squashed before it lands, and a
+# merge or a revert is git's own. In CI (COMMIT_MSG_CI=1, set by check-commit-messages.sh, which
+# already leaves merge commits out) a fixup is an unsquashed commit about to land, a `Merge `
+# subject on an ordinary commit was typed by hand, and a revert passes only when it quotes a
+# Conventional header. Until 2026-12-21 CI let "Merge whatever I like" and "fixup! wip" land.
+case "$header" in
+  'Merge '* | 'Revert '* | 'fixup! '* | 'squash! '* | 'amend! '*)
+    [ "${COMMIT_MSG_CI:-}" = 1 ] || exit 0
+    ;;
+esac
+if [ "${COMMIT_MSG_CI:-}" = 1 ]; then
+  case "$header" in
+    'fixup! '* | 'squash! '* | 'amend! '*)
+      fail 'An autosquash commit is about to land: squash it first (git rebase -i --autosquash).'
+      ;;
+    'Revert "'*'"')
+      inner=${header#Revert \"}; inner=${inner%\"}
+      case "$inner" in 'Revert "'*) exit 0 ;; esac
+      printf '%s' "$inner" | grep -qE "$pattern" && exit 0
+      fail 'A revert lands only when it quotes a Conventional header: Revert "type: subject".'
+      ;;
+  esac
+fi
 
 [ -n "$header" ] || fail 'The commit message is empty.'
 [ "${#header}" -le "$max_len" ] || fail "Header is ${#header} chars; the limit is ${max_len}."

@@ -20,7 +20,7 @@ const call = (): Promise<Response> =>
     headers: { 'idempotency-key': key }, // provider dedupes; the retry is safe
     signal: AbortSignal.timeout(2000), // fail fast, free the caller
   });
-const res = await retryOnErr(() => toResult(call()), (e) => e.kind === 'io' || e.kind === 'rate-limited', { maxAttempts: 3, baseDelayMs: 200, jitter: true });
+const res = await retryOnErr(() => toResult(call()), (e) => e.kind === 'io' || e.kind === 'rate-limited', { maxAttempts: 3, baseDelayMs: 200, ...deps.clock });
 ```
 
 Java: `HttpClient.newBuilder().connectTimeout(...)` plus a per-request `.timeout(...)`, `Idempotency-Key` header, `@Retry(maxRetries = 3, jitter = 200)` on the throwing client call one bean inside the adapter, never on the method that returns `Err`, where it never fires (`references/java-quarkus.md`).
@@ -51,11 +51,20 @@ The repository port hides which style serves which side; callers see only the co
 - **Stream or bulk-load large result sets** instead of holding them in memory: cursor through the driver for exports, one row at a time, constant memory.
 
 ```ts
-export const listAfter = (cursor?: Cursor): Promise<Receipt[]> =>
-  db.select().from(receipts)
-    .where(cursor ? afterCursor(cursor) : sql`true`) // (createdAt, id) > (cursor.createdAt, cursor.id)
-    .orderBy(asc(receipts.createdAt), asc(receipts.id))
-    .limit(50); // the last row's (createdAt, id) is the next cursor
+// an injected adapter (src/infra): a Result out (rule 16), the pool's statement timeout as the deadline (rule 29)
+export const createReceiptPages = (db: Db): ReceiptPages => ({
+  after: async (cursor) => {
+    try {
+      const page = await db.select().from(receipts)
+        .where(cursor ? afterCursor(cursor) : sql`true`) // (createdAt, id) > (cursor.createdAt, cursor.id)
+        .orderBy(asc(receipts.createdAt), asc(receipts.id))
+        .limit(50); // the last row's (createdAt, id) is the next cursor
+      return ok(page);
+    } catch (error) {
+      return err({ kind: 'read-failed', message: formatError(error) });
+    }
+  },
+});
 ```
 
 UUIDv7 primary keys (`references/isolation.md`, Identifiers) keep the same index locality on id-ordered scans.
@@ -148,7 +157,7 @@ Writes stay on the transactional path, done by a user; reads at scale move to th
 
 ## Executable tripwires
 
-The mechanical slices of rules 29 and 30 ship as staged-diff gates (`references/workflow.md`, Discipline tripwires): `assets/check-io-deadlines.sh` blocks an infra `fetch` or `globalThis.fetch` call with no `AbortSignal.timeout(` or `signal:` within the eight lines after it, comments stripped first (a Java `HttpClient` with no `.timeout(` or `connectTimeout` in the file), and `assets/check-data-lifecycle.sh` blocks a hard delete in application code and destructive DDL (DROP COLUMN or TABLE, RENAME, TRUNCATE, ALTER COLUMN TYPE) in a non-contract migration. Exceptions ride on path conventions, never inline suppressions, and are matched against the path alone, so a comment naming the exception exempts nothing: erasure/retention/prune/sweep paths for the sanctioned hard deletes, a `*contract*` filename for the deliberate contract-step migration. Tripwires, not proofs; the checklist below stays the review duty.
+The mechanical slices of rules 29 and 30 ship as staged-diff gates (`references/workflow.md`, Discipline tripwires): `assets/check-io-deadlines.sh` blocks an infra, `src/lib` or App Router `fetch` or `globalThis.fetch` call with no deadline within eight lines of it (`AbortSignal.timeout(`, `AbortSignal.any(`, or a signal on a line naming a timeout or deadline; the window stops at the neighbouring calls, so `signal: ctl.signal` with no timer and a neighbour's deadline cover nothing), comments stripped first (a Java `HttpClient` with no `.timeout(` or `connectTimeout` in the file), and `assets/check-data-lifecycle.sh` blocks a hard delete in application code (`db.`, `tx.` or `trx.delete(`, `deleteMany(`, `deleteById(`, `deleteAll(`, a quoted `DELETE FROM`) and destructive DDL (DROP COLUMN or TABLE, a bare `ALTER TABLE ... DROP`, RENAME, TRUNCATE, ALTER COLUMN TYPE, Kysely's `dropColumn`/`dropTable`/`renameColumn`/`renameTo`) in a non-contract migration, a path naming `migration` or drizzle-kit's `drizzle/`. Exceptions ride on path conventions, never inline suppressions, and are matched against the path alone, so a comment naming the exception exempts nothing: erasure/retention/prune/sweep paths for the sanctioned hard deletes, a `*contract*` filename for the deliberate contract-step migration. Tripwires, not proofs; the checklist below stays the review duty.
 
 ## Review checklist (changes touching IO, persistence, or state)
 

@@ -191,7 +191,7 @@ A journal is read in full at every session start, so its size is paid on every s
 1. Report before any write: entry counts and sizes before and after, every verdict with its evidence, the full text of every rewrite and merge.
 2. Apply only what the user approves, by group or by number.
 3. Archive before removing. A file git does not track (the personal journal, an agent's own memory folder) is backed up before the first write, since git cannot restore it.
-4. Afterwards every entry of the old file is accounted for: kept, rewritten, merged into a named entry, archived, moved, or deleted as the twin of a named entry.
+4. Afterwards every entry of the old file is accounted for: kept, rewritten, merged into a named entry, archived, moved, deleted as the twin of a named entry, or deleted as noise with the test it failed.
 5. The pass lands in its own commits, sliced to the commit-size gate, each on the user's yes (rule 25).
 
 ## File starters
@@ -405,7 +405,7 @@ If the user explicitly says "always capture X kind of thing", treat that as a st
 
 The lessons files capture what is specific to THIS codebase, THIS team, THIS deployment. They do not re-state universal engineering principles from atelier's other references.
 
-When a lesson directly contradicts a general atelier default (a tunable threshold, a preferred tool, a reference's advice), the lesson wins for this repo only; it never overrides hard rules 1-37 or the two confirmation gates, and a lesson that would is surfaced to the user instead of applied. State the contradiction once in the entry, so future Claude understands why the local rule overrides the global one.
+When a lesson directly contradicts a general atelier default (a tunable threshold, a preferred tool, a reference's advice), the lesson wins for this repo only; it never overrides any hard rule or the two confirmation gates, and a lesson that would is surfaced to the user instead of applied. State the contradiction once in the entry, so future Claude understands why the local rule overrides the global one.
 
 ## Harvesting lessons as an audit source
 

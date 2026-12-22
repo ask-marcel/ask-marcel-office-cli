@@ -66,7 +66,7 @@ This reference describes two shapes that share the same toolchain: the **static 
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {
-    "pre-commit": "bash scripts/check-package-json.sh && bash scripts/check-identity.sh && bash scripts/check-disciplines.sh && bun run --filter <package-name> test && bun run --filter <package-name> lint",
+    "pre-commit": "bash scripts/check-package-json.sh && bash scripts/check-disciplines.sh && bun run --filter '*' test && bun run --filter '*' lint",
     "commit-msg": "bunx --yes commitlint --edit $1"
   }
 }
@@ -74,7 +74,7 @@ This reference describes two shapes that share the same toolchain: the **static 
 
 Activate hooks after install: `bun run prepare`.
 
-**This variant's hook mechanism is `simple-git-hooks`** (gate 2 first, `scripts/check-package-json.sh` copied from the skill's `assets/`: no `"latest"`, no foreign lockfile, no `scripts` entry calling `node`, `npm`, `npx`, `pnpm`, `yarn` or `vite`, rules 5 and 19; then the identity gate and the discipline wrapper, rules 26, 27, 29, 30; then test + lint per package, commitlint on the message). The `.githooks/pre-commit` fast-gate hook from `references/workflow.md` belongs to the Bun-script variant, never install both: `core.hooksPath` and `simple-git-hooks` overwrite each other. The commit-size and gitleaks gates are portable here if wanted; the coverage and mutation gates are not (see SKILL.md, "What applies where").
+**This variant's hook mechanism is `simple-git-hooks`** (gate 2 first, `scripts/check-package-json.sh` copied from the skill's `assets/`: no `"latest"`, no foreign lockfile, no `scripts` entry calling `node`, `npm`, `npx`, `pnpm`, `yarn` or `vite`, rules 5 and 19; then the discipline wrapper, rules 27, 29, 30; then test + lint in every package, commitlint on the message). The `.githooks/pre-commit` fast-gate hook from `references/workflow.md` belongs to the Bun-script variant, never install both: `core.hooksPath` and `simple-git-hooks` overwrite each other. The commit-size and gitleaks gates are portable here if wanted; the coverage and mutation gates are not (see SKILL.md, "What applies where").
 
 ## Package `package.json`
 
@@ -230,6 +230,7 @@ const MOCK_BAN = {
 const DESIGN_SYSTEM_BANS = [
   { group: ['next', 'next/*'], message: 'Design-system components import react only: inject links/images as ComponentType props (hard rule 21).' },
   { group: ['**/lib/**', '**/config/**', '**/page/**'], message: 'Design-system components must not import application code (hard rule 21).' },
+  { group: ['next-intl', 'react-intl', 'i18next', 'react-i18next', '**/i18n/**', '**/translations/**'], message: 'No translation lookup inside the design system: the page shell passes resolved strings as props (hard rule 21).' },
 ];
 // Hard rule 37: one no-restricted-imports zone per layer, listing the layers it may never
 // import, tests excepted. Two shapes in this variant: the design system's own layers point
@@ -418,6 +419,9 @@ const eslintConfig = defineConfig([
         // bare selector alone missed the last two until 2026-09-27.
         { selector: 'CallExpression[callee.name=/^use([A-Z]|$)/]', message: 'No hooks inside the design system: hoist state to the page shell via src/lib/hooks (hard rule 21).' },
         { selector: 'CallExpression[callee.property.name=/^use([A-Z]|$)/]', message: 'No hooks inside the design system: hoist state to the page shell via src/lib/hooks (hard rule 21).' },
+        // Fetching and the environment (2026-12-22; until then the rule said lint-enforced and no selector read either).
+        { selector: 'CallExpression[callee.name="fetch"], CallExpression[callee.object.name=/^(window|globalThis|self)$/][callee.property.name="fetch"]', message: 'No fetching inside the design system: the page shell loads data and passes it as props (hard rule 21).' },
+        { selector: 'MemberExpression[object.name="process"][property.name="env"]', message: 'No environment reads inside the design system: src/config reads it and the page shell passes a prop (hard rule 21).' },
         { selector: 'Program > ExpressionStatement[directive="use client"]', message: "The 'use client' boundary belongs to page shells, not design-system components (hard rule 21)." },
       ],
       // Accessible by default (canon 17.6): the design system is where a11y is won or
@@ -652,16 +656,17 @@ export default {
 
 ## CI (`assets/ci-next.yml`)
 
-The hook is the fast first line; CI is the gate set that `--no-verify` cannot skip, so make it the
-required status check. The shipped workflow runs, on push to `main` and on pull requests, on a frozen
+The hook is the fast first line; CI is the gate set that `--no-verify` cannot skip, and `land.yml` merges
+only when it is green (`references/workflow.md`, Branch lifecycle, for a host that refuses a red merge). The shipped workflow runs, on push to `main` and on pull requests, on a frozen
 lockfile: the commit messages over the pushed range (`scripts/check-commit-messages.sh`, the Bun
 variant's range logic, with commitlint as its validator: the hook's own grammar, one grammar per
 variant, canon 1.3), the commit-size gate per commit (`scripts/check-commit-range.sh`),
 gate 2 over every manifest (`scripts/check-package-json.sh`, rules 5 and 19), gitleaks over the full
-history, the identity gate and the discipline wrapper over the whole tree (`--all`), then
+history, the discipline wrapper over the whole tree (`--all`), then
 `bun run --filter '*' test`, `lint`, `typecheck` and `build`, the README's Verify block
-(`scripts/check-docs.sh`), and the bundle budget on
-each `packages/*/out` (`scripts/check-bundle-size.sh`, `BUDGET_KB` in the workflow's `env`, canon 17.7).
+(`scripts/check-docs.sh`), and the bundle budget on each
+package's client chunks, `packages/*/.next/static/chunks`, which a static export and a server build
+both write (`scripts/check-bundle-size.sh`, `BUDGET_KB` in the workflow's `env`, canon 17.7).
 No coverage or mutation step: this variant has neither gate (SKILL.md, What applies where).
 
 The dependency CVE watchdog is the Bun variant's `assets/audit.yml`, copied as is: `bun audit` at the
@@ -686,11 +691,11 @@ cp <skill>/assets/branches.yml          .github/workflows/branches.yml   # rule 
 cp <skill>/assets/check-package-json.sh  scripts/check-package-json.sh
 cp <skill>/assets/check-bundle-size.sh   scripts/check-bundle-size.sh
 cp <skill>/assets/check-docs.sh          scripts/check-docs.sh
-cp <skill>/assets/check-identity.sh      scripts/check-identity.sh   # rule 26; a private repository also commits .github/visibility reading private, and the gate then warns
 cp <skill>/assets/check-disciplines.sh   scripts/check-disciplines.sh
 cp <skill>/assets/check-pii-channels.sh  scripts/check-pii-channels.sh
 cp <skill>/assets/check-io-deadlines.sh  scripts/check-io-deadlines.sh
 cp <skill>/assets/check-data-lifecycle.sh scripts/check-data-lifecycle.sh
+cp <skill>/assets/check-isolation-tests.sh scripts/check-isolation-tests.sh   # rule 28, only where tenants or owners exist: call it after check-disciplines.sh in the pre-commit script and with --all in CI; it reads app/api/**/route.ts in every workspace, and route.test.ts beside a handler asserts the cross-tenant 404
 cp <skill>/assets/check-reply.py         scripts/check-reply.py
 mkdir -p .claude && cp <skill>/assets/claude-settings.json .claude/settings.json   # the reply gate; merge its Stop entry if the file exists
 chmod +x scripts/*.sh
@@ -853,6 +858,28 @@ import winston from 'winston';
 
 const { combine, timestamp, json, colorize, errors, printf } = winston.format;
 
+// Rule 27, the Bun variant's redaction (references/bun-typescript.md, Logger): a key
+// whose last word is a secret or a natural identifier, at any depth, in any case or separator.
+const REDACTED_KEY = /^name$|(password|token|authorization|apikey|secret|email|phone|ssn|iban|card|dob|birthdate|address|firstname|lastname|fullname|displayname|surname)$/; // extend with the domain's own
+const MAX_DEPTH = 8;
+
+const isRedactedKey = (key: string): boolean => REDACTED_KEY.test(key.toLowerCase().replaceAll(/[_-]/g, ''));
+
+// a copy, never the caller's object: the value logged is still in use after the call
+const redactValue = (value: unknown, depth: number): unknown => {
+  if (depth > MAX_DEPTH) return '[TRUNCATED]';
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, depth + 1));
+  if (value === null || typeof value !== 'object' || value instanceof Error) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, isRedactedKey(key) ? '[REDACTED]' : redactValue(inner, depth + 1)]));
+};
+
+const redactFormat = winston.format((info) => {
+  for (const key of Object.keys(info)) {
+    info[key] = isRedactedKey(key) ? '[REDACTED]' : redactValue(info[key], 1);
+  }
+  return info;
+});
+
 const devFormat = printf(({ level, message, timestamp: ts, stack, ...meta }) => {
   const metaStr = Object.keys(meta).length > 0 ? ` ${JSON.stringify(meta)}` : '';
   return `${ts} [${level}]: ${stack ?? message}${metaStr}`;
@@ -862,7 +889,7 @@ const outputFormat = (): winston.Logform.Format => (process.env.NODE_ENV === 'pr
 
 const logger = winston.createLogger({
   level: process.env.LOG_LEVEL ?? (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
-  format: combine(errors({ stack: true }), timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), outputFormat()),
+  format: combine(redactFormat(), errors({ stack: true }), timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), outputFormat()),
   defaultMeta: { service: '<service-name>' },
   transports: [new winston.transports.Console({ format: outputFormat() })],
   exitOnError: false,
@@ -875,17 +902,17 @@ if (process.env.NODE_ENV === 'production' && process.env.LOG_FILE) {
 export default logger;
 ```
 
-Import as default: `import logger from '@/src/lib/utils/logger';`.
+The redaction runs first, so no transport added later sees the raw value. Import as default: `import logger from '@/src/lib/utils/logger';`.
 
 This module-level singleton is the **sanctioned rule-4 exception** for this variant (SKILL.md hard rule 4): static export plus the React client boundary leave no composition root through which to inject a `Logger` port into client components, so the variant trades injection for one well-known module. The exception is scoped to exactly that boundary, **client components and build-time/static code only**. It is *not* a licence to log through a singleton from server code: a Next.js **server app** (route handlers, use-cases, infra adapters; the server-app sub-variant above) has a real composition root, so it uses the injected `Logger` port + Winston adapter + recording fake exactly as the Bun-script variant does. One singleton at the client boundary; the port everywhere server-side. No other module-level service objects either way.
 
 ## Bootstrap checklist (new package in the monorepo)
 
 1. From repo root: `mkdir -p packages/<NN>-<name> && cd packages/<NN>-<name>`.
-2. `bun init -y`, then replace `package.json` with the skeleton above (rename `name`).
+2. `bun init -y`, `rm -f index.ts CLAUDE.md` (generated files this standard contradicts), then replace `package.json` with the skeleton above (rename `name`).
 3. Create `tsconfig.json`, `eslint.config.mjs`, `postcss.config.mjs`, and `next.config.ts` with the blocks above.
 4. Create `.vscode/settings.json` and `.vscode/extensions.json` at the repo root if not present.
-5. From repo root: copy `assets/gitattributes` to `.gitattributes` (LF on every machine), then the CI workflows and their scripts as the CI section above shows (`assets/ci-next.yml` to `.github/workflows/ci.yml`, `assets/audit.yml` to `.github/workflows/audit.yml`; `check-skill-pin.sh`, `check-commit-range.sh`, `check-commit-messages.sh`, `check-package-json.sh`, `check-docs.sh`, `check-identity.sh`, `check-disciplines.sh` with `check-pii-channels.sh`, `check-io-deadlines.sh` and `check-data-lifecycle.sh`, `check-bundle-size.sh` to `scripts/`, `chmod +x`; gate 2 is what the hook calls first), then `bun install`, then `bun run prepare` to install git hooks.
+5. From repo root: copy `assets/gitattributes` to `.gitattributes` (LF on every machine), then the CI workflows and their scripts as the CI section above shows (`assets/ci-next.yml` to `.github/workflows/ci.yml`, `assets/audit.yml` to `.github/workflows/audit.yml`; `check-skill-pin.sh`, `check-commit-range.sh`, `check-commit-messages.sh`, `check-package-json.sh`, `check-docs.sh`, `check-disciplines.sh` with `check-pii-channels.sh`, `check-io-deadlines.sh` and `check-data-lifecycle.sh`, `check-bundle-size.sh` to `scripts/`, `chmod +x`; gate 2 is what the hook calls first), then `bun install`, then `bun run prepare` to install git hooks.
 6. Create `src/lib/utils/logger.ts`.
 7. Set up `app/globals.css` for Tailwind v4.
 8. Lay out `src/components/{atoms,molecules,organisms}/`, `src/page/`, `src/lib/`, `src/config/`, `src/types/`.

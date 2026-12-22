@@ -2,8 +2,9 @@
 #
 # CI runs every gate, fast and slow, on a frozen lockfile, so a bypassed local
 # hook is still caught. This is the line that cannot be skipped with
-# --no-verify: make it a required status check in branch protection (canon 13.2,
-# governance.md), and nothing merges while it is red. The pre-commit hook
+# --no-verify: land.yml merges a pull request only when it is green, and after a
+# direct push to main it is the alarm. scripts/host-ruleset.json can make the host require it
+# (canon 13.2; references/workflow.md, Branch lifecycle). The pre-commit hook
 # (assets/pre-commit) is the fast first line; this is the real one.
 #
 # Actions are pinned to major tags for readability; pin to a commit SHA for
@@ -34,6 +35,11 @@ jobs:
         run: bash scripts/check-commit-messages.sh
       - name: commit size per commit in the range (gate 1 / canon 8.1)
         run: bash scripts/check-commit-range.sh
+      - name: git hooks are executable in the index (canon 15.1)
+        run: |
+          # a bootstrap on Windows records 644, and every macOS or Linux clone then skips the hooks
+          bad=$(git ls-files -s .githooks | awk '$1 != "100755"')
+          [ -z "$bad" ] || { echo "hooks not executable, so git skips them; fix with git add --chmod=+x on each:" >&2; echo "$bad" >&2; exit 1; }
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile # lockfile drift fails here (canon 5.3)
       - name: package.json (no latest / * / bare dist-tag)
@@ -46,11 +52,6 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks && sudo install gitleaks /usr/local/bin/ && rm gitleaks gitleaks.tar.gz
       - name: secret scan (full history)
         run: gitleaks git --ignore-gitleaks-allow --redact --no-banner
-      - name: identity in file contents (rule 26, the whole tree)
-        env:
-          # the host's own answer: rule 26 blocks in a public repository, warns in a private one
-          REPO_VISIBILITY: ${{ github.event.repository.private && 'private' || 'public' }}
-        run: bash scripts/check-identity.sh --all
       - name: discipline tripwires (rules 27, 29, 30, the whole tree)
         run: bash scripts/check-disciplines.sh --all
       - name: lint (strict, type-aware, zero errors AND zero warnings)

@@ -2,7 +2,7 @@
 
 The atelier standard translated to Java. Same commitments (TDD with hand-written fakes, Clean Architecture with inward dependencies, errors as values, value types at trust boundaries, executable gates), expressed in Java 21+ idioms: records, sealed interfaces, constructor injection. The framework flavour is Quarkus (JAX-RS resources, Panache, Flyway, MicroProfile config); Spring translates one-to-one if a repo demands it, but do not mix the two.
 
-Pick this variant when the repo has a `pom.xml` (or `build.gradle`) and Java sources. The hard rules apply as translated below; rules 21 and 22 (design system) do not apply, a Java backend has no UI layer.
+Pick this variant when the repo has a `pom.xml` and Java sources. Maven only: every gate below is a Maven plugin or reads the pom, so a Gradle build is out of scope. The hard rules apply as translated below; rules 21 and 22 (design system) do not apply, a Java backend has no UI layer.
 
 ## Runtime and toolchain
 
@@ -34,6 +34,10 @@ The gate skeleton every atelier Java repo carries, framework-free: a Quarkus ser
 
   <!-- Exact pins only (rule 19): no ranges, no -SNAPSHOT dependencies. -->
   <properties>
+    <!-- your root package, the one place it is written: the coverage tiers and the mutation scope read it,
+         at the root (com.example.app.domain) and under a feature (com.example.app.orders.domain), and
+         check-pom.sh fails when src/main/java has no such package -->
+    <app.package>com.example.app</app.package>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <junit.version>5.14.4</junit.version>
@@ -46,7 +50,7 @@ The gate skeleton every atelier Java repo carries, framework-free: a Quarkus ser
     <pitest-junit5.plugin.version>1.2.3</pitest-junit5.plugin.version>
     <pitest.threads>4</pitest.threads>
     <!-- the mutation scope; scripts/pit-changed.sh narrows it to the changed classes with -Dpitest.targetClasses= -->
-    <pitest.targetClasses>com.example.app.domain.*,com.example.app.usecases.*</pitest.targetClasses>
+    <pitest.targetClasses>${app.package}*.domain.*,${app.package}*.usecases.*</pitest.targetClasses>
     <enforcer.plugin.version>3.6.3</enforcer.plugin.version>
     <pmd.plugin.version>3.28.0</pmd.plugin.version>
     <archunit.version>1.5.0</archunit.version>
@@ -145,8 +149,10 @@ The gate skeleton every atelier Java repo carries, framework-free: a Quarkus ser
                 <rule>
                   <element>PACKAGE</element>
                   <includes>
-                    <include>com.example.app.domain*</include>
-                    <include>com.example.app.usecases*</include>
+                    <include>${app.package}*.domain</include>
+                    <include>${app.package}*.domain.*</include>
+                    <include>${app.package}*.usecases</include>
+                    <include>${app.package}*.usecases.*</include>
                   </includes>
                   <limits>
                     <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>1.00</minimum></limit>
@@ -155,9 +161,12 @@ The gate skeleton every atelier Java repo carries, framework-free: a Quarkus ser
                 <rule>
                   <element>PACKAGE</element>
                   <includes>
-                    <include>com.example.app.infra*</include>
-                    <include>com.example.app.api*</include>
-                    <include>com.example.app.composition*</include>
+                    <include>${app.package}*.infra</include>
+                    <include>${app.package}*.infra.*</include>
+                    <include>${app.package}*.api</include>
+                    <include>${app.package}*.api.*</include>
+                    <include>${app.package}*.composition</include>
+                    <include>${app.package}*.composition.*</include>
                   </includes>
                   <limits>
                     <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.80</minimum></limit>
@@ -183,15 +192,15 @@ The gate skeleton every atelier Java repo carries, framework-free: a Quarkus ser
         <configuration>
           <targetClasses>${pitest.targetClasses}</targetClasses>
           <targetTests>
-            <param>com.example.app.*</param>
+            <param>${app.package}.*</param>
           </targetTests>
           <!-- PIT's coverage pass runs every target test once, so exclude the ones that
                kill no domain or use-case mutant and cost the most: the resource tests
                (@QuarkusTest boots the application) and the ArchUnit test (reads bytecode,
                executes nothing) -->
           <excludedTestClasses>
-            <param>com.example.app.api.*</param>
-            <param>com.example.app.architecture.*</param>
+            <param>${app.package}*.api.*</param>
+            <param>${app.package}.architecture.*</param>
           </excludedTestClasses>
           <mutationThreshold>90</mutationThreshold>
           <!-- XML feeds scripts/check-pit-score.py, which holds every class to the threshold:
@@ -276,7 +285,7 @@ The gate skeleton every atelier Java repo carries, framework-free: a Quarkus ser
 
 ### The Quarkus delta
 
-A Quarkus service imports the platform BOM and declares its extensions without versions. Add the property and the `<dependencyManagement>` block, put the extensions first in `<dependencies>`, and make two edits to the canonical pom:
+A Quarkus service imports the platform BOM and declares its extensions without versions. Add the property and the `<dependencyManagement>` block, put the extensions first in `<dependencies>`, add the build plugin, and make two edits to the canonical pom:
 
 ```xml
 <!-- in <properties> -->
@@ -305,12 +314,29 @@ A Quarkus service imports the platform BOM and declares its extensions without v
   <artifactId>quarkus-junit</artifactId>
   <scope>test</scope>
 </dependency>
+
+<!-- first in <build><plugins>: packages target/quarkus-app/quarkus-run.jar; without it `package` writes a plain jar that cannot start -->
+<plugin>
+  <groupId>io.quarkus.platform</groupId>
+  <artifactId>quarkus-maven-plugin</artifactId>
+  <version>${quarkus.platform.version}</version>
+  <extensions>true</extensions>
+  <executions>
+    <execution>
+      <goals>
+        <goal>build</goal>
+        <goal>generate-code</goal>
+        <goal>generate-code-tests</goal>
+      </goals>
+    </execution>
+  </executions>
+</plugin>
 ```
 
 - **Drop `<requireUpperBoundDeps />` from the enforcer.** The BOM is the convergence authority: it pins every version its extensions use, and its own tree does not pass the rule (on 3.39.5, `jctools-core` is managed at 4.0.5 while an extension asks for 4.0.6), so the first `validate` fails. `requireJavaVersion`, `requireReleaseDeps` and the mock ban stay.
 - **Drop the JUnit pin** (`<junit.version>` and the `<version>` on `junit-jupiter`). The BOM manages JUnit, 6.x on 3.39, and a kept pin mixes a 5.x aggregator with 6.x modules. ArchUnit, PIT and its JUnit plugin run unchanged on it.
 
-`scripts/smoke-test-java.sh` applies exactly this delta to the extracted canonical pom and proves it: the unmodified pom under the BOM fails `validate` on `RequireUpperBoundDeps`, a `@ConfigProperty` bean fails the compile under a plain `-Xlint:all`, and the delta compiles and passes `LayerRulesTest` and the tests. Bump `quarkus.platform.version` with the platform's releases; nothing else in the delta carries a version.
+`scripts/smoke-test-java.sh` applies exactly this delta to the extracted canonical pom and proves it: the unmodified pom under the BOM fails `validate` on `RequireUpperBoundDeps`, a `@ConfigProperty` bean fails the compile under a plain `-Xlint:all`, and the delta compiles, passes `LayerRulesTest` and the tests, and packages an application that starts and masks a personal field in its log. Bump `quarkus.platform.version` with the platform's releases; nothing else in the delta carries a version.
 
 `.mvn/jvm.config` (one line, committed):
 
@@ -339,7 +365,7 @@ src/test/resources/
 └── junit-platform.properties   # random method and class order (rule 36)
 ```
 
-Dependency rule unchanged: `domain` imports nothing from the framework; `usecases` sees domain + its own ports; `infra` and `api` implement/consume them; only `composition` (and the CDI container) sees everything. The check is a test (hard rule 37): `assets/java/LayerRulesTest.java`, copied into `src/test/java/<pkg>/architecture/`, runs ArchUnit's layered architecture over the five packages plus two framework bans (domain sees no `jakarta`, `io.quarkus`, `org.hibernate`, `org.jboss`, `org.eclipse.microprofile`, `io.smallrye` or `io.vertx` class; use-cases see none of `jakarta.ws.rs`, `jakarta.persistence`, `io.quarkus`, `org.hibernate`, `org.eclipse.microprofile`, `io.smallrye`, `io.vertx`, so `@ApplicationScoped` on a use-case stays tolerated; prefer producing beans from `composition` when practical), test classes excluded, empty layers allowed for a walking skeleton. It runs in every `mvn test`, so `verify` and CI carry it. `grep -rn "import jakarta.ws.rs\|import io.quarkus" src/main/java/com/example/app/domain src/main/java/com/example/app/usecases` stays the adopt-mode audit for a tree that has no test yet.
+Dependency rule unchanged: `domain` imports nothing from the framework; `usecases` sees domain + its own ports; `infra` and `api` implement/consume them; only `composition` (and the CDI container) sees everything. The check is a test (hard rule 37): `assets/java/LayerRulesTest.java`, copied into `src/test/java/<pkg>/architecture/`, runs ArchUnit's layered architecture over the five packages, plus: every class sits in one of the five (a class outside them is invisible to the other rules, so a path through it hid until 2026-12-22), the domain depends on itself and the JDK alone, `infra` sees the ports (`usecases.ports`, or `usecases.<feature>.ports`) and no use-case, and use-cases see no framework class beyond the CDI scope (none of `jakarta.ws.rs`, `jakarta.persistence`, `io.quarkus`, `org.hibernate`, `org.eclipse.microprofile`, `io.smallrye`, `io.vertx`, so `@ApplicationScoped` on a use-case stays tolerated; prefer producing beans from `composition` when practical), test classes excluded, empty layers allowed for a walking skeleton. It runs in every `mvn test`, so `verify` and CI carry it. `grep -rn "import jakarta.ws.rs\|import io.quarkus" src/main/java/com/example/app/domain src/main/java/com/example/app/usecases` stays the adopt-mode audit for a tree that has no test yet.
 
 ## The hard rules, translated
 
@@ -348,7 +374,7 @@ Dependency rule unchanged: `domain` imports nothing from the framework; `usecase
 | 1 no `class` | Inverted mechanism, same intent: **records** for data, **sealed interfaces** for unions, small **final classes** with constructor injection for behaviour. No inheritance for reuse (composition only), no static mutable state, no field injection (`@Inject` on fields hides the contract; constructors state it) |
 | 2 no `function` decl | n/a |
 | 3 no `interface` | Inverted: interfaces ARE the port mechanism. Keep them small and role-shaped (ISP); one capability per interface |
-| 4 no `console.*` | No `System.out`/`System.err`/`printStackTrace`. Inject a `Logger` (JBoss/SLF4J) through the constructor; redaction configured once (below). Gated: PMD `SystemPrintln` and the shipped `NoPrintStackTrace` XPath rule in `verify` |
+| 4 no `console.*` | No `System.out`/`System.err`/`printStackTrace`. Inject a `Logger` (JBoss/SLF4J) through the constructor; redaction configured once (below). Gated: PMD `SystemPrintln` and the shipped `NoPrintStackTrace` and `NoSystemStreams` XPath rules in `verify`, method references included |
 | 5 Bun only | `./mvnw` only; the Quarkus CLI is sugar over it |
 | 6 explicit return types | Native. Avoid `var` on any public or port surface; locals may use it when the right side names the type |
 | 7-9 imports/style/ESM | Spotless owns style; no wildcard imports (`forbidWildcardImports` in the canonical pom, so `spotless:check` rejects one) |
@@ -362,13 +388,13 @@ Dependency rule unchanged: `domain` imports nothing from the framework; `usecase
 | 17 `try/catch` quarantine | Adapters in `infra/` catch SDK/JPA exceptions and translate to `Err`; use-cases pattern-match with `switch`; one top-level handler at the entry point |
 | 18 no curried chains | n/a |
 | 19 no `latest` | Exact versions, no ranges, no SNAPSHOT deps (above) |
-| 20 Bun file API | `java.nio.file.Files` in `infra/` only; never `java.io.File` gymnastics in domain code. Gated: `LayerRulesTest` keeps `java.nio.file` and the `java.io` File classes out of `domain` and `usecases` |
+| 20 Bun file API | `java.nio.file.Files` in `infra/` only; never `java.io.File` gymnastics in domain code. Gated: `LayerRulesTest` keeps `java.nio.file`, and the JDK classes that open a file by name (`File` and its streams, `PrintWriter`, `Formatter`, `ZipFile` and the like), out of `domain` and `usecases`; `BufferedReader`, `InputStreamReader` and the `java.io` exceptions pass |
 | 21-22 design system | n/a (no UI) |
-| 23-26 commits, tests, identity | Unchanged: same hooks, same confirmation gates |
+| 23-26 commits, tests, names in files | Unchanged: same hooks, same confirmation gates |
 | 27-34 production disciplines | Unchanged; Java expressions in their references and below |
 | 35 cyclomatic complexity at most 10 | PMD `CyclomaticComplexity` with `methodReportLevel` 11 (PMD flags at or above the level) through `maven-pmd-plugin` bound to `verify`; the ruleset is `assets/java/pmd-ruleset.xml`, copied to the repo root. Never raise the level: split the method or dispatch on a map |
-| 36 tests run in random order | `src/test/resources/junit-platform.properties` sets `MethodOrderer$Random` and `ClassOrderer$Random`, so every `mvn test` shuffles methods and classes; JUnit logs its seed below INFO, so `ci-java.yml` picks a seed, prints it, and passes it as `-Djunit.jupiter.execution.order.random.seed=<n>`, the same flag that replays a red order locally. No `@Order`, no `@TestMethodOrder(OrderAnnotation.class)`, no static state read across tests (Testing, Random order; the Java smoke test proves an order-dependent chain red) |
-| 37 dependencies point inward | The shipped `LayerRulesTest` (ArchUnit, `archunit-junit5` in the canonical pom, test scope): a layered architecture over `domain`, `usecases`, `infra`, `api`, `composition` plus the two framework bans (domain sees no `jakarta`, `io.quarkus`, `org.hibernate`, `org.jboss`, `org.eclipse.microprofile`, `io.smallrye`, `io.vertx` class; use-cases none of `jakarta.ws.rs`, `jakarta.persistence`, `io.quarkus`, `org.hibernate`, `org.eclipse.microprofile`, `io.smallrye`, `io.vertx`), test classes excluded, empty layers allowed; red on the first import against the table in every `mvn test`, so `verify` and CI carry it |
+| 36 tests run in random order | `src/test/resources/junit-platform.properties` sets `MethodOrderer$Random` and `ClassOrderer$Random`, so every `mvn test` shuffles methods and classes; JUnit logs its seed below INFO, so `ci-java.yml` picks a seed, prints it, and passes it as `-Djunit.jupiter.execution.order.random.seed=<n>`, the same flag that replays a red order locally. No `@TestMethodOrder`, no `@TestClassOrder`, no static state read across tests (Testing, Random order). Gated: `check-no-suppressions.sh` rejects both annotations in test sources, since either switches an orderer off for its class; `@Order` on a `@RegisterExtension` field ranks extensions and passes |
+| 37 dependencies point inward | The shipped `LayerRulesTest` (ArchUnit, `archunit-junit5` in the canonical pom, test scope): a layered architecture over `domain`, `usecases`, `infra`, `api`, `composition`, every class in one of the five, the domain on itself and the JDK alone, `infra` on the ports and no use-case, use-cases on no framework class beyond the CDI scope, test classes excluded, empty layers allowed; red on the first import against the table in every `mvn test`, so `verify` and CI carry it |
 
 ## `Result` in Java (rule 16)
 
@@ -448,7 +474,7 @@ public final class MemoryBlobs implements Blobs {
 
 Constructor injection everywhere; the CDI container is the composition root. Tests never boot the container for unit work: `new PlaceOrder(new MemoryBlobs(), new FakeClock(), recordingLogger)` and assert on outcomes.
 
-Logging: JBoss/SLF4J injected via constructor, JSON output in production, and redaction configured once at the logging layer (a rewrite filter for `password`, `token`, `authorization`, plus the natural identifiers of rule 27: `email`, `phone`, `name`). Never `System.out`, never a secret or natural identifier in a message (`references/privacy.md`).
+Logging: JBoss/SLF4J injected via constructor, JSON output in production, and redaction configured once at the logging layer: `assets/java/RedactingLogFilter.java`, copied into `infra/` with its test and switched on by `quarkus.log.console.filter=redact`. It masks a field whose key's last word is a secret or a natural identifier of rule 27, as the Bun `redactFormat` does, in the MDC and in the message's `key=value` and JSON pairs. Three things it cannot see: a bare value with no key (`infof("signup %s", email)` prints it), so log the opaque id; a list or an object under a masked key; and the text of a logged exception (`LOG.error("failed", e)`), which the formatter prints from the exception itself, so an exception message carries no personal data either. Never `System.out`, never a secret or natural identifier in a message (`references/privacy.md`).
 
 ## Persistence (rules 30, 31; `references/reliability.md`)
 
@@ -491,23 +517,22 @@ junit.jupiter.testmethod.order.default=org.junit.jupiter.api.MethodOrderer$Rando
 junit.jupiter.testclass.order.default=org.junit.jupiter.api.ClassOrderer$Random
 ```
 
-Every `mvn test` then shuffles methods and classes. JUnit logs its seed at a level no default run shows, so the shipped `ci-java.yml` picks the seed, prints it, and passes it with `-Djunit.jupiter.execution.order.random.seed=<n>`; the same flag on a local `./mvnw verify` replays a failing order. No `@Order`, no `@TestMethodOrder(OrderAnnotation.class)`, no static state read across tests: each test builds its own fixture.
+Every `mvn test` then shuffles methods and classes. JUnit logs its seed at a level no default run shows, so the shipped `ci-java.yml` picks the seed, prints it, and passes it with `-Djunit.jupiter.execution.order.random.seed=<n>`; the same flag on a local `./mvnw verify` replays a failing order. No `@TestMethodOrder`, no `@TestClassOrder`, no static state read across tests: each test builds its own fixture.
 
 ## Gates and hooks
 
 Same git hooks as the Bun variant, shell only, wired with `git config core.hooksPath .githooks`, plus the CI workflow. Every artifact below ships in the skill's `assets/`; copy them with the block after the list, never hand-write:
 
 - `assets/commit-msg`: the shipped Conventional Commits validator, unchanged (rule 23; it is dependency-free shell).
-- `assets/pre-commit-java`: the fast gates only, seven of them: commit size (`scripts/check-commit-size.sh`, shared with the Bun variant, ≤10 files / ≤300 lines) → pom sanity (`scripts/check-pom.sh`: no version ranges anywhere, no `-SNAPSHOT` in `<parent>`/`<dependencies>`/`<plugins>` or in a version property, a single-module project's own dev version may be a SNAPSHOT (in a multi-module repo a child's `<parent>` would be that SNAPSHOT, so keep release versions there); no mock library declared, rule 13) → no inline suppression (`scripts/check-no-suppressions.sh`, rule 15: `@SuppressWarnings`, `NOPMD`, `NOSONAR` and the rest as text) → `gitleaks git --staged` → identity (`scripts/check-identity.sh`, rule 26) → the discipline tripwires (`scripts/check-disciplines.sh`, rules 27, 29, 30) → `./mvnw -q spotless:check`. A multi-minute hook trains `--no-verify` (canon 15.1, and 15.3), so `./mvnw verify` and PIT do not live here.
-- `assets/check-disciplines.sh` and the three guards it runs (`check-pii-channels.sh`, `check-io-deadlines.sh`, `check-data-lifecycle.sh`; rules 27, 29, 30): core gates, hook gate 6 on the staged lines and `--all` in CI, all Java-aware (`@QueryParam`, `HttpClient` timeouts, hard deletes and destructive DDL). The isolation guard (`check-isolation-tests.sh`, rule 28) is opt-in where tenants or owners exist, since it demands a 404 test of every new `api/` route (`references/workflow.md`, Discipline tripwires).
+- `assets/pre-commit-java`: the fast gates only, six of them: commit size (`scripts/check-commit-size.sh`, shared with the Bun variant, ≤10 files / ≤300 lines) → pom sanity (`scripts/check-pom.sh`: no version ranges anywhere, no `-SNAPSHOT` in `<parent>`/`<dependencies>`/`<plugins>`/`<extensions>` or in a version property, a single-module project's own dev version may be a SNAPSHOT (in a multi-module repo a child's `<parent>` would be that SNAPSHOT, so keep release versions there); no mock library declared, rule 13; no `<app.package>` the sources do not have; it reads the pom as XML with `python3`) → no inline suppression (`scripts/check-no-suppressions.sh`, rule 15: `@SuppressWarnings`, `NOPMD`, `NOSONAR` and the rest as text) → `gitleaks git --staged` → the discipline tripwires (`scripts/check-disciplines.sh`, rules 27, 29, 30) → `./mvnw -q spotless:check`. A multi-minute hook trains `--no-verify` (canon 15.1, and 15.3), so `./mvnw verify` and PIT do not live here.
+- `assets/check-disciplines.sh` and the three guards it runs (`check-pii-channels.sh`, `check-io-deadlines.sh`, `check-data-lifecycle.sh`; rules 27, 29, 30): core gates, hook gate 5 on the staged lines and `--all` in CI, all Java-aware (`@QueryParam`, `HttpClient` timeouts, hard deletes and destructive DDL). The isolation guard (`check-isolation-tests.sh`, rule 28) is opt-in where tenants or owners exist, since it demands a 404 test of every new `api/` route (`references/workflow.md`, Discipline tripwires).
 - `assets/audit-java.yml`: the two watchdogs that are not gate material, the OWASP CVE scan and `check-skill-pin.sh` (a vendored standard is a dependency, `references/governance.md`; the workflow's `SKILL_PIN_UPSTREAM` env names the repository the whole vendored tree is compared against), on a daily schedule plus the pull requests that touch a pom or the vendored skill.
 - `assets/pit-changed.sh`: the mutation step of CI, PIT on the classes that changed in the event's range and their nested classes (a module's sources are refused loudly: run PIT per module) (the pull request's base, or `github.event.before..HEAD` on a push, which the workflow exports; an unknown base fails loudly, no change in scope exits 0), plus uncommitted and untracked sources locally, where the default base is the branch's `@{push}` (the classes changed since your last push; `origin/main` on a branch never pushed), an optional check before CI's run over the pull request.
 - `assets/mutation-java.yml`: the daily full PIT sweep over `domain` and `usecases` (`workflow_dispatch` on demand), the only run that measures the whole tree; a red run is a task, not a blocked merge.
-- `assets/ci-java.yml`: the authoritative gate set, run on every push and pull request as the required merge check. Its first step re-runs the commit-msg validator over the pushed range (`scripts/check-commit-messages.sh`, so `--no-verify` cannot slip a message past the local hook), then the pom gate, a full-history `gitleaks git` (CI installs its own pinned copy; every call ignores inline allow comments), plus `./mvnw verify` (compile with `-Werror`, unit + integration tests, JaCoCo tier check, the PMD complexity cap of rule 35), and PIT mutation (≥90 on `domain`/`usecases`). The commit-size range check runs here too; the CVE scan does not.
-- `assets/java/LayerRulesTest.java`: the rule 37 test (ArchUnit); copied into `src/test/java/<pkg>/architecture/` with its package and `@AnalyzeClasses` root renamed to yours; needs `archunit-junit5` in the pom, which the canonical pom carries. Since 2026-09-19 it carries rule 20 too: `domain` and `usecases` depend on nothing in `java.nio.file` and on none of the `java.io` File classes; five rules in all.
-- `assets/check-no-suppressions.sh`: the rule 15 tripwire for Java, staged lines in the hook and `--all` in CI; the forms it rejects are listed in its header.
-- `assets/check-identity.sh`: the rule 26 tripwire, hook gate 5 on the staged lines and `--all` in CI: a multi-word git name in both orders and the email, every author and committer in the history under `--all`, `IDENTITY_DENYLIST` for employers and clients; one-word names and noreply addresses are handles, CODEOWNERS and `.mailmap` exempt. A private repository commits `.github/visibility` reading `private`, and the gate then warns instead of blocking.
-- `assets/java/pmd-ruleset.xml`: the rule 35 ruleset and the rule 15 `NoSuppressWarnings` XPath rule (`CyclomaticComplexity`, `methodReportLevel` 11, so complexity 11 and above fails and 10 passes, the same boundary as the TypeScript `complexity: ['error', 10]`), copied to the repository root where the canonical pom's `maven-pmd-plugin` reads it in `verify`. `smoke-test-java.sh` plants a complexity-11 method and sees `pmd:check` red, and a complexity-10 one green. Since 2026-09-19 it carries rule 4 too: PMD's `SystemPrintln` and the `NoPrintStackTrace` XPath rule (PMD's own `AvoidPrintStackTrace` is silent on 7.17).
+- `assets/ci-java.yml`: the authoritative gate set, run on every push and pull request; `land.yml` merges only when it is green. Its first step re-runs the commit-msg validator over the pushed range (`scripts/check-commit-messages.sh`, so `--no-verify` cannot slip a message past the local hook), then the pom gate, a full-history `gitleaks git` (CI installs its own pinned copy; every call ignores inline allow comments), plus `./mvnw verify` (compile with `-Werror`, unit + integration tests, JaCoCo tier check, the PMD complexity cap of rule 35), and PIT mutation (≥90 on `domain`/`usecases`). The commit-size range check runs here too; the CVE scan does not.
+- `assets/java/LayerRulesTest.java`: the rule 37 test (ArchUnit); copied into `src/test/java/<pkg>/architecture/` with its package and `@AnalyzeClasses` root renamed to yours; needs `archunit-junit5` in the pom, which the canonical pom carries. It carries rule 20 too: `domain` and `usecases` depend on nothing in `java.nio.file` and on no JDK class that opens a file by name; seven rules in all.
+- `assets/check-no-suppressions.sh`: the rule 15 tripwire for Java, and rule 36's (`@TestMethodOrder` and `@TestClassOrder` in test sources), staged lines in the hook and `--all` in CI; the forms it rejects are listed in its header.
+- `assets/java/pmd-ruleset.xml`: the rule 35 ruleset and the rule 15 `NoSuppressWarnings` XPath rule (`CyclomaticComplexity`, `methodReportLevel` 11, so complexity 11 and above fails and 10 passes, the same boundary as the TypeScript `complexity: ['error', 10]`), copied to the repository root where the canonical pom's `maven-pmd-plugin` reads it in `verify`. `smoke-test-java.sh` plants a complexity-11 method and sees `pmd:check` red, and a complexity-10 one green. Since 2026-09-19 it carries rule 4 too: PMD's `SystemPrintln`, and the `NoPrintStackTrace` and `NoSystemStreams` XPath rules, which also see `System.out::println` (PMD's own `AvoidPrintStackTrace` is silent on 7.17).
 - `assets/check-reply.py` and `assets/claude-settings.json`: the reply gate, a Claude Code Stop hook rather than a git hook or a CI step, that has the agent restate a reply breaking the Interaction section's mechanical rules (`references/workflow.md`, Reply gate); it needs python3.
 - `assets/land-on-green.sh` and `assets/land.yml`: after `ci-java.yml` succeeds on a pull request, `land.yml` runs from `main` and rebase-merges it pinned to the tested head, refusing when the head is behind `main` (`references/workflow.md`, Landing on green).
 - `assets/check-branches.sh`, `assets/check-host.py`, `assets/host-ruleset.json` and `assets/branches.yml`: the daily watchdog of hard rule 38, a branch whose work already landed or one more than a day off `main`, and a host whose default branch is not `main`, whose `main` is unprotected, or whose merges are not rebase-only with head-branch deletion; after the first push the owner reads `python3 scripts/check-host.py --apply` (the writes, none made) and runs `--apply --yes` once, with an admin token (`references/workflow.md`, Branch lifecycle).
@@ -521,7 +546,6 @@ cp <skill>/assets/gitattributes          .gitattributes
 cp <skill>/assets/check-commit-size.sh   scripts/check-commit-size.sh
 cp <skill>/assets/check-pom.sh           scripts/check-pom.sh
 cp <skill>/assets/check-no-suppressions.sh scripts/check-no-suppressions.sh
-cp <skill>/assets/check-identity.sh       scripts/check-identity.sh
 cp <skill>/assets/check-disciplines.sh    scripts/check-disciplines.sh
 cp <skill>/assets/check-commit-messages.sh scripts/check-commit-messages.sh
 cp <skill>/assets/check-commit-range.sh    scripts/check-commit-range.sh
@@ -541,7 +565,7 @@ cp <skill>/assets/check-skill-pin.sh     scripts/check-skill-pin.sh
 cp <skill>/assets/check-reply.py         scripts/check-reply.py
 mkdir -p .claude && cp <skill>/assets/claude-settings.json .claude/settings.json   # the reply gate; merge its Stop entry if the file exists
 
-# Discipline tripwires. Three are core gates run by check-disciplines.sh (hook gate 6,
+# Discipline tripwires. Three are core gates run by check-disciplines.sh (hook gate 5,
 # CI --all): rules 27, 29, 30. The isolation guard (rule 28) is opt-in where tenants or
 # owners exist: call it beside the wrapper in the hook and CI. All four ship Java detection.
 cp <skill>/assets/check-pii-channels.sh   scripts/check-pii-channels.sh
@@ -549,6 +573,7 @@ cp <skill>/assets/check-io-deadlines.sh   scripts/check-io-deadlines.sh
 cp <skill>/assets/check-data-lifecycle.sh scripts/check-data-lifecycle.sh
 cp <skill>/assets/check-isolation-tests.sh scripts/check-isolation-tests.sh
 chmod +x .githooks/pre-commit .githooks/commit-msg scripts/*.sh
+# when you stage them: git add --chmod=+x .githooks/pre-commit .githooks/commit-msg   (Windows records 644; CI checks)
 git config core.hooksPath .githooks
 ```
 
@@ -557,23 +582,26 @@ CI (`assets/ci-java.yml`) re-runs the commit-message and pom gates, scans the fu
 ## Bootstrap checklist (fresh Java repo)
 
 1. `quarkus create app com.example:app` (or the Maven archetype); commit the wrapper; delete sample code.
-2. Parent pom: start from the canonical `pom.xml` above (compiler `-Werror`, Spotless + google-java-format, JaCoCo tier rules, PIT `mutationThreshold=90` scoped to `domain`/`usecases`, enforcer with `requireJavaVersion`/`requireReleaseDeps`/`requireUpperBoundDeps`), apply The Quarkus delta (the pinned BOM and its extensions, less `requireUpperBoundDeps` and the JUnit pin), commit `.mvn/jvm.config`. Exact versions everywhere.
+2. Parent pom: start from the canonical `pom.xml` above (compiler `-Werror`, Spotless + google-java-format, JaCoCo tier rules, PIT `mutationThreshold=90` scoped to `domain`/`usecases`, enforcer with `requireJavaVersion`/`requireReleaseDeps`/`requireUpperBoundDeps`), apply The Quarkus delta (the pinned BOM and its extensions, less `requireUpperBoundDeps` and the JUnit pin), commit `.mvn/jvm.config`. Set `<groupId>`, `<artifactId>` and `<app.package>` to your own: the coverage tiers and the mutation scope are written against that property, and with the sample's package they matched nothing and passed. They read the five layers at that root and under a feature (`com.example.app.orders.domain`). Exact versions everywhere.
 3. Scaffold packages: `domain`, `usecases/ports`, `infra`, `api`, `composition`; copy the shipped domain assets into `domain` rather than hand-writing them, then rename their package to your own groupId:
    ```bash
    mkdir -p src/main/java/<pkg>/domain src/test/java/<pkg>/architecture
    cp <skill>/assets/java/{Result,Ok,Err,Email}.java src/main/java/<pkg>/domain/
    cp <skill>/assets/java/LayerRulesTest.java src/test/java/<pkg>/architecture/
+   mkdir -p src/main/java/<pkg>/infra src/test/java/<pkg>/infra
+   cp <skill>/assets/java/RedactingLogFilter.java src/main/java/<pkg>/infra/
+   cp <skill>/assets/java/RedactingLogFilterTest.java src/test/java/<pkg>/infra/
    # LayerRulesTest is the dependency rule as a test (rule 37): rename its package and @AnalyzeClasses root.
    # Result/Ok/Err are the sealed Result union (rule 16); Email is the value-record
    # exemplar (rule 12) to copy for Money, UserId, and every other domain primitive.
    ```
-4. `src/test/resources/junit-platform.properties` with the two random orderers (rule 36), then `application.properties`: authenticated-by-default policy, OIDC config placeholders, OTel enabled, JSON logging with the redaction filter, datasource for the constrained runtime role.
+4. `src/test/resources/junit-platform.properties` with the two random orderers (rule 36), then `application.properties`: authenticated-by-default policy, OIDC config placeholders, OTel enabled, JSON logging, `quarkus.log.console.filter=redact`, datasource for the constrained runtime role.
 5. Flyway: `src/main/resources/db/migration/V1__init.sql`; dev services or Testcontainers for the integration ring.
 6. Test support: `testsupport` package with the first hand-written fakes (logger recorder, clock); **no Mockito in the pom** (the enforcer's `bannedDependencies` and `check-pom.sh` keep it out).
-7. Hooks, CI and their scripts: copy the whole block in Gates and hooks above, every line of it. The hook runs identity and the discipline wrapper on every commit and CI runs them with `--all`, so none of the three core tripwires is optional (a missing script fails every commit); only calling `check-isolation-tests.sh` (rule 28) is opt-in, where tenants or owners exist. `pmd-ruleset.xml` goes to the repository root, where `verify` reads it. Then `git config core.hooksPath .githooks`; optional local `gitleaks` install (CI installs its own). Verify the pom gate once: `bash scripts/check-pom.sh`.
+7. Hooks, CI and their scripts: copy the whole block in Gates and hooks above, every line of it. The hook runs the discipline wrapper on every commit and CI runs it with `--all`, so none of the three core tripwires is optional (a missing script fails every commit); only calling `check-isolation-tests.sh` (rule 28) is opt-in, where tenants or owners exist. `pmd-ruleset.xml` goes to the repository root, where `verify` reads it. Then `git config core.hooksPath .githooks`; optional local `gitleaks` install (CI installs its own). Verify the pom gate once: `bash scripts/check-pom.sh`.
 8. Walking skeleton: one use-case returning `Ok` through its port, its value record, its JUnit test (propose the test first, rule 24), one resource with its REST Assured test including the 401 case.
 9. Verify green: `./mvnw spotless:check verify`, PIT on the skeleton, hooks reject a junk message and an oversized commit, and a planted domain class that imports a use-case fails `./mvnw test` on `LayerRulesTest` (rule 37); revert the plant.
-10. `.claude/LESSONS.md` header; verify no scaffolded file names a person, an employer, or a client (rule 26); stage and propose the first commit (rule 25).
+10. `README.md`: the install steps (`git config core.hooksPath .githooks` included) and a `## Verify` block of entry points such as `./mvnw -q verify`, which CI runs through `check-docs.sh` and fails without a README (`references/governance.md`). `.claude/LESSONS.md` header; verify no scaffolded file names a client or a private person (rule 26); stage and propose the first commit (rule 25).
 
 ## Red flags (Java-specific)
 
