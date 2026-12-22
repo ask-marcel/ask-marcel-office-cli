@@ -105,6 +105,7 @@ const READ_COMMANDS: ReadonlyArray<string> = [
   'download-drive-item-as-pdf',
   'download-drive-item-content',
   'download-drive-item-version',
+  'download-meeting-transcript',
   'extract-drive-item-images',
   'extract-group-post-attachment-images',
   'extract-local-file-images',

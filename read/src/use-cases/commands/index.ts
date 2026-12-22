@@ -57,6 +57,7 @@ import * as listCalendars from './list-calendars.ts';
 import * as listChatMembers from './list-chat-members.ts';
 import * as listDriveItemPermissions from './list-drive-item-permissions.ts';
 import * as listDriveItemVersions from './list-drive-item-versions.ts';
+import * as downloadMeetingTranscript from './download-meeting-transcript.ts';
 import * as listDrives from './list-drives.ts';
 import * as listExcelTableRows from './list-excel-table-rows.ts';
 import * as listExcelTables from './list-excel-tables.ts';
@@ -221,6 +222,7 @@ const modules: Record<string, CommandModule> = {
   'list-drive-item-versions': listDriveItemVersions,
   'download-drive-item-version': downloadDriveItemVersion,
   'download-drive-item-as-pdf': downloadDriveItemAsPdf,
+  'download-meeting-transcript': downloadMeetingTranscript,
   'download-drive-item-as-markdown': downloadDriveItemAsMarkdown,
   'diff-drive-items': diffDriveItems,
   'diff-drive-item-versions': diffDriveItemVersions,
