@@ -1,0 +1,113 @@
+import { z } from 'zod';
+import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
+import type { Result } from '@ask-marcel/office-core/domain/result.ts';
+import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
+import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
+import type { ReadGraph, SharePointApiPath } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
+import { markdownEnvelope } from './channel-message-page.ts';
+import type { Recording } from './meeting-recording.ts';
+import { findRecording } from './meeting-recording.ts';
+import type { Choice } from './meeting-transcript-choice.ts';
+import { chooseTranscript, readTranscripts } from './meeting-transcript-choice.ts';
+import { transcriptMarkdown } from './meeting-transcript-markdown.ts';
+import type { RecordingLink } from './recording-link.ts';
+import { parseRecordingLink } from './recording-link.ts';
+
+/*
+ * The transcript of a Teams meeting, read from its recording file. Graph has no
+ * route to it with the scopes of the CLI, so the last two calls go to the
+ * SharePoint REST API of the host that holds the file, with a SharePoint token.
+ *
+ * The content comes from `streamContent` with the bearer. The list answer also
+ * has a `temporaryDownloadUrl` with a secret in it: it is never read or shown.
+ */
+
+const schema = z.object({
+  url: z.url().optional(),
+  driveId: z.string().min(1).optional(),
+  itemId: z.string().min(1).optional(),
+  format: z.enum(['markdown', 'vtt', 'json']).optional(),
+  language: z
+    .string()
+    .regex(/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i, 'is not a language tag (such as en-US or fr)')
+    .optional(),
+});
+
+type Params = z.infer<typeof schema>;
+type SharePointReader = NonNullable<ReadGraph['getSharePoint']>;
+type RawFormat = 'vtt' | 'json';
+
+const CONTENT_TYPE: Readonly<Record<RawFormat, string>> = { vtt: 'text/vtt', json: 'application/json' };
+
+const linkOf = ({ url, driveId, itemId }: Params): Result<RecordingLink, GraphError> => {
+  if (url !== undefined && driveId === undefined && itemId === undefined) return parseRecordingLink(url);
+  if (url === undefined && driveId !== undefined && itemId !== undefined) return ok({ kind: 'ids', driveId, itemId });
+  return err({ type: 'validation_error', message: 'give either --url, or --drive-id with --item-id' });
+};
+
+const transcriptsPath = ({ driveId, itemId }: Recording): SharePointApiPath =>
+  `/_api/v2.1/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/media/transcripts`;
+
+// SharePoint's refusals in the words of the user; any other error stands.
+const explained = (error: GraphError): GraphError => {
+  if (error.type !== 'api_error') return error;
+  if (error.status === 403) {
+    return {
+      ...error,
+      code: 'transcript_access_denied',
+      message: 'You cannot read the transcript of this recording: you have no access to it, or its owner blocked the download.',
+    };
+  }
+  if (error.status === 404) {
+    return {
+      ...error,
+      code: 'transcript_not_found',
+      message:
+        'SharePoint found no transcript at the address of this recording: the meeting was not transcribed, or the recording was moved or deleted. Look at the recap of the meeting in Teams.',
+    };
+  }
+  return error;
+};
+
+const rawContent = (text: string, format: RawFormat, note: string | undefined): Record<string, unknown> => ({
+  contentType: CONTENT_TYPE[format],
+  size: new TextEncoder().encode(text).byteLength,
+  text,
+  ...(note === undefined ? {} : { note }),
+});
+
+const download = async (read: SharePointReader, recording: Recording, { id, note }: Choice, format: Params['format']): Promise<Result<unknown, GraphError>> => {
+  const content = `${transcriptsPath(recording)}/${encodeURIComponent(id)}/streamContent` as const;
+  if (format === 'vtt' || format === 'json') {
+    const raw = await read(recording.host, `${content}?format=${format}`, 'text');
+    return raw.ok ? ok(rawContent(String(raw.value), format, note)) : err(explained(raw.error));
+  }
+  const entries = await read(recording.host, `${content}?format=json`, 'json');
+  if (!entries.ok) return err(explained(entries.error));
+  const markdown = transcriptMarkdown(entries.value);
+  return markdown.ok ? ok(markdownEnvelope(markdown.value.text, [...(note === undefined ? [] : [note]), ...markdown.value.notes])) : markdown;
+};
+
+const transcriptOf = async (read: SharePointReader, recording: Recording, { format, language }: Params): Promise<Result<unknown, GraphError>> => {
+  const listed = await read(recording.host, transcriptsPath(recording), 'json');
+  if (!listed.ok) return err(explained(listed.error));
+  const transcripts = readTranscripts(listed.value);
+  if (!transcripts.ok) return transcripts;
+  const choice = chooseTranscript(transcripts.value, language);
+  return choice.ok ? download(read, recording, choice.value, format) : choice;
+};
+
+const execute: ReadCommand['execute'] = async (graph, params) => {
+  const parsed = schema.safeParse(params);
+  if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
+  const link = linkOf(parsed.data);
+  if (!link.ok) return link;
+  if (graph.getSharePoint === undefined) {
+    return err({ type: 'auth_failed', code: 'secondary_token_unavailable', message: 'This graph has no SharePoint token source, so it cannot read a transcript.' });
+  }
+  const recording = await findRecording(graph, link.value);
+  return recording.ok ? transcriptOf(graph.getSharePoint, recording.value, parsed.data) : recording;
+};
+
+export { execute, schema };
