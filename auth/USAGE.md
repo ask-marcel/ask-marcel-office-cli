@@ -91,13 +91,17 @@ You can run it at any time:
 
 - While the session has more than 2 hours left and its tokens renew, it does
   nothing and opens no window.
-- Else it starts a new session, as `--renew` does. The window closes by itself,
-  after 90 s at most when Microsoft gives no token. Do not type in it.
+- When Microsoft gives no answer (no network, or a service that is down) and the
+  session is good, it opens no window and fails with `sign_in_not_renewed`.
+- Else it starts a new session, as `--renew` does. The window closes by itself:
+  usually in about one minute, and after 4 minutes at most (then the close can take
+  35 s more). It waits 90 s for the token of Microsoft. Do not type in it.
 - It types no password and no code. When Microsoft or your organization asks for
   one, it fails with `sign_in_needs_person`. Then run
   `ask-marcel-office-auth login --renew` and complete the sign-in.
 - After a failure it opens no new window for 6 hours when a person is needed,
-  and for 15 minutes in the other cases. A sign-in by a person ends that pause.
+  and for 15 minutes in the other cases. More failures in a row make the
+  15 minutes longer, up to 1 hour. A sign-in by a person ends that pause.
 - It does not renew the elevated token each hour: that token comes only with a
   new session or with a plain `login`.
 
@@ -316,10 +320,12 @@ gives it a virtual screen that nobody looks at.
 
 2. Run the check from cron each hour. It starts a new session only when the
    present one has 2 hours or less left. Cron does not read your shell profile, so the line puts the folder
-   of Bun on `PATH`. Add this line with `crontab -e`:
+   of Bun on `PATH`. Cron sends a mail with each text that a job prints, so the
+   line prints the answer only when the check fails. Add this line with
+   `crontab -e`:
 
    ```bash
-   0 * * * * PATH="$HOME/.bun/bin:$PATH" xvfb-run -a ask-marcel-office-auth login --keep-alive
+   0 * * * * out=$(PATH="$HOME/.bun/bin:$PATH" xvfb-run -a ask-marcel-office-auth login --keep-alive 2>&1) || echo "$out"
    ```
 
 A server with little free memory can start the browser slowly. If the browser
