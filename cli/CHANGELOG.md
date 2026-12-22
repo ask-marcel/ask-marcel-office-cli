@@ -6,6 +6,11 @@ The history of 2.8.0 and before is in the
 
 ## Unreleased
 
+- Added: `ask-marcel-office-auth login --keep-alive` renews your sign-in before it ends,
+  for a program or a scheduled job. With less than 2 hours left, a browser window
+  opens and closes by itself. It asks for no password: when Microsoft wants one,
+  the command fails with `sign_in_needs_person`, and you run
+  `ask-marcel-office-auth login --renew`.
 - Fixed: a rare odd answer of Microsoft no longer ends your sign-in session early.
   The new sign-in data in that answer is now kept.
 

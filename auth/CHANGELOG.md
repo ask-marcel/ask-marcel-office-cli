@@ -6,6 +6,33 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## Unreleased
 
+### Added: a sign-in that keeps itself alive
+
+`login --keep-alive` (and `keepAlive` on the MCP `login` tool) is for a program
+or a scheduled job.
+
+- While the session has more than 2 hours left and its tokens renew, it does
+  nothing. Else it starts a new session in a browser window that closes by
+  itself. It keeps the browser cookies. It waits 90 s at most for the token of
+  Microsoft, not 5 minutes. The whole try has a limit of 4 minutes. At that limit
+  it closes the browser, also when a page hangs, and the close can take 35 s more.
+- The start of the browser gets 2 minutes at most in such a try, also with a
+  higher `ASKMARCEL_LAUNCH_TIMEOUT_MS`.
+- With no network, or when the service of Microsoft is down, it opens no window. It
+  ends with `sign_in_not_renewed`, and the run does not count as a failed try.
+- When Microsoft or the organization asks for the password or the second factor,
+  it fails with the error code `sign_in_needs_person`. A try that failed for
+  another reason has `sign_in_not_renewed` or `browser_launch_timeout`.
+- After a failure it opens no new window for 6 hours (a person is needed) or
+  15 minutes (another reason). More failures in a row make the 15 minutes longer,
+  up to 1 hour. When the page was not of Microsoft, one more try comes before the
+  session ends. The next new session ends that pause. The token cache keeps the
+  time of the try (`silent_try`, optional), and it is saved before the window
+  opens.
+- When two processes run it at the same time, only one opens a window. The other
+  one waits for its end.
+- The message of a failure names no folder of the computer.
+
 ### Fixed: an odd answer of Entra could cost the session
 
 - An answer with a new refresh token and an access token that is null or no text
@@ -15,30 +42,6 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - An empty refresh token in a good basic answer took the place of the good one.
 
 ## 1.0.0
-
-### Added: a sign-in that keeps itself alive
-
-`login --keep-alive` (and `keepAlive` on the MCP `login` tool) is for a program
-or a scheduled job.
-
-- While the session has more than 2 hours left and its tokens renew, it does
-  nothing. Else it starts a new session in a browser window that closes by
-  itself. It keeps the browser cookies. It waits 90 s at most for the token of
-  Microsoft, not 5 minutes, and the whole try has a limit of 4 minutes. At that
-  limit it closes the browser, also when a page hangs.
-- With no network, or when the service of Microsoft is down, it opens no window. It
-  ends with `sign_in_not_renewed`, and the run does not count as a failed try.
-- When Microsoft or the organization asks for the password or the second factor,
-  it fails with the error code `sign_in_needs_person`. A try that failed for
-  another reason has `sign_in_not_renewed` or `browser_launch_timeout`.
-- After a failure it opens no new window for 6 hours (a person is needed) or
-  15 minutes (another reason). More failures in a row make the 15 minutes longer,
-  up to 1 hour. The next new session ends that pause. The token cache keeps the
-  time of the try (`silent_try`, optional), and it is saved before the window
-  opens.
-- When two processes run it at the same time, only one opens a window. The other
-  one waits for its end.
-- The message of a failure names no folder of the computer.
 
 ### Fixed: a new refresh token was lost when the answer held no usable token
 
