@@ -9,7 +9,7 @@ import { markdownEnvelope } from './channel-message-page.ts';
 import type { Recording } from './meeting-recording.ts';
 import { findRecording } from './meeting-recording.ts';
 import type { Choice } from './meeting-transcript-choice.ts';
-import { chooseTranscript, readTranscripts } from './meeting-transcript-choice.ts';
+import { chooseTranscript, LANGUAGE_TAG, readTranscripts } from './meeting-transcript-choice.ts';
 import { transcriptMarkdown } from './meeting-transcript-markdown.ts';
 import type { RecordingLink } from './recording-link.ts';
 import { parseRecordingLink } from './recording-link.ts';
@@ -23,15 +23,19 @@ import { parseRecordingLink } from './recording-link.ts';
  * has a `temporaryDownloadUrl` with a secret in it: it is never read or shown.
  */
 
+// An id goes into the address of a request. Half of a character pair cannot be
+// written there (encodeURIComponent throws on it), so it is refused here.
+const idOf = z
+  .string()
+  .min(1)
+  .regex(/^\P{Surrogate}*$/u, 'is not an id');
+
 const schema = z.object({
   url: z.url().optional(),
-  driveId: z.string().min(1).optional(),
-  itemId: z.string().min(1).optional(),
+  driveId: idOf.optional(),
+  itemId: idOf.optional(),
   format: z.enum(['markdown', 'vtt', 'json']).optional(),
-  language: z
-    .string()
-    .regex(/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i, 'is not a language tag (such as en-US or fr)')
-    .optional(),
+  language: z.string().regex(LANGUAGE_TAG, 'is not a language tag (such as en-US or fr)').optional(),
 });
 
 type Params = z.infer<typeof schema>;

@@ -46,7 +46,7 @@ describe('the file of a recording', () => {
   });
 
   it('is refused when it is not a video, a folder included', async () => {
-    for (const file of [{ mimeType: 'application/pdf' }, { mimeType: 'x-video/mp4' }, {}, undefined]) {
+    for (const file of [{ mimeType: 'application/pdf' }, { mimeType: 'x-video/mp4' }, { mimeType: 'videotex' }, {}, undefined]) {
       expect(await found(ok({ ...VIDEO, file }))).toMatchObject({
         ok: false,
         error: { type: 'validation_error', code: 'not_a_recording', message: expect.stringContaining('not a video') },

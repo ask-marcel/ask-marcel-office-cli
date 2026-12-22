@@ -38,6 +38,15 @@ describe('a link to a meeting recording', () => {
     });
   });
 
+  it('gives the address of the file for the OneDrive page that shows it', () => {
+    expect(urlOf(`${ONEDRIVE}/personal/alex_contoso_com/_layouts/15/onedrive.aspx?id=${FILE_ID}&parent=%2Fpersonal`)).toEqual({ kind: 'url', url: FILE });
+  });
+
+  it('is found in a Teams recap link written in any case, or with a slash at the end', () => {
+    for (const path of ['/l/meetingRecap', '/l/meetingrecap/'])
+      expect(urlOf(`https://teams.microsoft.com${path}?fileUrl=${encodeURIComponent(FILE)}`)).toEqual({ kind: 'url', url: FILE });
+  });
+
   it('is refused for a Stream page that names no file, or names one that is not a path of the site', () => {
     for (const query of ['', '?referrer=abc', '?id=', '?id=https%3A%2F%2Fevil.example%2Fx.mp4']) {
       const error = refusal(`${ONEDRIVE}/personal/alex_contoso_com/_layouts/15/stream.aspx${query}`);
@@ -72,6 +81,8 @@ describe('a link to a meeting recording', () => {
       'https://contoso.sharepoint.com.evil.example/secret-name.mp4',
       'https://1drv.ms/v/secret-name',
       'https://teams.microsoft.com/l/message/secret-name',
+      'https://teams.microsoft.com/l/meetingrecap/secret-name',
+      'https://teams.microsoft.com/x/l/meetingrecap?fileUrl=secret-name',
       'https://example.com/l/meetingrecap?driveId=secret-name&driveItemId=01',
       `${ONEDRIVE.replace('https', 'http')}/secret-name.mp4`,
     ]) {

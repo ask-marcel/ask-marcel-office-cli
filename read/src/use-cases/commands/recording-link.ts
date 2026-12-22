@@ -8,8 +8,9 @@ import { parseSharePointHost } from '@ask-marcel/office-core/domain/sharepoint-h
  * each one names:
  *
  *   - the .mp4 file link of a chat and a sharing link (`:v:`): kept as it is;
- *   - the Stream page (`.../_layouts/15/stream.aspx?id=<path of the file>`): the
- *     address of the file, because Graph resolves a file and not a page;
+ *   - the page that plays it, of Stream or of OneDrive
+ *     (`.../_layouts/15/stream.aspx?id=<path of the file>`): the address of the
+ *     file, because Graph resolves a file and not a page;
  *   - the Teams recap (`/l/meetingrecap`): the file that its query names.
  *
  * A link goes to no other host, and no error repeats it: it can hold a name.
@@ -18,9 +19,9 @@ import { parseSharePointHost } from '@ask-marcel/office-core/domain/sharepoint-h
 
 type RecordingLink = { readonly kind: 'url'; readonly url: string } | { readonly kind: 'ids'; readonly driveId: string; readonly itemId: string };
 
-const STREAM_PAGE = /\/_layouts\/15\/stream\.aspx$/i;
+const FILE_PAGE = /\/_layouts\/15\/(?:stream|onedrive)\.aspx$/i;
 const TEAMS_HOSTS: ReadonlySet<string> = new Set(['teams.microsoft.com', 'teams.cloud.microsoft']);
-const RECAP_PATH = '/l/meetingrecap';
+const RECAP_PATH = /^\/l\/meetingrecap\/?$/i;
 
 // Assumption: Microsoft does not document the query of a recap link. These are
 // the names we expect; a live link settles them (probe P5 of the design).
@@ -40,13 +41,13 @@ const namesNoFile = (): Result<never, GraphError> =>
 const isSharePoint = (url: URL): boolean => url.protocol === 'https:' && parseSharePointHost(url.host).ok;
 
 // `id` is the path of the file on the host of the page, with no host in it.
-const fileOfStreamPage = (page: URL): Result<RecordingLink, GraphError> => {
+const fileOfPage = (page: URL): Result<RecordingLink, GraphError> => {
   const path = page.searchParams.get('id') ?? '';
   if (!path.startsWith('/')) return namesNoFile();
   return ok({ kind: 'url', url: `https://${page.host}${path.split('/').map(encodeURIComponent).join('/')}` });
 };
 
-const sharePointLink = (url: URL, raw: string): Result<RecordingLink, GraphError> => (STREAM_PAGE.test(url.pathname) ? fileOfStreamPage(url) : ok({ kind: 'url', url: raw }));
+const sharePointLink = (url: URL, raw: string): Result<RecordingLink, GraphError> => (FILE_PAGE.test(url.pathname) ? fileOfPage(url) : ok({ kind: 'url', url: raw }));
 
 const recapLink = (recap: URL): Result<RecordingLink, GraphError> => {
   const file = recap.searchParams.get(RECAP_QUERY.file);
@@ -59,7 +60,7 @@ const recapLink = (recap: URL): Result<RecordingLink, GraphError> => {
 const parseRecordingLink = (raw: string): Result<RecordingLink, GraphError> => {
   const url = new URL(raw);
   if (isSharePoint(url)) return sharePointLink(url, raw);
-  if (TEAMS_HOSTS.has(url.host) && url.pathname === RECAP_PATH) return recapLink(url);
+  if (TEAMS_HOSTS.has(url.host) && RECAP_PATH.test(url.pathname)) return recapLink(url);
   return notARecordingLink();
 };
 

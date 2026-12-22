@@ -24,6 +24,12 @@ describe('the transcripts that SharePoint lists', () => {
     expect(readTranscripts({ value })).toEqual({ ok: true, value: [EN, { id: 't-1', language: 'unknown language' }, { id: 't-2', language: 'unknown language' }] });
   });
 
+  it('have an unknown language when SharePoint gives a text that is not a language tag', () => {
+    for (const languageTag of ['https://x/?tempauth=eyJ', 'fr-FR\n', 'fr FR', 7]) {
+      expect(readTranscripts({ value: [{ id: 't-1', languageTag }] })).toEqual({ ok: true, value: [{ id: 't-1', language: 'unknown language' }] });
+    }
+  });
+
   it('leaves out an entry with no id, and says that there is no transcript when none is left', () => {
     for (const value of [[], [null, 'x', {}, { id: 7 }]]) {
       expect(readTranscripts({ value })).toMatchObject({ ok: false, error: { type: 'api_error', status: 404, code: 'no_transcript' } });
@@ -78,6 +84,11 @@ describe('the transcript that is taken', () => {
       ok: true,
       value: { id: 't-en', note: '3 transcripts: en-US, en-US (used, the earliest), fr-FR. Pass --language to choose.' },
     });
+  });
+
+  it('is found when two tags of one language differ only in case', () => {
+    const lower: Transcript = { id: 't-low', language: 'fr-fr', created: at(1) };
+    for (const asked of ['fr-FR', 'fr']) expect(chooseTranscript([FR, lower, EN], asked)).toMatchObject({ ok: true, value: { id: 't-low' } });
   });
 
   it('is an error that lists the languages when the start of a tag fits two of them', () => {
