@@ -61,6 +61,7 @@ describe('a sign-in that needs a new session', () => {
     ['ended in the night', { endsInSeconds: -9 * HOUR }],
     ['has no known end', {}],
     ['has no refresh token', { endsInSeconds: 20 * HOUR, refreshTokenCached: false }],
+    ['ends soon, also when Microsoft gave no answer', { endsInSeconds: HOUR, refreshBasic: async () => failure('sign_in_not_renewed') }],
     ['was ended early by the organization', { endsInSeconds: 20 * HOUR, refreshBasic: async () => failure('not_authenticated') }],
   ] satisfies ReadonlyArray<[string, Situation]>)('is renewed with one window when it %s', async (_name, situation) => {
     const auth = signedIn(situation);
@@ -79,6 +80,12 @@ describe('a computer where the sign-in cannot renew itself', () => {
 
   it('asks for a person when the session keeps no token on this computer', async () => {
     expect(await execute(fakeAuthManager())).toMatchObject({ ok: false, error: { code: 'sign_in_needs_person' } });
+  });
+
+  it('opens no window when Microsoft gives no answer and the session is good: a later run asks again', async () => {
+    const auth = signedIn({ endsInSeconds: 20 * HOUR, refreshBasic: async () => failure('sign_in_not_renewed', 'No answer.') });
+    expect(await execute(auth)).toEqual(failure('sign_in_not_renewed', `No answer. The present sign-in works until ${ENDS_AT} at the latest.`));
+    expect(auth.windows()).toBe(0);
   });
 
   it.each(['sign_in_in_progress', 'token_cache_unwritable'])('opens no window after %s, and gives that code', async (code) => {
@@ -109,11 +116,13 @@ describe('a silent sign-in that failed', () => {
 });
 
 describe('the pause after a failed try', () => {
-  const lastTry = (secondsAgo: number, needsPerson: boolean): Situation => ({ endsInSeconds: -1, lastTry: { secondsAgo, needsPerson } });
+  const lastTry = (secondsAgo: number, needsPerson: boolean, failures = 1): Situation => ({ endsInSeconds: -1, lastTry: { secondsAgo, needsPerson, failures } });
 
   it.each([
     ['a person was needed 6 hours ago less a second', lastTry(6 * HOUR - 1, true), 'sign_in_needs_person'],
     ['a try failed 15 minutes ago less a second', lastTry(15 * 60 - 1, false), 'sign_in_not_renewed'],
+    ['the second try failed 30 minutes ago less a second', lastTry(30 * 60 - 1, false, 2), 'sign_in_not_renewed'],
+    ['the ninth try failed an hour ago less a second', lastTry(HOUR - 1, false, 9), 'sign_in_not_renewed'],
   ])('opens no window when %s', async (_name, situation, code) => {
     const auth = signedIn(situation);
     expect(await execute(auth)).toMatchObject({ ok: false, error: { code, message: expect.stringContaining('`{auth-bin} login --renew`') } });
@@ -123,6 +132,8 @@ describe('the pause after a failed try', () => {
   it.each([
     ['a person was needed 6 hours ago', lastTry(6 * HOUR, true)],
     ['a try failed 15 minutes ago', lastTry(15 * 60, false)],
+    ['the second try failed 30 minutes ago', lastTry(30 * 60, false, 2)],
+    ['the ninth try failed an hour ago', lastTry(HOUR, false, 9)],
     ['the clock of the computer went back', lastTry(-1, true)],
   ])('ends when %s', async (_name, situation) => {
     const auth = signedIn(situation);

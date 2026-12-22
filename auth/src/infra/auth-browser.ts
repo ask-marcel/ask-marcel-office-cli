@@ -5,7 +5,7 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
+import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, SilentTryRecord, TokenCacheAccess, TokenLadder } from './auth.ts';
 import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from './auth.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import type { BothTokensResult, BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
@@ -65,12 +65,27 @@ const noSignIn = ({ elevated, needsPerson: personNeeded }: BothTokensResult): Re
   return !elevated.ok && elevated.reason === 'launch_timeout' ? launchTimedOut('sign-in') : err({ type: 'auth_cancelled' });
 };
 
+// The message of a silent sign-in goes into files that others can read, so it
+// names no folder of the computer. The trace (`ASKMARCEL_TRACE=1`) has all of it.
+const withoutHome = (text: string): string => text.replaceAll(homedir(), '~');
+const withoutHomeIn = <T>(result: Result<T, AuthError>): Result<T, AuthError> =>
+  result.ok || result.error.type === 'auth_cancelled' ? result : err({ ...result.error, message: withoutHome(result.error.message) });
+
+// Playwright puts the whole browser log in its message, with the command line and
+// the folder of the profile. The two known causes have their own words, and
+// another one keeps its first line.
+const browserProblem = (message: string): string => {
+  if (message.includes('Missing X server')) return 'Missing X server or $DISPLAY: the browser needs a screen';
+  if (message.includes("Executable doesn't exist")) return 'no browser is installed';
+  return message.split('\n', 1)[0] ?? 'unknown';
+};
+
 // Why a silent sign-in gave no new session. The codes of the browser start, of
 // the person and of the token cache stay; every other failure is a try that a
 // later run can repeat.
 const silentFailure = (error: AuthError): Result<never, AuthError> => {
   if (error.type === 'auth_cancelled') return notRenewed('Microsoft gave no token in time, or there is no network');
-  return error.code === undefined ? notRenewed(error.message) : err(error);
+  return error.code === undefined ? notRenewed(browserProblem(error.message)) : err(error);
 };
 
 type BrowserRungsDeps = {
@@ -187,12 +202,17 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     return now.silentTry.needs_person ? needsPerson() : notRenewed('another process just tried');
   };
 
-  const captureSilently = async (): Promise<Result<SignedIn, AuthError>> => {
+  // The pause is saved before the window opens: a process that is killed there, or
+  // a cache that cannot be written, must not give a new window in each run.
+  const captureSilently = async (last: SilentTryRecord | undefined): Promise<Result<SignedIn, AuthError>> => {
+    const failures = (last?.failures ?? 0) + 1;
+    const paused = await persistSilentTry(false, failures);
+    if (!paused.ok) return paused;
     const signedIn = await signInViaBrowser('silent');
     if (signedIn.ok && signedIn.value.newSession) return signedIn;
     const failed = signedIn.ok ? notRenewed('Microsoft gave no refresh token') : silentFailure(signedIn.error);
     const personNeeded = !failed.ok && failed.error.type === 'auth_failed' && failed.error.code === SIGN_IN_NEEDS_PERSON_CODE;
-    const saved = await persistSilentTry(personNeeded);
+    const saved = await persistSilentTry(personNeeded, failures);
     return saved.ok ? failed : saved;
   };
 
@@ -200,8 +220,11 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
   // minutes, so the marks are read again when the turn comes.
   const signInSilently = async (): Promise<Result<void, AuthError>> => {
     const before = await readSignInMarks();
-    const signedIn = await underLock<SignedIn | undefined>('browser', async () => doneMeanwhile(before, await readSignInMarks()) ?? captureSilently());
-    if (!signedIn.ok) return signedIn;
+    const signedIn = await underLock<SignedIn | undefined>('browser', async () => {
+      const now = await readSignInMarks();
+      return doneMeanwhile(before, now) ?? captureSilently(now.silentTry);
+    });
+    if (!signedIn.ok) return withoutHomeIn(signedIn);
     const captured = signedIn.value?.substrateCaptured;
     if (captured) await redeemMissedSubstrateAtLogin(captured.chatsvcagg, captured.ic3);
     return ok(undefined);
