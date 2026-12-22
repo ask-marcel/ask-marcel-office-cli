@@ -239,6 +239,8 @@ release. The decision is
   not change them for the packages.
 - [docs/QA-PLAYBOOK.md](docs/QA-PLAYBOOK.md) is the full health check of the
   command surface. Run it before a release.
+- [docs/LIVE-PROOFS.md](docs/LIVE-PROOFS.md) lists the proofs that only the maintainer
+  can run, on a real account. He runs them when he wants the result on record.
 - [auth/TOKEN-TIERS.md](auth/TOKEN-TIERS.md) gives the probe facts of the token tiers (scopes, captures, lifetimes, guest tier). Read it before you change auth code. It is not in the npm package.
 - The decisions are in [docs/adr/](docs/adr/), and the lessons are in
   `.claude/LESSONS.md`.
