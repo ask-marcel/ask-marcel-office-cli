@@ -78,6 +78,8 @@ type BothTokensResult = {
    * winner's rotated refresh token).
    */
   readonly fromCache?: true;
+  /** A silent sign-in stopped on a page that waits for a person: a password, a second factor. */
+  readonly needsPerson?: true;
 };
 
 /**
@@ -85,9 +87,11 @@ type BothTokensResult = {
  * process saved does not end the capture. `keepCookies`: when the profile is
  * already signed in, only the page storage is cleared, so the token grant fires
  * again with a silent sign-in. Without it the cookies are cleared too, which
- * deletes the 90-day "Stay signed in" cookie (`login --force` only).
+ * deletes the 90-day "Stay signed in" cookie (`login --force` only). `silent`:
+ * a program renews the session and nobody is there to type, so the capture has
+ * a short limit, and a page that does not load ends it at once.
  */
-type SignInCaptureOptions = { readonly skipCacheProbe?: boolean; readonly keepCookies?: boolean };
+type SignInCaptureOptions = { readonly skipCacheProbe?: boolean; readonly keepCookies?: boolean; readonly silent?: boolean };
 
 type BrowserAuth = {
   /**
@@ -243,6 +247,8 @@ type BrowserAuthConfig = {
    */
   readonly elevatedPreferenceGraceMs?: number;
   readonly pollDeadlineMs?: number;
+  /** The limit of a silent sign-in for the Teams token. Defaults to 90 s: a whole silent sign-in takes 37 to 64 s. */
+  readonly silentPollDeadlineMs?: number;
   readonly navigationTimeoutMs?: number;
   /**
    * Deadline for the SILENT elevated-token recapture flow (no user
@@ -416,6 +422,16 @@ const parseChatsvcaggRegion = (url: string): string | null => {
  */
 const TEAMS_WEB_URL = 'https://teams.cloud.microsoft/v2/';
 
+/**
+ * A web page that is not Teams, at the limit of a silent sign-in: Microsoft or
+ * the organization waits for a person there. Asked only at the limit, because a
+ * silent sign-in goes through the same hosts (see `finishElevatedCapture`). An
+ * error page of the browser is no web page, so it says nothing about a person.
+ */
+const waitsForPerson = (pageUrl: string): boolean => /^https:\/\/(?!teams\.(?:cloud\.microsoft|microsoft\.com)\/)/i.test(pageUrl);
+
+const SILENT_PROGRESS = 'Ask Marcel renews your Microsoft sign-in. A browser window opens and closes by itself: do not type in it.';
+
 const PROXY_ENV_KEYS = ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'];
 
 /**
@@ -491,6 +507,7 @@ type Timings = {
   readonly postReloginSettleMs: number;
   readonly pollIntervalMs: number;
   readonly pollDeadlineMs: number;
+  readonly silentPollDeadlineMs: number;
   readonly navigationTimeoutMs: number;
   readonly elevatedRecaptureTimeoutMs: number;
   readonly elevatedPreferenceGraceMs: number;
@@ -503,6 +520,7 @@ const resolveTimings = (config: BrowserAuthConfig): Timings => ({
   postReloginSettleMs: config.postReloginSettleMs ?? 3000,
   pollIntervalMs: config.pollIntervalMs ?? 2000,
   pollDeadlineMs: config.pollDeadlineMs ?? 5 * 60 * 1000,
+  silentPollDeadlineMs: config.silentPollDeadlineMs ?? 90_000,
   navigationTimeoutMs: config.navigationTimeoutMs ?? 30_000,
   elevatedRecaptureTimeoutMs: config.elevatedRecaptureTimeoutMs ?? 20_000,
   elevatedPreferenceGraceMs: config.elevatedPreferenceGraceMs ?? 3000,
@@ -534,6 +552,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     postReloginSettleMs,
     pollIntervalMs,
     pollDeadlineMs,
+    silentPollDeadlineMs,
     navigationTimeoutMs,
     elevatedRecaptureTimeoutMs,
     elevatedPreferenceGraceMs,
@@ -830,13 +849,32 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     return { teams, elevated: elevatedResult, chatsvcagg: chatsvcaggResult, ic3: ic3Result };
   };
 
-  // Every token timed out with the browser, which could not even open a page.
-  const launchTimedOut = (): BothTokensResult => ({
+  // No Teams token came, so nothing was captured.
+  const nothingCaptured = (reason: ElevatedFailureReason, needsPerson: boolean): BothTokensResult => ({
     teams: null,
-    elevated: { ok: false, reason: 'launch_timeout' },
-    chatsvcagg: { ok: false, reason: 'launch_timeout' },
-    ic3: { ok: false, reason: 'launch_timeout' },
+    elevated: { ok: false, reason },
+    chatsvcagg: { ok: false, reason },
+    ic3: { ok: false, reason },
+    ...(needsPerson ? { needsPerson: true } : {}),
   });
+
+  // Who watches the sign-in window, and thus how long it waits for the Teams token.
+  type SignInWatch = { readonly silent: boolean; readonly limitMs: number };
+  const signInWatch = (options: SignInCaptureOptions | undefined): SignInWatch => {
+    const silent = options?.silent === true;
+    return { silent, limitMs: silent ? silentPollDeadlineMs : pollDeadlineMs };
+  };
+  const needsPersonOn = (target: PageLike, watch: SignInWatch): boolean => watch.silent && waitsForPerson(target.url());
+
+  // Opens the Teams page. False when a silent sign-in must stop there: with no
+  // page (no network), its window would stay empty in front of the person. With
+  // a person at the window, a failed navigation is not fatal.
+  const openSignInPage = async (target: PageLike, url: string, watch: SignInWatch): Promise<boolean> => {
+    if (watch.silent) onProgress(SILENT_PROGRESS);
+    const loaded = await navigateTo(target, url, 'acquireBothTokens: navigation error (non-fatal)');
+    if (loaded) logger.info('browser_navigated', { url });
+    return loaded || !watch.silent;
+  };
 
   /**
    * single-session capture of BOTH tokens.
@@ -871,7 +909,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     const session = await openSession(false, (phase) => {
       trace(`[DEBUG] acquireBothTokens: ${phase === 'launch' ? 'launch' : 'newPage'} timed out after ${elevatedLaunchTimeoutMs}ms\n`);
     });
-    if (!session) return launchTimedOut();
+    if (!session) return nothingCaptured('launch_timeout', false);
     context = session.ctx;
     page = session.page;
     const activeCtx = session.ctx;
@@ -980,7 +1018,11 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     // Navigate to teamsUrl and wait for sign-in to complete.
     trace(`[DEBUG] acquireBothTokens: navigating to ${teamsUrl}\n`);
     logger.info('browser_navigating', { url: teamsUrl });
-    if (await navigateTo(activePage, teamsUrl, 'acquireBothTokens: navigation error (non-fatal)')) logger.info('browser_navigated', { url: teamsUrl });
+    const watch = signInWatch(options);
+    if (!(await openSignInPage(activePage, teamsUrl, watch))) {
+      await cleanup();
+      return nothingCaptured('navigation_failed', false);
+    }
 
     trace(`[DEBUG] acquireBothTokens: initial settle for ${initialSettleMs}ms\n`);
     await sleep(initialSettleMs);
@@ -1037,9 +1079,9 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     // Poll until Teams token captured OR poll-deadline expires (5 min) OR a
     // concurrent process lands a fresh token in the cache, which it returns.
     const pollForTeamsToken = async (): Promise<AccessToken | undefined> => {
-      trace(`[DEBUG] acquireBothTokens: polling for Teams token, ${pollDeadlineMs / 1000}s deadline\n`);
-      onProgress(`Browser window open — if a sign-in screen appears, complete it there (waiting up to ${Math.round(pollDeadlineMs / 60000)} min)…`);
-      const teamsDeadline = Date.now() + pollDeadlineMs;
+      trace(`[DEBUG] acquireBothTokens: polling for Teams token, ${watch.limitMs / 1000}s deadline\n`);
+      if (!watch.silent) onProgress(`Browser window open — if a sign-in screen appears, complete it there (waiting up to ${Math.round(watch.limitMs / 60000)} min)…`);
+      const teamsDeadline = Date.now() + watch.limitMs;
       let pollCount = 0;
       while (Date.now() < teamsDeadline && !capturedAccess) {
         // `login --force` (skipCacheProbe) wants a full re-capture, so the
@@ -1073,8 +1115,9 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
 
     if (!capturedAccess) {
       trace('[DEBUG] acquireBothTokens: Teams token deadline expired\n');
+      const needsPerson = needsPersonOn(activePage, watch);
       await cleanup();
-      return { teams: null, elevated: { ok: false, reason: 'sso_timeout' }, chatsvcagg: { ok: false, reason: 'sso_timeout' }, ic3: { ok: false, reason: 'sso_timeout' } };
+      return nothingCaptured('sso_timeout', needsPerson);
     }
 
     // Teams token captured. The chatsvcagg bearer fires from teams.microsoft.com
