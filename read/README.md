@@ -319,19 +319,19 @@ const drives = await commands['list-drives']?.execute(graph, {});
 if (drives?.ok) console.log(drives.value);
 ```
 
-The library exports five values and six types:
+The library exports five values and seven types:
 
 - `commands`: the 206 read commands, each on the read graph alone;
 - `createReadGraph(tokens)`: the read graph over a token source (every token
   tier, and a POST that reaches only the search and free/busy endpoints);
 - `createEnvThenHelperTokenSource(options?)`: the tier variables of the process,
   else the token helper of `@ask-marcel/office-auth`;
-- `createReadClient(options?)`: the two above together, the same read graph that
-  the bin uses;
+- `createReadClient(options?)`: the two above together with the SharePoint token
+  source, the same read graph that the bin uses;
 - `createLocalFileReader()`: the file reader for `executeLocal` of the two local
   commands;
-- the types `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions`,
-  `ReadOnlyFileSystem` and `Result`.
+- the types `Command`, `ReadGraph`, `TokenSource`, `SharePointTokenSource`,
+  `TokenSourceOptions`, `ReadOnlyFileSystem` and `Result`.
 
 Each `execute` returns a `Result`: `{ ok: true, value }` or `{ ok: false, error }`.
 `@ask-marcel/office-read/commands.json` is the command manifest.

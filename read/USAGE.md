@@ -323,9 +323,9 @@ else console.error(result?.error);
 | `commands` | Each of the 206 read commands, by name. Each one has `meta` and `execute(graph, params)`. |
 | `createReadGraph(tokens)` | The read graph over a `TokenSource`. Its POST reaches only `/search/query` and `/me/calendar/getSchedule`. |
 | `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
-| `createReadClient(options?)` | `createReadGraph(createEnvThenHelperTokenSource(options))`, the graph that the bin uses. |
+| `createReadClient(options?)` | The graph that the bin uses: `createReadGraph` over the token source above, with the SharePoint token source that `download-meeting-transcript` needs. |
 | `createLocalFileReader()` | The file reader for `executeLocal` of `convert-local-file-to-markdown` and `extract-local-file-images`. It reads the bytes of a file and writes nothing. |
-| `Command`, `ReadGraph`, `TokenSource`, `TokenSourceOptions`, `ReadOnlyFileSystem`, `Result` | The types of the values above. |
+| `Command`, `ReadGraph`, `TokenSource`, `SharePointTokenSource`, `TokenSourceOptions`, `ReadOnlyFileSystem`, `Result` | The types of the values above. |
 
 The command manifest is a JSON subpath:
 
