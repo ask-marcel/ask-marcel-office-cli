@@ -63,6 +63,7 @@ jobs:
           bun scripts/coverage-preload-tiers-selftest.ts
           bun scripts/check-packed-package.ts --selftest
           bun scripts/check-packed-facade.ts --selftest
+          bun scripts/check-release-tarball.ts --selftest
           bun scripts/check-ci-matrix.ts --selftest
       - name: the workspace matrix covers every workspace folder (no folder goes ungated or unmutated)
         run: bun scripts/check-ci-matrix.ts
@@ -327,6 +328,10 @@ jobs:
         if: matrix.folder == 'cli'
         timeout-minutes: 10
         run: bun run check:packed
+      - name: release tarball (its files and its manifest, then npm i -g and bun add -g in an empty home; each bin and each MCP server starts)
+        if: matrix.folder == 'cli'
+        timeout-minutes: 10
+        run: bun ../scripts/check-release-tarball.ts
   windows-helper:
     # The token helper round trip on Windows, where spawning through an npm .cmd
     # shim fails without a shell: a fixture cache, then `token --tier basic`
