@@ -9,6 +9,7 @@ import { TOKEN_VARIABLE } from './env-token-source.ts';
 import type { HelperToken } from './token-helper-answer.ts';
 import { readHelperAnswer, tierCode } from './token-helper-answer.ts';
 import type { TokenHelperCommand, TokenHelperLocateError } from './token-helper-locator.ts';
+import { INSTALLED_PACKAGE } from '../domain/installed-package.ts';
 
 /*
  * One run of the token helper, a separate process: `<helper> --tier <tier>
@@ -46,8 +47,8 @@ const argsFor = (request: TokenHelperRequest): ReadonlyArray<string> => [
 
 const remedyFor = (tier: TokenTier): string =>
   tier === 'guest'
-    ? 'Guest tokens come only from the token helper: install @ask-marcel/office-auth.'
-    : `To fix it, install @ask-marcel/office-auth, or set ${TOKEN_VARIABLE[tier]} to a token.`;
+    ? `Guest tokens come only from the token helper: install ${INSTALLED_PACKAGE}.`
+    : `To fix it, install ${INSTALLED_PACKAGE}, or set ${TOKEN_VARIABLE[tier]} to a token.`;
 
 const NOT_LOCATED: Readonly<Record<TokenHelperLocateError['type'], string>> = {
   not_found:

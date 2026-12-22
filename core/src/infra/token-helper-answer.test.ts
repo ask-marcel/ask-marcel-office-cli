@@ -60,7 +60,7 @@ describe("reading the token helper's answer", () => {
   it('tells to update the auth package when its helper refuses the sharepoint tier, as an auth package older than this one does', () => {
     const error = failure(readHelperAnswer('sharepoint', printed(2, { errorCode: 'invalid_arguments', tier: null, message: 'm', remedy: 'r' })));
     expect(error.code).toBe('invalid_arguments');
-    expect(error.message).toContain('update @ask-marcel/office-auth');
+    expect(error.message).toContain('update ask-marcel-office-cli');
     expect(error.message).toContain('`{auth-bin} token --tier sharepoint --host <host>`');
   });
 
@@ -71,7 +71,7 @@ describe("reading the token helper's answer", () => {
     ] as const) {
       const error = failure(readHelperAnswer(tier, printed(2, { errorCode, tier: null, message: 'm', remedy: 'r' })));
       expect(error.code).toBe(errorCode);
-      expect(error.message).not.toContain('update @ask-marcel/office-auth');
+      expect(error.message).not.toContain('update ask-marcel-office-cli');
     }
   });
 

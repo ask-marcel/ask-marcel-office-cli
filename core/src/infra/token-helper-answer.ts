@@ -5,6 +5,7 @@ import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
 import type { ProcessRunResult } from '../use-cases/ports/process-runner.ts';
 import type { TokenError, TokenTier } from '../use-cases/ports/token-source.ts';
+import { INSTALLED_PACKAGE } from '../domain/installed-package.ts';
 
 /*
  * Reads the token helper's one line (docs/plans/2026-10-01-package-split.md,
@@ -55,7 +56,7 @@ const byHand = (tier: TokenTier): string => `{auth-bin} token --tier ${tier}${BY
 
 // The sharepoint tier is newer than the other five: an auth package older than
 // this one refuses it as an argument it does not know.
-const OLDER_HELPER = ' An auth package older than this one does not know this tier: update @ask-marcel/office-auth.';
+const OLDER_HELPER = ` An auth program older than this one does not know this tier: update ${INSTALLED_PACKAGE}.`;
 
 const olderHelper = (tier: TokenTier, code: string | undefined): string => (tier === 'sharepoint' && code === 'invalid_arguments' ? OLDER_HELPER : '');
 

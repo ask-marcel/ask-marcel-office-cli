@@ -97,7 +97,7 @@ describe('the CLI of the write package', () => {
   });
 
   it('sends a caller of list-drives to the read package', async () => {
-    expect(await run(['list-drives'])).toContain('`list-drives` lives in @ask-marcel/office-read: install it and run `ask-marcel-office-read list-drives`.');
+    expect(await run(['list-drives'])).toContain('`list-drives` lives in @ask-marcel/office-read: install ask-marcel-office-cli and run `ask-marcel-office-read list-drives`.');
   });
 
   it('shows the docs of create-mail-draft with what it writes, and the write bin in its example', async () => {
