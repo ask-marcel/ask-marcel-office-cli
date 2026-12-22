@@ -23,15 +23,21 @@ or a scheduled job.
 
 - While the session has more than 2 hours left and its tokens renew, it does
   nothing. Else it starts a new session in a browser window that closes by
-  itself. It keeps the browser cookies, and it waits 90 s at most, not
-  5 minutes.
+  itself. It keeps the browser cookies. It waits 90 s at most for the token of
+  Microsoft, not 5 minutes, and the whole try has a limit of 4 minutes. At that
+  limit it closes the browser, also when a page hangs.
+- With no network, or when the service of Microsoft is down, it opens no window
+  while the session is good. It ends with `sign_in_not_renewed`.
 - When Microsoft or the organization asks for the password or the second factor,
   it fails with the error code `sign_in_needs_person`. A try that failed for
   another reason has `sign_in_not_renewed` or `browser_launch_timeout`.
 - After a failure it opens no new window for 6 hours (a person is needed) or
-  15 minutes (another reason). The next new session ends that pause. The token
-  cache keeps the time of the failed try (`silent_try`, optional).
+  15 minutes (another reason). More failures in a row make the 15 minutes longer,
+  up to 1 hour. The next new session ends that pause. The token cache keeps the
+  time of the try (`silent_try`, optional), and it is saved before the window
+  opens.
 - When two processes run it at the same time, only one opens a window.
+- The message of a failure names no folder of the computer.
 
 ### Fixed: a new refresh token was lost when the answer held no usable token
 
