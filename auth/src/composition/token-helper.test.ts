@@ -75,6 +75,31 @@ describe('the token helper entry', () => {
     expect(r.browserLadders).toEqual([]);
   });
 
+  it('hands out a sharepoint token for its host from the headless ladder when nobody is at the terminal, and never builds the browser ladder', async () => {
+    const minted = jwt({ exp: inAnHour(), aud: 'https://contoso-my.sharepoint.com' });
+    const fetchFn = async (): Promise<Response> => new Response(JSON.stringify({ access_token: minted, expires_in: 3600, refresh_token: 'rotated' }));
+    const r = await run(['--tier', 'sharepoint', '--host', 'contoso-my.sharepoint.com'], cacheHolding({}), { fetchFn });
+    expect(r.exitCode).toBe(0);
+    expect(onlyLine(r)).toMatchObject({ accessToken: minted });
+    expect(r.browserLadders).toEqual([]);
+  });
+
+  it('asks for no browser ladder for a sharepoint token when a person is at the terminal either', async () => {
+    const r = await run(['--tier', 'sharepoint', '--host', 'contoso-my.sharepoint.com'], createFileSystemFake(), { interactive: true });
+    expect(onlyLine(r)).toMatchObject({ errorCode: 'secondary_token_unavailable', tier: 'sharepoint' });
+    expect(r.browserLadders).toEqual([]);
+  });
+
+  it('prints a failure line for a refused sharepoint redemption that holds no refresh token, nothing of the Entra answer and no token', async () => {
+    const fetchFn = async (): Promise<Response> =>
+      new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'AADSTS65001: no consent eyJleaked-secret' }), { status: 400 });
+    const r = await run(['--tier', 'sharepoint', '--host', 'contoso-my.sharepoint.com'], cacheHolding({}), { fetchFn });
+    expect(r.exitCode).toBe(1);
+    const printed = r.lines.join('');
+    for (const secret of ['the-refresh-token', 'eyJleaked-secret', 'eyJ']) expect(printed).not.toContain(secret);
+    expect(onlyLine(r)).toMatchObject({ errorCode: 'secondary_token_unavailable', tier: 'sharepoint' });
+  });
+
   it('names the auth bin in the remedy of a token it could not issue, never a placeholder', async () => {
     const line = JSON.stringify(onlyLine(await run(['--tier', 'basic'], createFileSystemFake())));
     expect(line).toContain('ask-marcel-office-auth login');

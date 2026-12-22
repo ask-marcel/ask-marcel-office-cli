@@ -14,7 +14,7 @@ const JWT_SHAPE = /^[\w-]+\.[\w-]+\.[\w-]*$/;
 export const isJwtShaped = (raw: string): boolean => JWT_SHAPE.test(raw);
 
 // Every AccessToken is JWT-shaped: a JSON header (`eyJ`) in that shape.
-const isJwt = (raw: string): boolean => raw.startsWith('eyJ') && isJwtShaped(raw);
+export const isJwt = (raw: string): boolean => raw.startsWith('eyJ') && isJwtShaped(raw);
 
 export const accessToken = (raw: string): Result<AccessToken, AccessTokenError> => {
   if (!isJwt(raw)) return err({ type: 'malformed_jwt' });
