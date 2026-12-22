@@ -22,7 +22,7 @@ export type LockPurpose = 'refresh' | 'browser' | 'logout';
 // How long each purpose may hold the lock before a waiter may assume its holder
 // died without cleaning up: a sign-in includes up to five minutes for the
 // user, a refresh two request timeouts.
-const MAX_HOLD_MS: Readonly<Record<LockPurpose, number>> = { refresh: 2 * 60_000, browser: 7 * 60_000, logout: 60_000 };
+export const MAX_HOLD_MS: Readonly<Record<LockPurpose, number>> = { refresh: 2 * 60_000, browser: 7 * 60_000, logout: 60_000 };
 const POLL_MS = 100;
 const UNREADABLE_LOOKS = 2;
 
