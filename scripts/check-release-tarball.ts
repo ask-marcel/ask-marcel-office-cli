@@ -28,7 +28,7 @@ import { buildRichXlsx } from '../read/src/test-helpers/office-fixtures.ts';
 import type { Manifest } from './facade-bundle.ts';
 import { FACADE, PACKAGES, ROOT, readManifest } from './facade-bundle.ts';
 import { sourceOf } from './package-targets.ts';
-import { INSIDE, buildReleaseTarball, bundleFiles, isRegistryRange, releaseFiles, releaseManifest } from './release-tarball.ts';
+import { INSIDE, buildReleaseTarball, bundleFiles, dirtyFiles, isRegistryRange, releaseFiles, releaseManifest } from './release-tarball.ts';
 import { NOTICES, bundledFolders, bundlerFolders, noticeProblems, readLibraries } from './third-party-notices.ts';
 
 const TOOLS: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -69,9 +69,13 @@ const manifestProblems = (manifest: Manifest): ReadonlyArray<string> => [
 type Ran = { readonly ok: boolean; readonly stdout: string; readonly out: string };
 
 const run = (cmd: ReadonlyArray<string>, cwd: string, env: Readonly<Record<string, string>>, stdin = ''): Ran => {
-  const proc = Bun.spawnSync([...cmd], { cwd, stdin: Buffer.from(stdin), stdout: 'pipe', stderr: 'pipe', env: { ...env }, timeout: 300_000 });
-  const stdout = proc.stdout.toString();
-  return { ok: proc.exitCode === 0, stdout, out: `${stdout}${proc.stderr.toString()}` };
+  try {
+    const proc = Bun.spawnSync([...cmd], { cwd, stdin: Buffer.from(stdin), stdout: 'pipe', stderr: 'pipe', env: { ...env }, timeout: 300_000 });
+    const stdout = proc.stdout.toString();
+    return { ok: proc.exitCode === 0, stdout, out: `${stdout}${proc.stderr.toString()}` };
+  } catch (error) {
+    return { ok: false, stdout: '', out: `it did not start: ${error instanceof Error ? error.message : String(error)}` };
+  }
 };
 
 const MCP_LINES = [
@@ -248,6 +252,8 @@ const selftest = (): number => {
     ['a facade with no license is a problem', facadeProblems({ ...facade, repository: 'r', engines: {}, bin: {}, description: 'd' }).length === 1],
     ['the notices are a file of the release', files.includes(NOTICES)],
     ['the bundles are the files that Bun wrote, not a library', bundleFiles(files).length === 5 && bundleFiles(files).includes(`${INSIDE}/@x/one/dist/token.js`)],
+    ['a program that is absent is a problem, not a crash', !run(['/nowhere/ask-marcel-office-read'], tmpdir(), {}).ok],
+    ['a change that is not committed stops the build', dirtyFiles(' M auth/src/main.ts\n?? x\n').join(' ') === 'auth/src/main.ts x' && dirtyFiles('').length === 0],
     ['stdout that is not JSON-RPC is no tool list', toolsOf('banner\n') === 'banner\n'],
   ];
   const failed = cases.filter(([, ok]) => !ok);
