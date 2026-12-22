@@ -454,17 +454,21 @@ const isTokenAnswer = (body: unknown): body is TokenAnswer => {
 };
 
 // Entra has already used up the old refresh token when it answers, so a new one
-// must reach the cache also when another field is odd. An access token of another
-// type then counts as missing, and the tier refuses it after it has saved the new
-// refresh token. A lifetime in digits as text is a number.
+// must reach the cache also when another field is odd. Next to a new one, a field
+// of another type counts as missing: the tier saves the new refresh token, and
+// refuses a missing access token after that. A missing lifetime is 0, so that
+// token serves one command. A lifetime in digits as text is a number.
+const lifetimeOf = (seconds: unknown): unknown => (typeof seconds === 'string' && /^\d+$/.test(seconds) ? Number(seconds) : seconds);
+
 const withOddFieldsRead = (body: unknown): unknown => {
   if (!isObject(body)) return body;
   const { access_token: access, expires_in: seconds, refresh_token: rotated, ...rest } = body;
   const hasRotated = typeof rotated === 'string' && rotated !== '';
+  const lifetime = lifetimeOf(seconds);
   return {
     ...rest,
     access_token: hasRotated && typeof access !== 'string' ? undefined : access,
-    expires_in: typeof seconds === 'string' && /^\d+$/.test(seconds) ? Number(seconds) : seconds,
+    expires_in: hasRotated && typeof lifetime !== 'number' ? undefined : lifetime,
     refresh_token: rotated,
   };
 };
