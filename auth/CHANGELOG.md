@@ -16,6 +16,23 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: a sign-in that keeps itself alive
+
+`login --keep-alive` (and `keepAlive` on the MCP `login` tool) is for a program
+or a scheduled job.
+
+- While the session has more than 2 hours left and its tokens renew, it does
+  nothing. Else it starts a new session in a browser window that closes by
+  itself. It keeps the browser cookies, and it waits 90 s at most, not
+  5 minutes.
+- When Microsoft or the organization asks for the password or the second factor,
+  it fails with the error code `sign_in_needs_person`. A try that failed for
+  another reason has `sign_in_not_renewed` or `browser_launch_timeout`.
+- After a failure it opens no new window for 6 hours (a person is needed) or
+  15 minutes (another reason). The next new session ends that pause. The token
+  cache keeps the time of the failed try (`silent_try`, optional).
+- When two processes run it at the same time, only one opens a window.
+
 ### Fixed: a new refresh token was lost when the answer held no usable token
 
 Entra takes a refresh token one time and gives a new one with each answer. When

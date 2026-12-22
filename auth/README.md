@@ -57,6 +57,10 @@ After the end, no token renews itself, and a plain `login` starts a new
 session. To start a new session before the end, run
 `ask-marcel-office-auth login --renew`. It keeps the browser cookies.
 
+For a program or a scheduled job, `ask-marcel-office-auth login --keep-alive` does
+this by itself: it starts a new session only when the present one is close to its
+end, and it waits for no person.
+
 On a Linux server with no screen, sign in through a VNC viewer and renew from
 cron. The steps are in
 [USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#a-linux-server-with-no-screen).
