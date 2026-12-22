@@ -9,7 +9,7 @@ const launchTimeoutMessage = (what: string, limitMs: number): string =>
     `${what} browser launch timed out after ${limitMs / 1000} s.`,
     'The sign-in is kept: the browser cookies, the browser profile and the token cache did not change.',
     `A computer that is slow or has little free memory can need more time: try again, or set \`ASKMARCEL_LAUNCH_TIMEOUT_MS\` to more than ${limitMs}.`,
-    'If a browser opens but no page loads, endpoint-security / EDR software can block the local DevTools (CDP) connection that Playwright uses: run under Node and not under Bun (`npm i -g @ask-marcel/office-auth`), or add a security exclusion.',
+    'If a browser opens but no page loads, endpoint-security / EDR software can block the local DevTools (CDP) connection that Playwright uses: run under Node and not under Bun (`npm i -g ask-marcel-office-cli`), or add a security exclusion.',
     '`ASKMARCEL_TRACE=1` names the browser that failed.',
     'Only if each try fails, the cause can be a corrupt persistent profile: `{auth-bin} logout && {auth-bin} login` deletes that profile, and then a password is necessary.',
   ].join(' ');
