@@ -52,6 +52,9 @@ and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`.
   must stay on 2.8.0.
 - `update` is gone, and the programs show no notice for a new version. Update
   with `npm i -g ask-marcel-office-cli@latest`.
+- Each release has one tag, `vX.Y.Z`, with the version of this package. The tag
+  stands for the three programs together, which keep their own versions
+  ([ADR 0007](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0007-one-tag-for-the-repository.md)).
 
 ### Added
 
@@ -69,8 +72,18 @@ and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`.
   library.
 - The sign-in keeps the new refresh token also when the answer of Microsoft
   holds no usable access token. Before, the next command needed a new sign-in.
+- When a sign-in policy of your organization ends the session early, the error
+  says that the session ended, and names the command to sign in again. Before, it
+  said only that you are not signed in.
 - The help of `list-planner-tasks` says that a task with no assignee can be
   absent, and names `list-plan-tasks`, which gives each task of a plan.
+
+### Security
+
+- `mammoth` (Word files) and `fast-xml-parser` (Office files) are at versions
+  without their known advisories.
+- The build uses patched versions of five packages that come with the MCP
+  library: `hono`, `@hono/node-server`, `fast-uri`, `ip-address` and `qs`.
 
 The full list of changes of each program:
 [auth](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
