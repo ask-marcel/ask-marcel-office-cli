@@ -5,8 +5,9 @@
  *
  *   bun scripts/release-tarball.ts <out-dir>   writes the tarball and SHA256SUMS
  *
- * Run it on Linux (GNU tar) after `bun run build` in auth/, read/, write/ and
- * cli/. The same commit and the same Bun give the same bytes.
+ * Run it on Linux (GNU tar). It builds the four folders itself, and stops when
+ * the tree has a change that is not committed: the tarball is the commit, and
+ * the same commit and the same Bun give the same bytes.
  *
  * Why not the tarball of `bun pm pack`: it names @ask-marcel/office-auth, -read
  * and -write as npm dependencies, and these names on npm belong to somebody
@@ -114,7 +115,21 @@ const packDeterministic = (work: string, name: string): string => {
   return join(work, `${tar}.gz`);
 };
 
+// The changes of `git status --porcelain` that the tarball would hold and its commit would not.
+export const dirtyFiles = (status: string): ReadonlyArray<string> =>
+  status
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => line.slice(3));
+
+const buildFolders = (): void => {
+  const dirty = dirtyFiles(run(['git', 'status', '--porcelain'], ROOT));
+  if (dirty.length > 0) throw new Error(`release-tarball: commit these changes first, the tarball must be the commit: ${dirty.slice(0, 10).join(', ')}`);
+  for (const folder of [...PACKAGES, FACADE]) run(['bun', 'run', 'build'], join(ROOT, folder));
+};
+
 export const buildReleaseTarball = async (outDir: string): Promise<string> => {
+  buildFolders();
   const work = mkdtempSync(join(tmpdir(), 'release-tarball-'));
   try {
     const packages = await Promise.all(PACKAGES.map(readManifest));
