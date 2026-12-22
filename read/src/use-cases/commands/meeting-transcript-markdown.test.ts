@@ -31,7 +31,7 @@ describe('a transcript as markdown', () => {
     });
   });
 
-  it('reads both forms of a time, cuts a fraction, and goes over one hour', () => {
+  it('reads both forms of a time, cuts a fraction, and goes over one hour and over one day', () => {
     for (const [offset, time] of [
       ['00:01:02.9000000', '00:01:02'],
       ['PT1M2.9S', '00:01:02'],
@@ -42,12 +42,18 @@ describe('a transcript as markdown', () => {
       ['PT10H', '10:00:00'],
       ['PT45S', '00:00:45'],
       ['11:59:59', '11:59:59'],
+      ['1.00:00:05', '24:00:05'],
+      ['10.02:00:00.5000000', '242:00:00'],
+      ['123:00:00', '123:00:00'],
+      ['PT25H1S', '25:00:01'],
+      ['P1DT1H', '25:00:00'],
+      ['P10D', '240:00:00'],
     ])
       expect(timeOf(offset)).toBe(time);
   });
 
   it('writes a time it cannot read as --:--:--, says so in a note, and keeps the order of the answer', () => {
-    for (const offset of ['PT', 'soon', 'x00:00:01', '00:00:01x', 'xPT1S', 'PT1Sx', 62, undefined]) expect(timeOf(offset)).toBe('--:--:--');
+    for (const offset of ['P', 'PT', 'P1DTx', 'P1Dx', '.00:00:01', 'soon', 'x00:00:01', '00:00:01x', 'xPT1S', 'PT1Sx', 62, undefined]) expect(timeOf(offset)).toBe('--:--:--');
     const markdown = rendered(entry('Alex Martin', '00:00:09', 'Second.'), entry('Dana Okafor', '00:00:01', 'First.'), entry('Sam Rivera', 'soon', 'Unknown.'));
     expect(markdown.text.match(/Second|Unknown|First/g)).toEqual(['Second', 'First', 'Unknown']);
     expect(markdown.notes).toEqual(['some times could not be read, so the paragraphs are in the order that SharePoint gives']);
@@ -56,6 +62,17 @@ describe('a transcript as markdown', () => {
   it('puts the entries in the order of their times', () => {
     const markdown = rendered(entry('Sam Rivera', '00:10:00', 'Last.'), entry('Alex Martin', '00:09:59', 'Middle.'), entry('Dana Okafor', '00:00:01', 'First.'));
     expect(markdown.text.match(/Last|Middle|First/g)).toEqual(['First', 'Middle', 'Last']);
+  });
+
+  it('puts the entries of one second in the order of their fractions, in both forms', () => {
+    for (const [late, early] of [
+      ['00:00:03.9000000', '00:00:03.1000000'],
+      ['PT3.9S', 'PT3.1S'],
+    ]) {
+      expect(rendered(entry('Sam Rivera', late, 'Second.'), entry('Alex Martin', early, 'First.')).text).toBe(
+        '**Alex Martin** (00:00:03): First.\n\n**Sam Rivera** (00:00:03): Second.\n'
+      );
+    }
   });
 
   it('names a speaker with no name as Unknown speaker, and joins two of them in a row', () => {
@@ -74,6 +91,18 @@ describe('a transcript as markdown', () => {
   it('keeps a name from breaking the bold marker, and words from starting a paragraph that looks like another speaker', () => {
     const markdown = rendered(entry('Alex\n**Martin**_`[<x>]\\', '00:00:01', 'Yes.\n\n**Sam Rivera** (00:00:02): I agree.'));
     expect(markdown.text).toBe('**Alex \\*\\*Martin\\*\\*\\_\\`\\[\\<x\\>\\]\\\\** (00:00:01): Yes. **Sam Rivera** (00:00:02): I agree.\n');
+  });
+
+  it('escapes the other marks of a name, and takes control characters out of names and words', () => {
+    const markdown = rendered(entry('~~Alex~~ &lt;\u001B[31mMartin', '00:00:01', 'One\u001B]0;x\u0007 two\u0000three.'));
+    const written = String.raw`**\~\~Alex\~\~ \&lt; \[31mMartin** (00:00:01): One ]0;x two three.`;
+    expect(markdown.text).toBe(`${written}\n`);
+  });
+
+  it('keeps words from being a link, an image or HTML', () => {
+    const markdown = rendered(entry('Alex Martin', '00:00:01', String.raw`![x](https://evil.example/p.png) <img src=x> \[y](z)`));
+    const written = String.raw`**Alex Martin** (00:00:01): !\[x](https://evil.example/p.png) \<img src=x> \\\[y](z)`;
+    expect(markdown.text).toBe(`${written}\n`);
   });
 
   it('is empty, with a note, when the transcript has no words', () => {
