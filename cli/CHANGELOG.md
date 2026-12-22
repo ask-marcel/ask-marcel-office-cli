@@ -1,31 +1,72 @@
 # Changelog
 
 All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
-The history of 2.8.0 and before is in the root `CHANGELOG.md`.
+The history of 2.8.0 and before is in the
+[root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
-## 3.0.0
+## 3.0.0 (2026-12-22)
 
-### Changed: the package is a facade of the three packages
+### Upgrade from 2.8.0
 
-`ask-marcel-office-cli` 3.0.0 holds no command. It installs
-`@ask-marcel/office-auth`, `@ask-marcel/office-read` and
-`@ask-marcel/office-write`, each at one exact version, and their three bins
-([ADR 0005](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0005-facade-package-ask-marcel-office-cli-3.md)).
+1. Install the new version: `npm i -g ask-marcel-office-cli@latest`. The program
+   `ask-marcel-office` goes away, and three programs come in its place.
+2. Run `ask-marcel-office-auth login` one time. Your sign-in stays in the same
+   folder, `~/.ask-marcel`. This step also tells the other two programs where to
+   get their tokens.
+3. In your scripts and your agent files, change the program name:
 
-If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
+   | Command | Program |
+   |:--|:--|
+   | `login`, `logout`, and `status` in place of `scopes-check` | `ask-marcel-office-auth` |
+   | `create-mail-draft`, `create-reply-draft`, `create-forward-draft`, `update-mail-draft` and the three `convert-...-to-pdf` commands for attachments | `ask-marcel-office-write` |
+   | All the other commands | `ask-marcel-office-read` |
 
-- The bin `ask-marcel-office` is gone (a breaking change). The bins are
-  `ask-marcel-office-auth`, `ask-marcel-office-read` and
-  `ask-marcel-office-write`.
-- `login`, `logout` and `status` are commands of `ask-marcel-office-auth`.
-- The mail drafts and the PDF conversions are commands of
-  `ask-marcel-office-write`. All the other commands are commands of
-  `ask-marcel-office-read`.
-- `scopes-check` and `update` are gone. Use `ask-marcel-office-auth status`,
-  and update with `npm i -g ask-marcel-office-cli@latest`.
-- The package has no library entry. Import the library of a package by its
-  name, for example `@ask-marcel/office-read`.
-- There is no combined MCP server. Register the MCP server of each package
-  that you use.
+4. Turn on the mail drafts if you use them. In 3.0.0 each command that changes
+   Microsoft 365 is off after the install:
+   `ask-marcel-office-write config --enable mail-drafts`.
+5. If you use the MCP server, register it again. The old line
+   `npx -y ask-marcel-office-cli mcp` stops with "could not determine executable
+   to run", because the package now holds three programs. Each one has its own
+   server. Use the lines that you need:
 
-The changelog of each package gives the changes of its commands since 2.8.0.
+   | To | Command of the MCP server |
+   |:--|:--|
+   | Read | `npx -y -p ask-marcel-office-cli ask-marcel-office-read mcp` |
+   | Write drafts and tasks | `npx -y -p ask-marcel-office-cli ask-marcel-office-write mcp` |
+   | Sign in | `npx -y -p ask-marcel-office-cli ask-marcel-office-auth mcp` |
+
+   In Claude Code, for example:
+   `claude mcp add --transport stdio --scope user ask-marcel-office-read -- npx -y -p ask-marcel-office-cli ask-marcel-office-read mcp`.
+   Then remove the old server: `claude mcp remove ask-marcel-office`.
+
+To stay on 2.8.0, put the version in the command: `npm i -g ask-marcel-office-cli@2.8.0`,
+and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`.
+
+### Changed
+
+- The package holds three programs in place of one
+  ([ADR 0005](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0005-facade-package-ask-marcel-office-cli-3.md)).
+  The commands of 2.8.0 keep their names and their options.
+- A text error has a `code:` line under the `error:` line.
+- The package has no library. A program that imports `ask-marcel-office-cli`
+  must stay on 2.8.0.
+- `update` is gone, and the programs show no notice for a new version. Update
+  with `npm i -g ask-marcel-office-cli@latest`.
+
+### Added
+
+- 47 more write commands: the state of mail, To Do, Planner, calendar drafts and
+  OneDrive files. Each one is off until you turn it on. Each change has a
+  dry-run, and `ask-marcel-office-write undo` shows how to take it back.
+- `ask-marcel-office-auth status` shows each token and the end of the sign-in
+  session. It opens no browser.
+
+### Fixed
+
+- `npm i -g` works with npm 12, which refuses the way 2.8.0 gets its spreadsheet
+  library.
+
+The full list of changes of each program:
+[auth](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
+[read](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/CHANGELOG.md) and
+[write](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/CHANGELOG.md).

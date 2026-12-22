@@ -40,6 +40,14 @@ without write. The facade adds a fourth way to install, it does not replace the 
 Until a release to npm, the facade installs from local tarballs (a script in `scripts/`). A release
 to npm is a different decision, with the QA playbook before it.
 
+### Update of 2026-12-22: the three packages go inside the facade
+
+On npm, the names `@ask-marcel/office-auth`, `-read` and `-write` belong to somebody else. So the
+three packages have no release of their own, and the facade does not name them as npm dependencies.
+The release tarball (`scripts/release-tarball.ts`) holds them under `dist/node_modules/`. The
+sentences of this record about an install of one package, or of the facade from three npm packages,
+do not apply to 3.0.0.
+
 ## Options considered
 
 - **A local facade outside the repo.** Refused by the owner: the combined package must be a part of

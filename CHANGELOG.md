@@ -2,13 +2,13 @@
 
 All notable changes to `ask-marcel-office-cli` are documented here.
 
-## Unreleased
+## 3.0.0 (2026-12-22)
 
-> These changes are not released as `ask-marcel-office-cli`. They ship in the
-> three packages `@ask-marcel/office-auth`, `@ask-marcel/office-read` and
-> `@ask-marcel/office-write`. The changelog of each package lists the changes
-> for its users: [auth](auth/CHANGELOG.md), [read](read/CHANGELOG.md) and
-> [write](write/CHANGELOG.md).
+> The [changelog of 3.0.0](cli/CHANGELOG.md) gives the steps of the upgrade from
+> 2.8.0. The changelog of each program lists its changes:
+> [auth](auth/CHANGELOG.md), [read](read/CHANGELOG.md) and
+> [write](write/CHANGELOG.md). The entries below are from the work before the
+> split into three programs.
 
 ### Fixed: PDF conversion on Node 20
 
