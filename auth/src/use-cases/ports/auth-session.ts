@@ -2,11 +2,12 @@ import type { AccessToken } from '@ask-marcel/office-core/domain/access-token.ts
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 
 // `session_ended`: Entra refused the refresh token because the sign-in session
-// ended (AADSTS700084, about 24 hours after the browser sign-in). The code stays
-// the one of the tier; the cause tells the caller why.
+// ended (AADSTS700084, about 24 hours after the browser sign-in, or AADSTS70043,
+// a sign-in frequency policy of the tenant). The code stays the one of the tier;
+// the cause tells the caller why, and `aadsts` is the code that Entra gave.
 type AuthFailureCause = 'session_ended';
 
-type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: AuthFailureCause } | { type: 'auth_cancelled' };
+type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: AuthFailureCause; aadsts?: string } | { type: 'auth_cancelled' };
 
 // The code of a browser that did not start in its time limit. The sign-in is
 // not in doubt, so `login` stops there and keeps the browser cookies.

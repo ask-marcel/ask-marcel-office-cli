@@ -45,6 +45,19 @@ viewer through an SSH tunnel for the first sign-in, and `login --renew` under
 `xvfb-run` from cron. The steps come from one Ubuntu server. The CI does not
 test Linux.
 
+### Fixed: a session that a policy of the organization ended had no cause
+
+Some organizations ask for a new sign-in after a few hours. Entra then refuses
+the refresh token with `AADSTS70043`, and the CLI reported only
+`not_authenticated`, the same as for a token that was never captured.
+
+- The error now says that the sign-in session ended, as for `AADSTS700084`: the
+  line of the token helper has `"cause":"session_ended"`, the message names the
+  code that Entra gave, and the remedy is a plain `login`.
+- The texts say that a policy of the organization can make the session shorter
+  than about 24 hours. `session.endsAt` does not know such a policy, so it can
+  be later than the real end.
+
 ### Added: the end of the sign-in session of about 24 hours
 
 On 2026-11-19 Entra refused the refresh token 24 hours after the browser

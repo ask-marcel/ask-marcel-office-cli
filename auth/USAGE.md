@@ -56,6 +56,11 @@ after the browser sign-in that gave it. A renewal does not move that limit.
 After the end, Entra refuses the refresh token (`AADSTS700084`), and no tier
 renews itself. Only a browser sign-in starts a new session.
 
+Your organization can ask for a new sign-in more often (a sign-in frequency
+policy). Entra then refuses the refresh token earlier, with `AADSTS70043`. The
+CLI does not know the policy, so `session.endsAt` can be later than the real
+end.
+
 - The token cache keeps the time of the browser sign-in that gave the refresh
   token. A redemption does not change it. `status` and the answer of `login`
   show the end of the session as `session.endsAt` (an ISO time) and
@@ -66,7 +71,7 @@ renews itself. Only a browser sign-in starts a new session.
 - After the end, `status` shows `refresh: interactive` for `basic`,
   `chatsvcagg` and `ic3`, and the hint tells you to run a plain `login`.
 - The end is a prediction only. A command still sends the refresh token to
-  Entra. When Entra refuses it with `AADSTS700084`, the error says that the
+  Entra. When Entra refuses it with one of these two codes, the error says that the
   sign-in session ended. The error code stays `not_authenticated` or
   `secondary_token_unavailable`. The line of the token helper adds
   `"cause":"session_ended"`, and the read and write packages give the same hint.
