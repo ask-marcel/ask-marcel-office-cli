@@ -172,7 +172,7 @@ Microsoft moves things. Each run, re-verify the full endpoint surface AND the kn
 | Archived sites | 423 `resourceLocked` on GET /sites/{id}; site-search probes & excludes | working 2026-06 |
 | Elevated-token capture (visible Edge, third-party-IdP-federated SSO) | headless refused; federated IdP needs the 5-min deadline | working 2026-05 |
 
-**E3 — Auth lifecycle.** `status` vs the scope map; expired-token behavior (clear re-login hint, no stack trace); `logout` → command → actionable "not logged in" error → `login` recovers.
+**E3 — Auth lifecycle.** `status` vs the scope map; expired-token behavior (clear re-login hint, no stack trace); `logout` → command → actionable "not logged in" error → `login` recovers. The `sharepoint` block of `status` is keyed by host, and a host name holds the tenant name: a QA report quotes the number of `sharepoint.hosts`, never a host.
 
 **E3b — `status` on a real TTY (added 2026-09-03).** Everything else in this playbook runs from a driver or a Bash tool, which has no TTY, and the auth layer branches on exactly that: `auth/src/composition/build-auth-deps.ts` sets `interactive = process.stdin.isTTY === true`, and a non-TTY caller fails fast while a terminal user gets the interactive path (browser, and a session wipe when the persistent profile is already signed in). The 2026-08-31 audit passed E1 with `browserOpens=0` and still shipped a `scopes-check` (now `status`) that opened a browser in the user's terminal, because no check ever ran under a TTY. This one does, without touching the real cache or profile:
 

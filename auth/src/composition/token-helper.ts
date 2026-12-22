@@ -18,8 +18,8 @@ import type { TokenIssuer } from '../use-cases/ports/token-issuer.ts';
 import { AUTH_PACKAGE_NAMES } from './auth-package-names.ts';
 
 /*
- * The `token` helper: `token --tier <tier> [--tenant <guid>] [--reject <fingerprint>]`
- * prints one JSON line on stdout, the token or why there is none, and exits 0
+ * The `token` helper: `token --tier <tier> [--tenant <guid> | --host <host>]
+ * [--reject <fingerprint>]` prints one JSON line on stdout, the token or why there is none, and exits 0
  * (a token), 1 (none) or 2 (arguments refused). Read and write will spawn it for
  * their bearers (docs/plans/2026-10-01-package-split.md, Token protocol).
  *
