@@ -928,13 +928,6 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   // The limit of a silent sign-in ends a capture from outside. The capture says
   // what it holds so far, and stops at its next wait.
   type CaptureRun = { readonly launchLimitMs: number; readonly isStopped: () => boolean; readonly holds: (soFar: () => BothTokensResult) => void };
-  // A browser that starts only after the limit is closed again, with no page loaded in it.
-  const openUnlessStopped = async (run: CaptureRun, onTimeout: (phase: 'launch' | 'newPage') => void): Promise<Session | undefined> => {
-    const session = await openSession(false, onTimeout, run.launchLimitMs);
-    if (session === undefined || !run.isStopped()) return session;
-    await closeBrowserSession(session.page, session.ctx);
-    return undefined;
-  };
   const WITHOUT_LIMIT: CaptureRun = { launchLimitMs: elevatedLaunchTimeoutMs, isStopped: () => false, holds: () => undefined };
 
   /**
@@ -971,9 +964,13 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     let capturedChatsvcaggRegion: string | null = null;
     let capturedIc3: AccessToken | null = null;
 
-    const session = await openUnlessStopped(run, (phase) => {
-      trace(`[DEBUG] acquireBothTokens: ${phase === 'launch' ? 'launch' : 'newPage'} timed out after ${elevatedLaunchTimeoutMs}ms\n`);
-    });
+    const session = await openSession(
+      false,
+      (phase) => {
+        trace(`[DEBUG] acquireBothTokens: ${phase === 'launch' ? 'launch' : 'newPage'} timed out after ${elevatedLaunchTimeoutMs}ms\n`);
+      },
+      run.launchLimitMs
+    );
     if (!session) return nothingCaptured('launch_timeout');
     context = session.ctx;
     page = session.page;
@@ -1246,18 +1243,19 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   // A silent sign-in has one limit around all its steps, and nobody is there to
   // close a window that hangs. A session that was captured before the limit counts.
   const captureWithinLimit = async (teamsUrl: string, options: SignInCaptureOptions): Promise<BothTokensResult> => {
-    // Two steps at most: the browser, then its first page. A computer that is set to a
-    // longer start must not make this try outlive its limit.
-    const launchLimitMs = Math.min(elevatedLaunchTimeoutMs, silentLimitMs / 2);
+    // For two steps: the browser, then its first page. Together they end before the
+    // limit, also on a computer that is set to a longer start, so no browser opens after it.
+    const launchLimitMs = Math.min(elevatedLaunchTimeoutMs, silentLimitMs * 0.45);
     let stopped = false;
-    let soFar = (): BothTokensResult => nothingCaptured('launch_timeout');
+    let soFar: (() => BothTokensResult) | undefined;
     const capture = captureAll(teamsUrl, options, { launchLimitMs, isStopped: () => stopped, holds: (held) => (soFar = held) });
     const done = await endedWithin(capture, silentLimitMs);
     if (done !== NOT_ENDED) return done;
     stopped = true;
     capture.catch(() => undefined);
     logger.warn('silent_sign_in_stopped', { ms: silentLimitMs });
-    const held = soFar();
+    // Undefined before the browser runs.
+    const held = soFar?.() ?? nothingCaptured('launch_timeout');
     await closeAtTheLimit();
     return held;
   };

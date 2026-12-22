@@ -218,11 +218,11 @@ describe('the limit of a whole silent sign-in', () => {
     expect(pages).toBe(0);
   });
 
-  it('gives the start of the browser half of the limit at most, also when the computer is set to a longer time', async () => {
+  it('gives the start of the browser less than half of the limit, also when the computer is set to a longer time', async () => {
     const browser = browserThat({ landsOn: TEAMS, offline: true });
     await silentSignInOn(browser, [], { elevatedLaunchTimeoutMs: 600_000, silentLimitMs: 240_000 });
-    expect(browser.launchLimits[0]).toBeLessThanOrEqual(120_000);
-    expect(browser.launchLimits[0]).toBeGreaterThan(110_000);
+    expect(browser.launchLimits[0]).toBeLessThan(120_000);
+    expect(browser.launchLimits[0]).toBeGreaterThan(100_000);
   });
 
   it('keeps the longer start for a sign-in with a person at the window', async () => {
