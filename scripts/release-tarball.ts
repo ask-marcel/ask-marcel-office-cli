@@ -23,6 +23,9 @@
  *
  * A dependency that is a URL goes into the tarball too (sheetjs has no current
  * release on npm): npm 12 refuses to install a URL dependency by default.
+ *
+ * THIRD-PARTY-NOTICES has the license text of each library inside the bundles
+ * (scripts/third-party-notices.ts).
  */
 
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -30,6 +33,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Manifest } from './facade-bundle.ts';
 import { FACADE, PACKAGES, ROOT, bundleManifest, packFolder, readManifest } from './facade-bundle.ts';
+import { NOTICES, bundledFolders, noticesOf, readLibraries } from './third-party-notices.ts';
 
 // Where the files of the facade look first for a package.
 export const INSIDE = 'dist/node_modules';
@@ -71,10 +75,13 @@ const vendoredFiles = (name: string): ReadonlyArray<string> => {
 // Every file of the tarball, relative to its package/ folder.
 export const releaseFiles = (packages: ReadonlyArray<Manifest>): ReadonlyArray<string> =>
   [
-    ...['package.json', 'LICENSE', 'README.md', 'CHANGELOG.md', 'dist/auth.js', 'dist/read.js', 'dist/write.js'],
+    ...['package.json', 'LICENSE', NOTICES, 'README.md', 'CHANGELOG.md', 'dist/auth.js', 'dist/read.js', 'dist/write.js'],
     ...packages.flatMap((manifest, index) => (PACKAGE_FILES[PACKAGES[index] ?? ''] ?? []).map((file) => `${INSIDE}/${manifest.name}/${file}`)),
     ...vendoredNames(packages).flatMap((name) => vendoredFiles(name).map((file) => `${INSIDE}/${name}/${file}`)),
   ].sort();
+
+// The files that Bun bundled: each one can hold the code of a library.
+export const bundleFiles = (files: ReadonlyArray<string>): ReadonlyArray<string> => files.filter((file) => /(?:^|\/)dist\/[^/]+\.js$/.test(file));
 
 export const tarballName = (facade: Manifest): string => `${facade.name}-${facade.version}.tgz`;
 
@@ -118,6 +125,8 @@ export const buildReleaseTarball = async (outDir: string): Promise<string> => {
       copyInto(unpack(folder, work), join(target, INSIDE, manifest.name), PACKAGE_FILES[folder] ?? []);
     }
     for (const name of vendoredNames(packages)) copyInto(join(ROOT, 'node_modules', name), join(target, INSIDE, name), vendoredFiles(name));
+    const bundles = await Promise.all(bundleFiles(releaseFiles(packages)).map((file) => Bun.file(join(target, file)).text()));
+    await Bun.write(join(target, NOTICES), noticesOf(await readLibraries(bundledFolders(bundles))));
     const facade = await readManifest(FACADE);
     await Bun.write(join(target, 'package.json'), `${JSON.stringify(releaseManifest(facade, packages), null, 2)}\n`);
     const name = tarballName(facade);
