@@ -108,11 +108,14 @@ auth bin. The install is a copy: build and install again after a change.
 ### The local deploy
 
 `bun scripts/deploy-local.ts <out-dir>` does the build, the packed check and the
-tarball in one command. It also compiles the three programs into `<out-dir>`
-and checks the version of each one. It stops at the first step that fails, and
-the last line of a good run ends with `0 failures`. With `--global` it also
-installs the tarball, in its last step. The script signs in nowhere and
-reads no tenant.
+tarball in one command. It also compiles the three programs and checks the
+version of each one. It stops at the first step that fails, and the last line of
+a good run ends with `0 failures`. The new files move to `<out-dir>` only after
+the last check, so a failed run leaves the old ones. With `--global` it also
+installs the tarball, in its last step. After that, run
+`ask-marcel-office-auth status` one time: it makes the token helper point to the
+global auth bin. The script does not do it, because it signs in nowhere, reads
+no tenant and does not touch `~/.ask-marcel`.
 
 Run it after a pull request that changes package source has landed: until then,
 the programs on your computer are the old ones. A change of CI, hooks or docs
