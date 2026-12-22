@@ -69,6 +69,7 @@ describe('the lifecycle entries of the auth package', () => {
     expect(entry('login').options.map((option) => [option.name, option.key, option.required])).toEqual([
       ['force', 'force', false],
       ['renew', 'renew', false],
+      ['keep-alive', 'keepAlive', false],
     ]);
   });
 

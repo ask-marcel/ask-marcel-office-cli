@@ -33,6 +33,13 @@ const AUTH_SIGN_IN_ENTRIES: ReadonlyArray<CommandManifestEntry> = [
         description:
           'Start a new sign-in session before the current one ends. Microsoft limits the session to about 24 hours after the browser sign-in, and `status` shows its end as `session.endsAt`. It re-captures every token and a new refresh token in the browser, and keeps the browser cookies, so it usually asks for no password. A plain `login` opens no browser while the session is good. With `--force`, `--force` wins.',
       },
+      {
+        name: 'keep-alive',
+        key: 'keepAlive',
+        required: false,
+        description:
+          'Keep the sign-in alive, for a program or a scheduled job. While the sign-in session has more than 2 hours left and its tokens renew, it does nothing. Else it starts a new session in a browser window that closes by itself (the browser cookies are kept), and it waits for no person. The error code `sign_in_needs_person` says that Microsoft asks for the password or the second factor. After a failure it opens no new window for some time (6 hours when a person is needed, else 15 minutes). With `--force` or `--renew`, that option wins.',
+      },
     ],
     example: '{auth-bin} login --force',
     responseShape:
