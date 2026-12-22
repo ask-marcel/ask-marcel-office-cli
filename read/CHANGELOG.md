@@ -6,6 +6,12 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Changed: the help of list-planner-tasks names list-plan-tasks
+
+`list-planner-tasks` gives the tasks of the signed-in user, so a task with no
+assignee can be absent. The help now says that, and names
+`list-plan-tasks --planner-plan-id <id>`, which gives each task of one plan.
+
 ### Security: fast-xml-parser past two advisories
 
 `fast-xml-parser` goes from 5.8.0 to 5.12.1 (GHSA-7cfw-w2rf-f3jc, moderate:
