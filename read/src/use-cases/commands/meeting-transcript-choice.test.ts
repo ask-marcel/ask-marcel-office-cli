@@ -32,7 +32,10 @@ describe('the transcripts that SharePoint lists', () => {
 
   it('are an error when the answer is not a list', () => {
     for (const answer of [undefined, null, 'x', {}, { value: 'x' }]) {
-      expect(readTranscripts(answer)).toMatchObject({ ok: false, error: { type: 'api_error', status: 502, code: 'transcript_unreadable' } });
+      expect(readTranscripts(answer)).toMatchObject({
+        ok: false,
+        error: { type: 'api_error', status: 502, code: 'transcript_unreadable', message: expect.stringContaining('a list of transcripts') },
+      });
     }
   });
 });
