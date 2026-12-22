@@ -60,11 +60,17 @@ and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`.
   dry-run, and `ask-marcel-office-write undo` shows how to take it back.
 - `ask-marcel-office-auth status` shows each token and the end of the sign-in
   session. It opens no browser.
+- `ask-marcel-office-write update-mail-draft --comment-file` takes the text of a
+  reply from a file.
 
 ### Fixed
 
 - `npm i -g` works with npm 12, which refuses the way 2.8.0 gets its spreadsheet
   library.
+- The sign-in keeps the new refresh token also when the answer of Microsoft
+  holds no usable access token. Before, the next command needed a new sign-in.
+- The help of `list-planner-tasks` says that a task with no assignee can be
+  absent, and names `list-plan-tasks`, which gives each task of a plan.
 
 The full list of changes of each program:
 [auth](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
