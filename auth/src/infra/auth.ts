@@ -980,7 +980,9 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
 
   const sharePointReport = (cached: CachedToken | null, refresh: TokenTierInfo['refresh']): Pick<TokenInfo, 'sharepoint'> => {
     const slot = cached?.sharepoint_tokens ?? {};
-    const hosts = Object.keys(slot).filter(isCachedHost).toSorted();
+    const hosts = Object.keys(slot)
+      .filter(isCachedHost)
+      .toSorted((a, b) => (a < b ? -1 : 1));
     if (hosts.length === 0) return {};
     return { sharepoint: Object.fromEntries(hosts.map((host) => [host, sharePointHostInfo(slot[host], refresh)])) };
   };
