@@ -4,6 +4,11 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+- Fixed: a rare odd answer of Microsoft no longer ends your sign-in session early.
+  The new sign-in data in that answer is now kept.
+
 ## 3.0.0 (2026-12-22)
 
 ### Upgrade from 2.8.0
