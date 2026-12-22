@@ -306,7 +306,7 @@ const HINT_RULES: ReadonlyArray<HintRule> = [
   {
     source: 'cli',
     matchMessage: (m) => m.startsWith('The token helper gave no ') && m.includes(', cause session_ended,'),
-    hint: 'The sign-in session ended: Microsoft limits it to about 24 hours after the browser sign-in, and a sign-in policy of your organization can make it shorter. A renewal does not move that limit. Run `{auth-bin} login` in a terminal (a plain login starts a new session), then retry. `{auth-bin} status` shows when the new session ends.',
+    hint: 'The sign-in session ended: Microsoft limits it to about 24 hours after the browser sign-in, and a sign-in policy of your organization can make it shorter. A renewal does not move that limit. Run `{auth-bin} login` in a terminal (a plain login starts a new session), then retry. If it opens no browser, add `--renew`. `{auth-bin} status` shows the predicted end of the new session, and a policy can end it earlier.',
   },
   {
     source: 'cli',

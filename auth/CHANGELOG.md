@@ -57,6 +57,8 @@ the refresh token with `AADSTS70043`, and the CLI reported only
 - The texts say that a policy of the organization can make the session shorter
   than about 24 hours. `session.endsAt` does not know such a policy, so it can
   be later than the real end.
+- For the same reason a plain `login` can open no browser after such a refusal.
+  The error then points to `login --renew`, which always opens one.
 
 ### Added: the end of the sign-in session of about 24 hours
 

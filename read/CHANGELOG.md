@@ -76,7 +76,7 @@ When the token helper of `@ask-marcel/office-auth` says that the sign-in session
 ended (Microsoft limits it to about 24 hours after the browser sign-in, and a
 sign-in policy of the organization can make it shorter), the
 error names `cause session_ended`, and the hint tells you to run a plain
-`ask-marcel-office-auth login`. The error codes stay `not_authenticated` and
+`ask-marcel-office-auth login`, with `--renew` if it opens no browser. The error codes stay `not_authenticated` and
 `secondary_token_unavailable`.
 
 ### Fixed: a workbook that declares a range much larger than its data
