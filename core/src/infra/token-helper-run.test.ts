@@ -97,6 +97,12 @@ describe('one run of the token helper', () => {
     expect(error.message).toContain('Guest tokens come only from the token helper');
   });
 
+  it('names the package that a user installs when guest tokens have no helper, and not the workspace name of the auth package', async () => {
+    const error = failure((await runWith({ tier: 'guest', tenant: TENANT }, { located: err({ type: 'not_found' }) })).result);
+    expect(error.message).toContain('install ask-marcel-office-cli');
+    expect(error.message).not.toContain('@ask-marcel/');
+  });
+
   it('refuses an ASKMARCEL_TOKEN_COMMAND that is not an absolute path, without running it', async () => {
     const error = failure((await runWith({ tier: 'elevated' }, { located: err({ type: 'not_absolute' }) })).result);
     expect(error.code).toBe('token_helper_unavailable');
