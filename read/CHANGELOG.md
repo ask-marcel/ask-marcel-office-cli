@@ -140,7 +140,7 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
 - The sign-in is in `@ask-marcel/office-auth`: `ask-marcel-office-auth login`,
   `logout` and `status`. `scopes-check` is gone: use
   `ask-marcel-office-auth status`.
-- `update` is gone. Update with `npm i -g @ask-marcel/office-read@latest`.
+- `update` is gone. Update with `npm i -g ask-marcel-office-cli@latest`.
 - The mail drafts and the three PDF conversions are in
   `@ask-marcel/office-write`. The read bin and the read MCP server name that
   package when you ask for one of them.

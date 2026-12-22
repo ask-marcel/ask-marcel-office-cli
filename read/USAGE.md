@@ -8,10 +8,10 @@ commands is in [COMMANDS.md](COMMANDS.md). The sign-in is in the
 
 ## CLI basics
 
-Install the read package with the auth package, and sign in one time:
+Install the programs, and sign in one time:
 
 ```sh
-npm i -g @ask-marcel/office-auth @ask-marcel/office-read
+npm i -g ask-marcel-office-cli
 ask-marcel-office-auth login
 ```
 
@@ -27,8 +27,9 @@ ask-marcel-office-read docs list-mail-messages
 `help-json --terse --category mail` gives the JSON of one category (about
 8 KB). `docs <command>` gives the full page of one command.
 
-To update, install the package again: `npm i -g @ask-marcel/office-read@latest`.
-When npm has a newer version, the bin shows a notice one time.
+To update, install the package again: `npm i -g ask-marcel-office-cli@latest`.
+`npm view ask-marcel-office-cli version` prints the newest version. The programs
+show no notice for a new version.
 
 ## Output formats
 
@@ -126,7 +127,7 @@ These codes come from the sign-in:
 |:--|:--|
 | `not_authenticated` | Run `ask-marcel-office-auth login`. |
 | `secondary_token_unavailable` | The command needs the elevated or a chat token. Run `ask-marcel-office-auth login` in a terminal. |
-| `token_helper_unavailable` | The bin found no token helper. Install `@ask-marcel/office-auth`, and run `ask-marcel-office-auth status` one time. |
+| `token_helper_unavailable` | The bin found no token helper. Install `ask-marcel-office-cli`, and run `ask-marcel-office-auth status` one time. |
 | `env_token_invalid` | A token in an `ASKMARCEL_TOKEN_<TIER>` variable is not valid, or Graph refused it. The error names the variable. |
 
 ## OData options
@@ -301,6 +302,9 @@ value is a string, a number or a boolean:
   server opens no browser.
 
 ## Library
+
+The library is not on npm. `ask-marcel-office-cli` installs the programs only, so
+this section is for code that uses a build of this repository.
 
 The package is also a TypeScript library. Each command returns a `Result`, and
 it never throws for a Graph failure:

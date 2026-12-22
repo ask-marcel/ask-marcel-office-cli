@@ -116,7 +116,7 @@ to you:
 - `scopes-check` is gone. Use `ask-marcel-office-auth status`, which shows the
   four cached tokens with no Graph call and no browser.
 - `token` is new: the token helper of the read and write packages.
-- `update` is gone. Update with `npm i -g @ask-marcel/office-auth@latest`.
+- `update` is gone. Update with `npm i -g ask-marcel-office-cli@latest`.
 - The MCP server of this package has two tools, `login` and `status`. The
   commands of Microsoft Graph are on the read and write servers.
 - A text error has a `code:` line under the `error:` line.
@@ -139,7 +139,7 @@ new: 2.8.0 had `scopes-check` and no token helper.
   `@ask-marcel/office-write`. It prints one JSON line (`accessToken`,
   `expiresOn`, and `region` for the chat tiers) or one error line, and it never
   opens a browser when no person is at the terminal. `dist/token.js` is the same
-  helper as a small entry without commander, winston or the update notifier.
+  helper as a small entry without commander or winston.
 - The locator file. Each CLI and MCP run writes `~/.ask-marcel/token-helper.json`
   with the path of `dist/token.js`, so the read and write packages find the
   helper without a PATH search.
@@ -148,13 +148,13 @@ new: 2.8.0 had `scopes-check` and no token helper.
 - The library exports `resolveAuthPaths` and the type `AuthPaths`: the paths of
   the token cache and the browser profile under a home folder, the same paths
   that the bin uses.
-- Runtime dependencies: `playwright` (the browser sign-in) and `update-notifier`.
-  The bundle keeps both external.
+- Runtime dependency: `playwright` (the browser sign-in). The bundle keeps it
+  external.
 
 ### Changed: the install hints name this package
 
 The text of a cancelled sign-in and the elevated `launch_timeout` text tell you
-to run `npm i -g @ask-marcel/office-auth`. The browser session wipe line names
+to install the auth package again. The browser session wipe line names
 `ask-marcel-office-auth login`.
 
 ### Added: the package skeleton

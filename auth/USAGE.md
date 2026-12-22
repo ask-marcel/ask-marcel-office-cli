@@ -175,8 +175,8 @@ token. `logout` is for a terminal only.
 
 ## The npx cache
 
-When you register the MCP server with `npx -y @ask-marcel/office-auth mcp`, the
-package is in the npx cache. Each run writes the path of its token helper to
+When you register the MCP server with
+`npx -y -p ask-marcel-office-cli ask-marcel-office-auth mcp`, the package is in the npx cache. Each run writes the path of its token helper to
 `~/.ask-marcel/token-helper.json`, which then points into that cache. npm can
 delete the cache. The file then points to a file that is not there, and the read
 and write packages pass over it. They look for `ask-marcel-office-auth` on PATH,
@@ -184,11 +184,12 @@ and else fail with `token_helper_unavailable`.
 
 To prevent this, do one of these steps:
 
-- Install the package globally (`npm i -g @ask-marcel/office-auth`). The PATH
+- Install the package globally (`npm i -g ask-marcel-office-cli`). The PATH
   lookup then finds the helper.
 - Set `ASKMARCEL_TOKEN_COMMAND` to the absolute path of a `dist/token.js` that
   stays on the disk.
-- Run `npx -y @ask-marcel/office-auth status` again. It writes the new path.
+- Run `npx -y -p ask-marcel-office-cli ask-marcel-office-auth status` again. It
+  writes the new path.
 
 ## A Linux server with no screen
 

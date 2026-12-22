@@ -802,6 +802,9 @@ you before it runs it.
 
 ## Library
 
+The library is not on npm. `ask-marcel-office-cli` installs the programs only, so
+this section is for code that uses a build of this repository.
+
 ```ts
 import { commands, createWriteClient } from '@ask-marcel/office-write';
 

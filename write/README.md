@@ -1,5 +1,9 @@
 # @ask-marcel/office-write
 
+> **Install `ask-marcel-office-cli`, not this name.** This folder is one of the
+> three parts of `ask-marcel-office-cli`. On npm, the name `@ask-marcel/office-write`
+> belongs to somebody else: do not install it.
+
 `@ask-marcel/office-write` holds the 54 write commands: 5 mail-draft operations,
 3 PDF conversions, 6 mail state changes, 21 To Do and Planner changes, 3
 calendar draft changes, 5 OneDrive changes and 11 deletes. These Microsoft Graph commands change the state of your
@@ -7,17 +11,17 @@ tenant. Its bin is `ask-marcel-office-write`. It sends no mail and no meeting
 invitation: a draft stays unsent until you send it from Outlook, and a calendar
 draft has no attendees.
 
-Install it next to `@ask-marcel/office-read` and `@ask-marcel/office-auth`. The
+One install gives this program with the sign-in and the read programs. The
 write commands take ids that the read commands give, for example the message id
 of `list-mail-messages` or a draft of `find-mail-drafts`. The auth package signs
 you in.
 
 ```sh
-npm i -g @ask-marcel/office-auth @ask-marcel/office-read @ask-marcel/office-write
+npm i -g ask-marcel-office-cli
 ask-marcel-office-auth login
 ```
 
-The package needs Node 20 or later, or Bun 1.0 or later.
+The programs need Node 20 or later, or Bun 1.0 or later.
 
 ## Turn the commands on
 
@@ -179,8 +183,8 @@ A PDF conversion of a file attachment uploads it to a temporary file in the
 failed cleanup can leave the file there. Use `--output-path <file>` to write the
 PDF to a file.
 
-A read command (for example `list-drives`) is not in this package. The bin tells
-you to install `@ask-marcel/office-read` and gives the command line.
+A read command (for example `list-drives`) is not in this program. The bin tells
+you which program has it and gives the command line.
 
 ## Sign-in
 
@@ -209,7 +213,7 @@ claude mcp add --transport stdio --scope user ask-marcel-office-write -- ask-mar
 Or with npx, with no global install:
 
 ```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-write -- npx -y @ask-marcel/office-write mcp
+claude mcp add --transport stdio --scope user ask-marcel-office-write -- npx -y -p ask-marcel-office-cli ask-marcel-office-write mcp
 ```
 
 Other MCP clients (Claude Desktop, Cursor, Cline) take an `mcpServers` block:
@@ -219,7 +223,7 @@ Other MCP clients (Claude Desktop, Cursor, Cline) take an `mcpServers` block:
   "mcpServers": {
     "ask-marcel-office-write": {
       "command": "npx",
-      "args": ["-y", "@ask-marcel/office-write", "mcp"]
+      "args": ["-y", "-p", "ask-marcel-office-cli", "ask-marcel-office-write", "mcp"]
     }
   }
 }
@@ -243,6 +247,9 @@ this server only on hosts that may write drafts. Read the npx note in the
 before you use the npx line.
 
 ## Library
+
+The library is not on npm. `ask-marcel-office-cli` installs the programs only, so
+this section is for code that uses a build of this repository.
 
 ```ts
 import { commands, createWriteClient } from '@ask-marcel/office-write';

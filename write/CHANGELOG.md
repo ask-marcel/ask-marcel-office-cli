@@ -411,7 +411,7 @@ If you used `ask-marcel-office-cli` 2.8.0, these changes apply to you:
   and each one declares `Files.ReadWrite` in `scopesRequired`.
 - The sign-in is in `@ask-marcel/office-auth` (`ask-marcel-office-auth login`).
   `scopes-check` is gone: use `ask-marcel-office-auth status`.
-- `update` is gone. Update with `npm i -g @ask-marcel/office-write@latest`.
+- `update` is gone. Update with `npm i -g ask-marcel-office-cli@latest`.
 - The MCP server has six tools: `list-commands`, `get-command-docs`,
   `run-write-command`, `run-destructive-command`, `undo` and `undo-apply`.
 - `help-json` and `commands.json` give `effect` for each command, not
