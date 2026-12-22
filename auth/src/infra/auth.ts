@@ -745,9 +745,11 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const refreshToken = async (cached: CachedToken): Promise<Result<AccessToken, AuthError>> => {
     const redeemed = await redeemRefreshToken(cached.refresh_token, 'common', SCOPES, 'basic');
     if (!redeemed.ok) return redeemed;
-    const json = { access_token: redeemed.value.accessToken, expires_in: redeemed.value.expiresIn, refresh_token: redeemed.value.refreshToken };
-    const validated = accessToken(json.access_token ?? '');
-    if (!validated.ok) return err({ type: 'auth_failed', message: 'invalid token from refresh' });
+    const validated = accessToken(redeemed.value.accessToken);
+    if (!validated.ok) {
+      const savedRefresh = await saveRotatedRefreshToken(cached.refresh_token, redeemed.value.refreshToken);
+      return savedRefresh.ok ? err({ type: 'auth_failed', message: 'invalid token from refresh' }) : savedRefresh;
+    }
     // Merge into the cache as it is NOW, not the snapshot read before the
     // network call: another process may have saved a token meanwhile. Spreading
     // the existing cache keeps the elevated / chatsvcagg / ic3 / guest tokens;
@@ -757,8 +759,8 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     const token: CachedToken = {
       ...latest,
       access_token: validated.value,
-      expires_on: Math.floor(Date.now() / 1000) + json.expires_in,
-      refresh_token: json.refresh_token ?? latest.refresh_token,
+      expires_on: Math.floor(Date.now() / 1000) + redeemed.value.expiresIn,
+      refresh_token: redeemed.value.refreshToken ?? latest.refresh_token,
     };
     const saved = await writeCache(token);
     if (!saved.ok) return saved;
@@ -793,8 +795,10 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   // observable here (we never hit the substrate URL) — reuse the last-known
   // region from cache; a mismatch surfaces later as a clean 404, never a wrong
   // read. Callers guard on `cached.refresh_token` being present.
-  // AAD rotates the refresh token on each redemption and single-uses it, so a
-  // new one goes into the shared slot of the LATEST cache.
+  // Entra takes a refresh token one time and gives a new one with each answer.
+  // Every tier saves the new one, into the shared slot of the LATEST cache, also
+  // when the access token of the answer is unusable: dropping it leaves a spent
+  // refresh token on disk, and the next command dead-ends in a login.
   const saveRotatedRefreshToken = async (previous: string, rotated: string | undefined): Promise<Result<void, AuthError>> => {
     if (!rotated || rotated === previous) return ok(undefined);
     const latest = (await readCache()) ?? { access_token: '', expires_on: 0, refresh_token: '' };
@@ -812,16 +816,15 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     const redeemed = await redeemRefreshToken(cached.refresh_token, 'common', `${resource}/.default offline_access`, substrateTierOf(resource));
     if (!redeemed.ok)
       return err({ type: 'auth_failed', message: `${rung}: ${redeemed.error.type === 'auth_failed' ? redeemed.error.message : 'cancelled'}`, ...causeOf(redeemed.error) });
-    const json = { access_token: redeemed.value.accessToken, refresh_token: redeemed.value.refreshToken };
-    const raw = json.access_token ?? '';
+    const savedRefresh = await saveRotatedRefreshToken(cached.refresh_token, redeemed.value.refreshToken);
+    if (!savedRefresh.ok) return savedRefresh;
+    const raw = redeemed.value.accessToken;
     // Substrate tokens carry a non-Graph audience, so `accessToken()` (the Graph
     // validator) would reject them — accept any well-formed JWT AAD just minted.
     if (!raw.startsWith('eyJ')) return err({ type: 'auth_failed', message: `${rung} returned an unusable token` });
     const substrateToken = accessTokenUnsafe(raw);
     const saved = await persist(substrateToken, cached.chatsvcagg_region ?? DEFAULT_CHATSVCAGG_REGION);
     if (!saved.ok) return saved;
-    const savedRefresh = await saveRotatedRefreshToken(cached.refresh_token, json.refresh_token);
-    if (!savedRefresh.ok) return savedRefresh;
     logger.info('auth.ladder.rung', { rung });
     return ok(substrateToken);
   };
@@ -1097,6 +1100,8 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     if (!current?.refresh_token) return noGuestCredentials(tenant);
     const redeemed = await redeemRefreshToken(current.refresh_token, tenant, SCOPES, 'guest');
     if (!redeemed.ok) return guestRefusal(tenant, redeemed.error);
+    const savedRefresh = await saveRotatedRefreshToken(current.refresh_token, redeemed.value.refreshToken);
+    if (!savedRefresh.ok) return savedRefresh;
     const validated = accessToken(redeemed.value.accessToken);
     if (!validated.ok) return err({ type: 'auth_failed', message: `tenant ${tenant} returned an unusable guest token` });
 
@@ -1108,9 +1113,6 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     const saved = await writeCache({
       ...latest,
       guest_tokens: { ...latest.guest_tokens, [tenant]: { access_token: validated.value, expires_on: Math.floor(Date.now() / 1000) + redeemed.value.expiresIn } },
-      // Entra single-uses and rotates the SPA refresh token. Dropping the rotated
-      // one leaves a spent RT on disk and the next command dead-ends in a login.
-      refresh_token: redeemed.value.refreshToken ?? latest.refresh_token,
     });
     if (!saved.ok) return saved;
     logger.info('auth.ladder.rung', { rung: 'guest', tenant });

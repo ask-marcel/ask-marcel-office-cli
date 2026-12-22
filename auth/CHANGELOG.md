@@ -6,6 +6,15 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Fixed: a new refresh token was lost when the answer held no usable token
+
+Entra takes a refresh token one time and gives a new one with each answer. When
+the access token of the answer was unusable, the basic, Teams chat and guest
+redemptions stopped before they saved the new refresh token. The cache then held
+a used-up one, and the next command needed a new sign-in. Each redemption now
+saves the new refresh token also when the access token is unusable, as the
+SharePoint redemption does.
+
 ### Fixed: a slow browser start deleted the "Stay signed in" cookie
 
 When the browser needed more than 15 s to start, a plain `login` ran the forced
