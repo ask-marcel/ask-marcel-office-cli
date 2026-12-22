@@ -105,6 +105,20 @@ which replaces an installed `ask-marcel-office-cli`. Keep the tarball: Bun
 records its path. The last command makes the token helper point to the global
 auth bin. The install is a copy: build and install again after a change.
 
+### The local deploy
+
+`bun scripts/deploy-local.ts <out-dir>` does the build, the packed check and the
+tarball in one command. It also compiles the three programs into `<out-dir>`
+and checks the version of each one. It stops at the first step that fails, and
+the last line of a good run ends with `0 failures`. With `--global` it also
+installs the tarball, in its last step. The script signs in nowhere and
+reads no tenant.
+
+Run it after a pull request that changes package source has landed: until then,
+the programs on your computer are the old ones. A change of CI, hooks or docs
+needs no deploy. A browser sign-in does not work from the compiled auth program
+alone: it needs Playwright, which only an install has.
+
 ## How the code is built
 
 `core/src/composition/cli-shell.ts` (commander) and
