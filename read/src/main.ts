@@ -1,10 +1,7 @@
-import updateNotifier from 'update-notifier';
 import pkg from '../package.json' with { type: 'json' };
 import { buildDeps } from './composition/build-deps.ts';
 import { buildCli } from './composition/cli.ts';
 import { formatError } from '@ask-marcel/office-core/domain/utilities/format-error.ts';
-
-const ONE_WEEK_MS = 1000 * 60 * 60 * 24 * 7;
 
 /*
  * The bin of @ask-marcel/office-read (dist/cli.js).
@@ -12,12 +9,15 @@ const ONE_WEEK_MS = 1000 * 60 * 60 * 24 * 7;
  * of running a command. It is intercepted HERE, before anything else in main,
  * for two reasons:
  *
- * 1. stdout is the JSON-RPC frame channel in this mode. update-notifier must
- *    never run — a "new version available" banner would corrupt the stream.
+ * 1. stdout is the JSON-RPC frame channel in this mode, so nothing else may
+ *    write to it.
  * 2. It is deliberately NOT a commander subcommand. Registering it would pull
  *    the MCP SDK into the module graph of every read command.
  *
  * The imports are dynamic so a normal command never evaluates the SDK.
+ *
+ * The bin shows no update notice: the name of this package on npm belongs to
+ * somebody else, so a notice would send the user to their code.
  */
 const isMcpInvocation = (argv: ReadonlyArray<string>): boolean => argv[2] === 'mcp';
 
@@ -39,7 +39,6 @@ const main = async (): Promise<void> => {
     await serveMcp();
     return;
   }
-  updateNotifier({ pkg: { name: pkg.name, version: pkg.version }, updateCheckInterval: ONE_WEEK_MS }).notify({ defer: false });
   const deps = buildDeps();
   const cli = buildCli({
     graph: deps.graph,

@@ -1,5 +1,9 @@
 # @ask-marcel/office-read
 
+> **Install `ask-marcel-office-cli`, not this name.** This folder is one of the
+> three parts of `ask-marcel-office-cli`. On npm, the name `@ask-marcel/office-read`
+> belongs to somebody else: do not install it.
+
 `@ask-marcel/office-read` holds the 205 read commands: the Microsoft Graph
 commands that change nothing in your tenant. They read mail, calendar, OneDrive
 and SharePoint, Teams and chats, users, Excel, OneNote and To Do. They convert
@@ -14,15 +18,15 @@ account, in a browser, one time.
 
 ## Install
 
-Install it with `@ask-marcel/office-auth`, which signs you in. Add
-`@ask-marcel/office-write` only on hosts that may change your tenant.
+One install gives this program with the sign-in and the write programs. Each
+command that changes your tenant is off until you turn it on.
 
 ```sh
-npm i -g @ask-marcel/office-auth @ask-marcel/office-read
+npm i -g ask-marcel-office-cli
 ask-marcel-office-auth login
 ```
 
-The package needs Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
+The programs need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
 Linux.
 
 ## Quick start
@@ -260,7 +264,7 @@ claude mcp add --transport stdio --scope user ask-marcel-office-read -- ask-marc
 Or with npx, with no global install:
 
 ```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-read -- npx -y @ask-marcel/office-read mcp
+claude mcp add --transport stdio --scope user ask-marcel-office-read -- npx -y -p ask-marcel-office-cli ask-marcel-office-read mcp
 ```
 
 Claude Desktop, Cursor, Cline and other MCP clients take the same `mcpServers`
@@ -277,7 +281,7 @@ block. Only the location of the file is different:
   "mcpServers": {
     "ask-marcel-office-read": {
       "command": "npx",
-      "args": ["-y", "@ask-marcel/office-read", "mcp"]
+      "args": ["-y", "-p", "ask-marcel-office-cli", "ask-marcel-office-read", "mcp"]
     }
   }
 }
@@ -303,6 +307,9 @@ A write command gets a pointer to the write server
 Sign in from a terminal first, with `ask-marcel-office-auth login`.
 
 ## Library
+
+The library is not on npm. `ask-marcel-office-cli` installs the programs only, so
+this section is for code that uses a build of this repository.
 
 ```ts
 import { commands, createReadClient } from '@ask-marcel/office-read';

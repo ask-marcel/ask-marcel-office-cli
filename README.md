@@ -20,48 +20,39 @@ Graph. You sign in one time, in a browser, as yourself. You do not need an Azure
 app registration, the consent of a tenant admin or a client secret. Office
 files, PDF files and mail become clean markdown, so the agent can read them.
 
-The project is three npm packages. Each package has its own bin, its own MCP
-server, its own library and its own docs.
+The project is one npm package, `ask-marcel-office-cli`, with three programs.
+Each program has its own folder here, its own MCP server and its own docs.
 
 ## The three packages
 
-| Package | Bin | What it does | Do you need it? | Docs |
+| Folder | Program | What it does | Do you need it? | Docs |
 |:--|:--|:--|:--|:--|
-| `@ask-marcel/office-auth` | `ask-marcel-office-auth` | Signs you in, keeps the token cache and gives the tokens to the other two packages. | Yes | [README](auth/README.md) · [USAGE](auth/USAGE.md) · [COMMANDS](auth/COMMANDS.md) |
-| `@ask-marcel/office-read` | `ask-marcel-office-read` | Reads mail, calendar, OneDrive and SharePoint, Teams and chats, users, Excel, OneNote, To Do and Planner. Converts files and mail to markdown. It cannot change your tenant. | Yes | [README](read/README.md) · [USAGE](read/USAGE.md) · [COMMANDS](read/COMMANDS.md) |
-| `@ask-marcel/office-write` | `ask-marcel-office-write` | Writes mail drafts and calendar drafts and never sends them. Changes the state of mail, and the tasks of To Do and Planner. Each change has a dry-run and an undo. Converts mail, group post and calendar attachments to PDF through a temporary OneDrive file. | Only to change your tenant or to convert to PDF | [README](write/README.md) · [USAGE](write/USAGE.md) · [COMMANDS](write/COMMANDS.md) |
+| `auth/` | `ask-marcel-office-auth` | Signs you in, keeps the token cache and gives the tokens to the other two packages. | Yes | [README](auth/README.md) · [USAGE](auth/USAGE.md) · [COMMANDS](auth/COMMANDS.md) |
+| `read/` | `ask-marcel-office-read` | Reads mail, calendar, OneDrive and SharePoint, Teams and chats, users, Excel, OneNote, To Do and Planner. Converts files and mail to markdown. It cannot change your tenant. | Yes | [README](read/README.md) · [USAGE](read/USAGE.md) · [COMMANDS](read/COMMANDS.md) |
+| `write/` | `ask-marcel-office-write` | Writes mail drafts and calendar drafts and never sends them. Changes the state of mail, and the tasks of To Do and Planner. Each change has a dry-run and an undo. Converts mail, group post and calendar attachments to PDF through a temporary OneDrive file. | Only to change your tenant or to convert to PDF | [README](write/README.md) · [USAGE](write/USAGE.md) · [COMMANDS](write/COMMANDS.md) |
 
 Start with the [read package README](read/README.md). It shows what an agent
 can do with your Microsoft 365 data.
 
-A fourth package, `ask-marcel-office-cli` 3.0.0, installs the three packages
-and their three bins in one step. It holds no command of its own
-([README](cli/README.md)). Install the packages one by one for a host that must
-never write.
+`ask-marcel-office-cli` installs the three programs in one step
+([README](cli/README.md)). The folders have package names of the form
+`@ask-marcel/office-...`. On npm these names belong to somebody else: do not
+install them.
 
 ## Install
 
-To read only, install auth and read, then sign in:
-
 ```sh
-npm i -g @ask-marcel/office-auth @ask-marcel/office-read
+npm i -g ask-marcel-office-cli
 ask-marcel-office-auth login
 ask-marcel-office-read my-quick-context
-```
-
-To also write (drafts, mail state, To Do, Planner) and convert attachments to
-PDF, install the three packages:
-
-```sh
-npm i -g @ask-marcel/office-auth @ask-marcel/office-read @ask-marcel/office-write
 ```
 
 Each write command that changes Microsoft 365 is off after the install. Turn on
 the commands that you want with `ask-marcel-office-write config`: the
 [write package README](write/README.md#turn-the-commands-on) tells how.
 
-The packages need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
-Linux. Each package README shows how to register its MCP server.
+The programs need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
+Linux. Each README shows how to register the MCP server of its program.
 
 ## If you used 2.8.0
 
@@ -74,9 +65,9 @@ call the bin of the package that owns the command:
 | The mail draft commands and the `*-to-pdf` conversions | `ask-marcel-office-write` |
 | All the other commands | `ask-marcel-office-read` |
 
-`scopes-check` and `update` are gone. The [changelog of the facade](cli/CHANGELOG.md)
-gives the full list of changes. The write bin also has commands that 2.8.0 did
-not have: the [write package README](write/README.md) lists them.
+`scopes-check` and `update` are gone. The [changelog](cli/CHANGELOG.md) gives the
+steps of the upgrade and the full list of changes. The write program also has
+commands that 2.8.0 did not have: its [README](write/README.md) lists them.
 
 ## The agent skill
 

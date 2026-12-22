@@ -12,19 +12,19 @@ import { tokenHelperLocatorPath } from '@ask-marcel/office-core/infra/token-help
  * the first argument before anything else loads:
  *
  * - `token --tier <tier> ...` is the token helper. Its one JSON line is all it
- *   prints, so it loads no commander, no winston and no update notifier: the
- *   helper is a dynamic import, as in its own entry, dist/token.js
+ *   prints, so it loads no commander and no winston: the helper is a
+ *   dynamic import, as in its own entry, dist/token.js
  *   (src/token.ts), which sits next to this file in the bundle and the source.
  * - `mcp` serves the auth MCP server (`login`, `status`) over stdio. stdout is
- *   the JSON-RPC frame channel, so the update notifier never runs.
- * - anything else is the CLI, after the update notice of this package.
+ *   the JSON-RPC frame channel, so nothing else may write to it.
+ * - anything else is the CLI. It shows no update notice: the name of this
+ *   package on npm belongs to somebody else, so a notice would send the user
+ *   to their code.
  *
  * The CLI and MCP paths record where the token helper lives, so read and write
  * find it after a plain `login` without PATH. Every import that a path alone
  * needs is dynamic, so the other paths never evaluate it.
  */
-
-const ONE_WEEK_MS = 1000 * 60 * 60 * 24 * 7;
 
 const isMcpInvocation = (argv: ReadonlyArray<string>): boolean => argv[2] === 'mcp';
 
@@ -59,12 +59,7 @@ const serveMcp = async (): Promise<void> => {
 };
 
 const runCli = async (): Promise<void> => {
-  const [{ default: updateNotifier }, { buildAuthDeps }, { buildAuthCli }] = await Promise.all([
-    import('update-notifier'),
-    import('./composition/build-auth-deps.ts'),
-    import('./composition/auth-program.ts'),
-  ]);
-  updateNotifier({ pkg: { name: pkg.name, version: pkg.version }, updateCheckInterval: ONE_WEEK_MS }).notify({ defer: false });
+  const [{ buildAuthDeps }, { buildAuthCli }] = await Promise.all([import('./composition/build-auth-deps.ts'), import('./composition/auth-program.ts')]);
   const deps = buildAuthDeps();
   await recordTokenHelper(deps);
   const cli = buildAuthCli({

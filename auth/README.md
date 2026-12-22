@@ -1,5 +1,9 @@
 # @ask-marcel/office-auth
 
+> **Install `ask-marcel-office-cli`, not this name.** This folder is one of the
+> three parts of `ask-marcel-office-cli`. On npm, the name `@ask-marcel/office-auth`
+> belongs to somebody else: do not install it.
+
 `@ask-marcel/office-auth` holds the Microsoft 365 sign-in for the
 `@ask-marcel/office-read` and `@ask-marcel/office-write` packages: the browser
 sign-in through the Teams web client, the token cache, the silent refresh and the
@@ -9,15 +13,14 @@ You do not need an Azure app registration or the consent of a tenant admin.
 
 ## Install
 
-Install it with the read package. Add the write package only on hosts that may
-change your tenant.
+One install gives this program with the read and write programs:
 
 ```sh
-npm i -g @ask-marcel/office-auth @ask-marcel/office-read
+npm i -g ask-marcel-office-cli
 ask-marcel-office-auth login
 ```
 
-The package needs Node 20 or later, or Bun 1.0 or later.
+The programs need Node 20 or later, or Bun 1.0 or later.
 
 ## Commands
 
@@ -84,7 +87,7 @@ claude mcp add --transport stdio --scope user ask-marcel-office-auth -- ask-marc
 Or with npx, with no global install:
 
 ```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-auth -- npx -y @ask-marcel/office-auth mcp
+claude mcp add --transport stdio --scope user ask-marcel-office-auth -- npx -y -p ask-marcel-office-cli ask-marcel-office-auth mcp
 ```
 
 Other MCP clients (Claude Desktop, Cursor, Cline) take an `mcpServers` block:
@@ -94,7 +97,7 @@ Other MCP clients (Claude Desktop, Cursor, Cline) take an `mcpServers` block:
   "mcpServers": {
     "ask-marcel-office-auth": {
       "command": "npx",
-      "args": ["-y", "@ask-marcel/office-auth", "mcp"]
+      "args": ["-y", "-p", "ask-marcel-office-cli", "ask-marcel-office-auth", "mcp"]
     }
   }
 }
@@ -109,6 +112,9 @@ Sign in from a terminal first. Read the npx note in
 before you use the npx line.
 
 ## Library
+
+The library is not on npm. `ask-marcel-office-cli` installs the programs only, so
+this section is for code that uses a build of this repository.
 
 ```ts
 import { homedir } from 'node:os';
