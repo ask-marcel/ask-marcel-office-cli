@@ -38,9 +38,14 @@ The history of 2.8.0 and before is in the
    In Claude Code, for example:
    `claude mcp add --transport stdio --scope user ask-marcel-office-read -- npx -y -p ask-marcel-office-cli ask-marcel-office-read mcp`.
    Then remove the old server: `claude mcp remove ask-marcel-office`.
+   For Claude Desktop, Cursor and other clients, the
+   [read README](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/README.md#mcp-server)
+   has the JSON block. The tool `login` of the old server is now in the server of
+   the line "Sign in", and `run-write-command` in the one of the write program.
 
 To stay on 2.8.0, put the version in the command: `npm i -g ask-marcel-office-cli@2.8.0`,
-and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`.
+and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`. With npm 12, add
+`--allow-remote=all` after `npm i -g` or `npx -y`.
 
 ### Changed
 

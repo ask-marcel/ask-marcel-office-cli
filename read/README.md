@@ -26,8 +26,8 @@ npm i -g ask-marcel-office-cli
 ask-marcel-office-auth login
 ```
 
-The programs need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
-Linux.
+The programs need Node 20 or later, on macOS, Windows or Linux. Bun can
+install the package too, but the programs start with Node.
 
 ## Quick start
 
