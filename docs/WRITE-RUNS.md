@@ -144,7 +144,8 @@ Graph limits that these commands meet:
 
 `--body-file` on the four draft commands and the calendar drafts changes no undo: the file is read
 before the checks of the command, and its text goes into `--body-content`,
-`--comment` or `--body` (`write/src/use-cases/commands/draft-body-file.ts`).
+`--comment` or `--body`. `--comment-file` on `update-mail-draft` puts its text into `--comment`
+in the same way (`write/src/use-cases/commands/draft-body-file.ts`).
 
 ## The undo of the calendar drafts
 

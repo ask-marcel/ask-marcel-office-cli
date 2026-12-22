@@ -14,13 +14,13 @@ import {
   replacePlainTextCommentAboveQuote,
 } from './draft-comment-splicer.ts';
 import { slimDraftResult } from './draft-response.ts';
-import { BODY_FILE_FIELD, bodyFileOption, createBodyFileExecute, createBodyFilePlan } from './draft-body-file.ts';
+import { BODY_FILE_FIELD, BODY_FILE_MAX_BYTES, bodyFileOption, createBodyFileExecute, createBodyFilePlan } from './draft-body-file.ts';
 import type { BodyFileSpec } from './draft-body-file.ts';
 import { DRAFT_UPDATE_UNDO, planDraftUpdate } from './draft-runs.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 import { ADDRESS_RULE, parseRecipients, refuseRecipients } from './parse-recipients.ts';
 
-// The params after --body-file is read: the text of the file is in bodyContent.
+// The params after the file is read: the text of --body-file is in bodyContent, that of --comment-file in comment.
 const textSchema = z.object({
   messageId: z.string().min(1),
   subject: z.string().optional(),
@@ -34,10 +34,13 @@ const textSchema = z.object({
   importance: z.enum(['Low', 'Normal', 'High']).optional(),
 });
 
-const schema = textSchema.extend({ bodyFile: BODY_FILE_FIELD });
+const schema = textSchema.extend({ bodyFile: BODY_FILE_FIELD, commentFile: BODY_FILE_FIELD });
 
 // --body-file replaces the whole body, as --body-content does.
 const BODY: BodyFileSpec = { key: 'bodyContent', required: false, exclusive: ['bodyContent', 'comment'] };
+
+// --comment-file rewrites the text above the quote, as --comment does.
+const COMMENT: BodyFileSpec = { file: 'commentFile', key: 'comment', required: false, exclusive: ['comment', 'bodyContent', 'bodyFile'] };
 
 const draftSchema = z.object({ isDraft: z.boolean(), body: z.object({ contentType: z.string(), content: z.string() }) });
 
@@ -199,9 +202,9 @@ const textPlan: PlanWrite = async (reads, params) => {
   return planDraftUpdate(reads, parsed.data.messageId, savedFieldNames(parsed.data), async (graph) => textExecute(graph, params));
 };
 
-const execute = createBodyFileExecute(textExecute, BODY);
+const execute = createBodyFileExecute(createBodyFileExecute(textExecute, BODY), COMMENT);
 
-const plan = createBodyFilePlan(textPlan, BODY);
+const plan = createBodyFilePlan(createBodyFilePlan(textPlan, BODY), COMMENT);
 
 const meta: WriteCommandMeta = {
   summary:
@@ -238,6 +241,12 @@ const meta: WriteCommandMeta = {
       required: false,
       description:
         'Rewrite ONLY the reply text above the quoted history on a threaded draft, keeping the quote and its styles byte-identical. This is the flag for revising a draft made by create-reply-draft or create-forward-draft; repeated edits replace your text rather than stacking. Refused when the draft has no quoted history (use --body-content), when it is not a draft, and when HTML markup you pass carries a quote boundary marker of its own. Mutually exclusive with --body-content.',
+    },
+    {
+      name: 'comment-file',
+      key: 'commentFile',
+      required: false,
+      description: `A local UTF-8 text file with the reply text, in place of --comment, for a text too long for a command line. It rewrites only the text above the quote; --body-file replaces the whole body. At most ${BODY_FILE_MAX_BYTES} bytes. A byte order mark is removed. A relative path starts from the folder the CLI runs in. Mutually exclusive with --comment, --body-content and --body-file.`,
     },
     {
       name: 'replace-quoted-history',
@@ -283,7 +292,7 @@ const meta: WriteCommandMeta = {
   ],
   example: '{write-bin} update-mail-draft --message-id "AAMkAD..." --subject "Updated: Q3 Report" --to-recipients "alice@example.com,charlie@example.com"',
   bodyTemplate:
-    "{ subject?: '{subject}', body?: { contentType: '{body-content-type}', content: '{body-content}' (or the text of {body-file}) }, toRecipients?: '{to-recipients}', ccRecipients?: '{cc-recipients}', bccRecipients?: '{bcc-recipients}', importance?: '{importance}' } — only provided fields are sent. With '{comment}': body.content is the draft's own body with the text above the quote replaced, and body.contentType is the draft's own, unchanged. A '{body-content}' aimed at a draft that still carries a quote costs one GET of body,isDraft and is refused unless '{replace-quoted-history}' is true",
+    "{ subject?: '{subject}', body?: { contentType: '{body-content-type}', content: '{body-content}' (or the text of {body-file}) }, toRecipients?: '{to-recipients}', ccRecipients?: '{cc-recipients}', bccRecipients?: '{bcc-recipients}', importance?: '{importance}' } — only provided fields are sent. With '{comment}' (or the text of {comment-file}): body.content is the draft's own body with the text above the quote replaced, and body.contentType is the draft's own, unchanged. A '{body-content}' aimed at a draft that still carries a quote costs one GET of body,isDraft and is refused unless '{replace-quoted-history}' is true",
   effect: 'draft',
   undo: DRAFT_UPDATE_UNDO,
   scopesRequired: ['Mail.ReadWrite'],
