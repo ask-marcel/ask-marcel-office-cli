@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'bun:test';
+import { transcriptMarkdown } from './meeting-transcript-markdown.ts';
+
+// The markdown of a transcript, from invented entries. A pure renderer with
+// real branches, so it is tested on its own.
+
+const entry = (speakerDisplayName: unknown, startOffset: unknown, text: unknown): Record<string, unknown> => ({ speakerDisplayName, startOffset, text });
+
+const rendered = (...entries: ReadonlyArray<unknown>): { readonly text: string; readonly notes: ReadonlyArray<string> } => {
+  const markdown = transcriptMarkdown({ entries });
+  if (!markdown.ok) throw new Error('expected markdown');
+  return markdown.value;
+};
+
+const timeOf = (startOffset: unknown): string | undefined =>
+  rendered(entry('Alex Martin', startOffset, 'Hello.'))
+    .text.split('(')[1]
+    ?.split(')')[0];
+
+describe('a transcript as markdown', () => {
+  it('has one paragraph each time the speaker changes, with the time of the first words, and joins the entries of one speaker', () => {
+    const markdown = rendered(
+      entry('Alex Martin', '00:00:03', 'We ship the beta on Friday.'),
+      entry('Alex Martin', '00:00:05', 'Any objection?'),
+      entry('Sam Rivera', '00:00:09', 'No.'),
+      entry('Alex Martin', '00:00:11', 'Good.')
+    );
+    expect(markdown).toEqual({
+      text: '**Alex Martin** (00:00:03): We ship the beta on Friday. Any objection?\n\n**Sam Rivera** (00:00:09): No.\n\n**Alex Martin** (00:00:11): Good.\n',
+      notes: [],
+    });
+  });
+
+  it('reads both forms of a time, cuts a fraction, and goes over one hour', () => {
+    for (const [offset, time] of [
+      ['00:01:02.9000000', '00:01:02'],
+      ['PT1M2.9S', '00:01:02'],
+      ['01:02:03', '01:02:03'],
+      ['PT1H2M3S', '01:02:03'],
+      ['PT2H', '02:00:00'],
+      ['PT45S', '00:00:45'],
+      ['11:59:59', '11:59:59'],
+    ])
+      expect(timeOf(offset)).toBe(time);
+  });
+
+  it('writes a time it cannot read as --:--:--, says so in a note, and keeps the order of the answer', () => {
+    for (const offset of ['PT', 'soon', 'x00:00:01', '00:00:01x', 'xPT1S', 'PT1Sx', 62, undefined]) expect(timeOf(offset)).toBe('--:--:--');
+    const markdown = rendered(entry('Alex Martin', '00:00:09', 'Second.'), entry('Dana Okafor', '00:00:01', 'First.'), entry('Sam Rivera', 'soon', 'Unknown.'));
+    expect(markdown.text.match(/Second|Unknown|First/g)).toEqual(['Second', 'First', 'Unknown']);
+    expect(markdown.notes).toEqual(['some times could not be read, so the paragraphs are in the order that SharePoint gives']);
+  });
+
+  it('puts the entries in the order of their times', () => {
+    const markdown = rendered(entry('Sam Rivera', '00:10:00', 'Last.'), entry('Alex Martin', '00:09:59', 'Middle.'), entry('Dana Okafor', '00:00:01', 'First.'));
+    expect(markdown.text.match(/Last|Middle|First/g)).toEqual(['First', 'Middle', 'Last']);
+  });
+
+  it('names a speaker with no name as Unknown speaker, and joins two of them in a row', () => {
+    expect(rendered(entry('', '00:00:01', 'One.'), entry(undefined, '00:00:02', 'Two.'), entry('  ', '00:00:03', 'Three.')).text).toBe(
+      '**Unknown speaker** (00:00:01): One. Two. Three.\n'
+    );
+  });
+
+  it('skips an entry with no words, and one that is not an entry, and still joins the entries around it', () => {
+    expect(
+      rendered(entry('Alex Martin', '00:00:01', 'One.'), entry('Sam Rivera', '00:00:02', ' \n '), null, 'x', { startOffset: '00:00:02' }, entry('Alex Martin', '00:00:03', 'Two.'))
+        .text
+    ).toBe('**Alex Martin** (00:00:01): One. Two.\n');
+  });
+
+  it('keeps a name from breaking the bold marker, and words from starting a paragraph that looks like another speaker', () => {
+    const markdown = rendered(entry('Alex\n**Martin**_`[<x>]\\', '00:00:01', 'Yes.\n\n**Sam Rivera** (00:00:02): I agree.'));
+    expect(markdown.text).toBe('**Alex \\*\\*Martin\\*\\*\\_\\`\\[\\<x\\>\\]\\\\** (00:00:01): Yes. **Sam Rivera** (00:00:02): I agree.\n');
+  });
+
+  it('is empty, with a note, when the transcript has no words', () => {
+    expect(rendered()).toEqual({ text: '', notes: ['the transcript has no words'] });
+  });
+
+  it('is an error that quotes nothing when the answer has no entries', () => {
+    for (const content of [undefined, null, 'secret words', {}, { entries: 'secret words' }]) {
+      const markdown = transcriptMarkdown(content);
+      expect(markdown).toMatchObject({ ok: false, error: { type: 'api_error', status: 502, code: 'transcript_unreadable' } });
+      expect(JSON.stringify(markdown)).not.toContain('secret words');
+    }
+  });
+});
