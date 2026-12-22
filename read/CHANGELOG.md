@@ -6,6 +6,14 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Security: fast-xml-parser past two advisories
+
+`fast-xml-parser` goes from 5.8.0 to 5.12.1 (GHSA-7cfw-w2rf-f3jc, moderate:
+quadratic time in the attribute scan of the validator; GHSA-474x-hrwr-fgx4,
+low: quadratic time on unterminated tags inside stop nodes). Read does not
+reach either path today: it parses the XML of Office files without
+validation and without stop nodes.
+
 ### Security: mammoth past a high advisory
 
 `mammoth` goes from 1.12.0 to 1.12.3 (GHSA-fp33-4hh4-xjj5, high: a regular
