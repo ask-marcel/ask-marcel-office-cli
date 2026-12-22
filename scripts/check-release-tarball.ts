@@ -3,17 +3,20 @@
  * Installs the release tarball as a user does, and starts what it installs.
  *
  *   bun scripts/check-release-tarball.ts [<tarball>]   builds the tarball when none is given
- *   bun scripts/check-release-tarball.ts --selftest    proves that steps 1 and 2 can fail
+ *   bun scripts/check-release-tarball.ts --selftest    proves that steps 1 to 3 can fail
  *
  *   1. the tarball holds the files of scripts/release-tarball.ts and no other;
  *   2. its manifest names registry packages only, and never a package of the
  *      @ask-marcel scope: these names on npm belong to somebody else;
- *   3. `npm i -g` and `bun add -g` install it in an empty folder with an empty
+ *   3. no file of the tarball and no user doc of the repository holds a command
+ *      or a sentence that installs or updates a package of that scope;
+ *   4. `npm i -g` and `bun add -g` install it in an empty folder with an empty
  *      home. Then each bin answers --version and --help, its MCP server lists
- *      its tools, read converts a spreadsheet, and auth records a token helper
- *      that exists.
+ *      its tools, its answers to `update` and to a command of another program
+ *      name no install of that scope, read converts a spreadsheet, and auth
+ *      records a token helper that exists.
  *
- * Every run also proves that step 3 can fail (rule 15.10): with the read
+ * Every run also proves that step 4 can fail (rule 15.10): with the read
  * package removed, the read bin must fail. Needs the npm registry. Never signs in.
  */
 
@@ -22,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildRichXlsx } from '../read/src/test-helpers/office-fixtures.ts';
 import type { Manifest } from './facade-bundle.ts';
-import { PACKAGES, readManifest } from './facade-bundle.ts';
+import { PACKAGES, ROOT, readManifest } from './facade-bundle.ts';
 import { INSIDE, buildReleaseTarball, isRegistryRange, releaseFiles, releaseManifest } from './release-tarball.ts';
 
 const TOOLS: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -30,6 +33,9 @@ const TOOLS: Readonly<Record<string, ReadonlyArray<string>>> = {
   read: ['list-commands', 'get-command-docs', 'run-command'],
   write: ['list-commands', 'get-command-docs', 'run-write-command', 'run-destructive-command', 'config', 'undo', 'undo-apply'],
 };
+
+// The commands of the hint probe that a program has itself: it must not run them here.
+const OWN_COMMANDS: Readonly<Record<string, ReadonlyArray<string>>> = { auth: ['login', 'token'], read: ['list-drives'], write: ['create-mail-draft'] };
 
 const fileProblems = (files: ReadonlyArray<string>, expected: ReadonlyArray<string>): ReadonlyArray<string> => [
   ...expected.filter((file) => !files.includes(file)).map((file) => `the tarball misses ${file}`),
@@ -45,6 +51,29 @@ const manifestProblems = (manifest: Manifest): ReadonlyArray<string> => [
     .filter((field) => manifest[field] !== undefined)
     .map((field) => `package.json has the field ${field}`),
 ];
+
+// What sends a user to a package of the scope: a package manager and the name on
+// one line of code, `install <name>` in a sentence, or the `npx -y` of an MCP
+// client. A sentence that forbids it puts the name in backticks.
+const SENDS_THERE: ReadonlyArray<RegExp> = [
+  /\b(?:npm|npx|pnpm|yarn|bunx?)\s[^`\n"']*@ask-marcel\/\S*/,
+  /\b(?:install|update|add) @ask-marcel\/\S*/i,
+  /["']-y["'],\s*["']@ask-marcel\/[^"']*/,
+];
+
+const textProblems = (where: string, text: string): ReadonlyArray<string> =>
+  SENDS_THERE.flatMap((pattern) => {
+    const found = pattern.exec(text);
+    return found === null ? [] : [`${where} sends a user to a package of somebody else: ${found[0].slice(-120)}`];
+  });
+
+const USER_DOCS = ['README.md', '{cli,auth,read,write}/*.md', 'skills/**/*.md'];
+
+const docProblems = async (): Promise<ReadonlyArray<string>> => {
+  const paths = USER_DOCS.flatMap((pattern) => [...new Bun.Glob(pattern).scanSync(ROOT)]);
+  const texts = await Promise.all(paths.map(async (path) => textProblems(path, await Bun.file(join(ROOT, path)).text())));
+  return paths.length === 0 ? ['no user doc was read'] : texts.flat();
+};
 
 type Ran = { readonly ok: boolean; readonly stdout: string; readonly out: string };
 
@@ -109,7 +138,9 @@ const binProblems = (install: Install, folder: string, version: string, home: st
   const help = run([bin, '--help'], home, env);
   const served = run([bin, 'mcp'], home, env, `${MCP_LINES.map((line) => JSON.stringify(line)).join('\n')}\n`);
   const tools = toolsOf(served.stdout);
+  const hints = ['update', 'login', 'list-drives', 'create-mail-draft', 'token'].filter((name) => !OWN_COMMANDS[folder]?.includes(name)).map((name) => run([bin, name], home, env).out);
   return [
+    ...hints.flatMap((hint) => textProblems(`the answer of ${folder}`, hint)),
     ...(answered.ok && answered.stdout.trim() === version ? [] : [`${folder} --version did not answer ${version}: ${answered.out.slice(0, 300)}`]),
     ...(help.ok && help.stdout.includes(`Usage: ask-marcel-office-${folder}`) ? [] : [`${folder} --help failed: ${help.out.slice(0, 300)}`]),
     ...(served.ok && tools === (TOOLS[folder] ?? []).join(' ') ? [] : [`${folder} mcp did not list its tools: ${tools || served.out.slice(0, 300)}`]),
@@ -157,6 +188,12 @@ const readTarball = async (tarball: string): Promise<{ readonly files: ReadonlyA
   return { files: files.map((file) => file.replace(/^package\//, '')).filter((file) => file !== '' && !file.endsWith('/')), manifest };
 };
 
+const tarballTexts = async (tarball: string): Promise<ReadonlyArray<string>> => {
+  const files = [...(await new Bun.Archive(await Bun.file(tarball).bytes()).files())];
+  const texts = await Promise.all(files.map(async ([path, file]) => textProblems(path, await file.text())));
+  return files.length === 0 ? ['no file of the tarball was read'] : texts.flat();
+};
+
 const main = async (given: string | undefined): Promise<number> => {
   const dir = mkdtempSync(join(tmpdir(), 'release-check-'));
   try {
@@ -167,12 +204,14 @@ const main = async (given: string | undefined): Promise<number> => {
     const problems = [
       ...fileProblems(files, releaseFiles(packages)),
       ...manifestProblems(manifest),
+      ...(await tarballTexts(tarball)),
+      ...(await docProblems()),
       ...(await installProblems(tarball, 'npm i -g', versions)),
       ...(await installProblems(tarball, 'bun add -g', versions)),
     ];
     for (const problem of problems) console.error(`check-release-tarball: ${problem}`);
     if (problems.length > 0) return 1;
-    console.log(`check-release-tarball: ${files.length} files, no foreign or URL dependency, and 3 bins and 3 MCP servers that start after npm i -g and after bun add -g; the control failed as it must.`);
+    console.log(`check-release-tarball: ${files.length} files, no foreign or URL dependency, no text that installs a foreign package, and 3 bins and 3 MCP servers that start after npm i -g and after bun add -g; the control failed as it must.`);
     return 0;
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -195,6 +234,11 @@ const selftest = (): number => {
     ['a URL dependency is a problem', manifestProblems({ ...released, dependencies: { xlsx: 'https://example.com/x.tgz' } }).length === 1],
     ['a workspace dependency is a problem', manifestProblems({ ...released, dependencies: { a: 'workspace:*' } }).length === 1],
     ['a list of bundled dependencies is a problem', manifestProblems({ ...released, bundledDependencies: ['a'] }).length === 1],
+    ['npm i of the scope is a problem', textProblems('a', 'Run `npm i -g @ask-marcel/office-auth`.').length > 0],
+    ['npx of the scope is a problem', textProblems('a', '-- npx -y @ask-marcel/office-read mcp').length > 0],
+    ['the npx of an MCP client is a problem', textProblems('a', '"args": ["-y", "@ask-marcel/office-read", "mcp"]').length > 0],
+    ['a sentence that says to install or update the scope is a problem', ['To fix it, install @ask-marcel/x', 'Update @ask-marcel/x'].every((text) => textProblems('a', text).length > 0)],
+    ['a warning, an import and a plain name are no problem', textProblems('a', "Do not install `@ask-marcel/x`. import x from '@ask-marcel/x'; `y` lives in @ask-marcel/x").length === 0],
     ['stdout that is not JSON-RPC is no tool list', toolsOf('banner\n') === 'banner\n'],
   ];
   const failed = cases.filter(([, ok]) => !ok);
