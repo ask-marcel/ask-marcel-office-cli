@@ -33,9 +33,6 @@ that changes Microsoft 365 is off until you turn it on with
 tells how. For a host that must never write, install
 `@ask-marcel/office-auth` and `@ask-marcel/office-read`, not this package.
 
-Each package registers its own MCP server (`ask-marcel-office-read mcp`, for
-example). This package adds no combined server.
-
 ## If you used 2.8.0
 
 The bin `ask-marcel-office` is gone. Use the bin of the package that owns the

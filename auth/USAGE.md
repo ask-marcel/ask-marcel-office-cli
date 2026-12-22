@@ -1,7 +1,7 @@
 # Usage guide of @ask-marcel/office-auth
 
 This guide tells how the sign-in of `@ask-marcel/office-auth` works: the token
-tiers, the files under `~/.ask-marcel/`, the token helper, the MCP server, the
+tiers, the files under `~/.ask-marcel/`, the token helper, the
 sign-in on a Linux server with no screen, the variables and the error codes. To install the package and sign in, read
 [README.md](README.md). The list of commands is in [COMMANDS.md](COMMANDS.md).
 
@@ -119,7 +119,7 @@ profile.
 
 The token helper gives one token to another process, as one JSON line on
 stdout. The read and write packages run it for each token. It is not a command,
-so it is not in `help-json`, in `docs` or in the MCP tools.
+so it is not in `help-json` or in `docs`.
 
 ```sh
 ask-marcel-office-auth token --tier basic
@@ -153,24 +153,10 @@ The full call is `--tier <basic|elevated|chatsvcagg|ic3|guest|sharepoint>`. The
 - The success line holds a bearer token. Do not write it to a log or paste it.
   No message shows an argument. The helper writes no log.
 
-## The MCP server
-
-The auth server has two tools, `login` and `status`. No tool result holds a
-token. `logout` is for a terminal only.
-
-- Sign in from a terminal first (`ask-marcel-office-auth login`). A first
-  prompt for multi-factor authentication can take some minutes.
-- Set the tool timeout of your client to about 5 minutes
-  (`MCP_TOOL_TIMEOUT=300000`, or the same setting of your client). A browser
-  sign-in takes 37 to 64 s with no MFA prompt, and MCP clients wait 60 s by
-  default.
-- The server continues when the client stops to wait. Thus the sign-in is
-  usually complete. Call the `status` tool before you call `login` again.
-
 ## The npx cache
 
-When you register the MCP server with `npx -y @ask-marcel/office-auth mcp`, the
-package is in the npx cache. Each run writes the path of its token helper to
+When you run the package with `npx -y @ask-marcel/office-auth`, it is in the npx
+cache. Each run writes the path of its token helper to
 `~/.ask-marcel/token-helper.json`, which then points into that cache. npm can
 delete the cache. The file then points to a file that is not there, and the read
 and write packages pass over it. They look for `ask-marcel-office-auth` on PATH,

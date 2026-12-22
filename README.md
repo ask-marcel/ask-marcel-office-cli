@@ -14,14 +14,14 @@ Outlook · OneDrive · SharePoint · Calendar · Excel · Teams · Planner · To
 
 ---
 
-ask-marcel-office gives a tool-calling agent (Claude Code, Cursor, Cline, an MCP
-host or your own loop) access to your Microsoft 365 data through Microsoft
-Graph. You sign in one time, in a browser, as yourself. You do not need an Azure
-app registration, the consent of a tenant admin or a client secret. Office
-files, PDF files and mail become clean markdown, so the agent can read them.
+ask-marcel-office gives a tool-calling agent (Claude Code, Cursor, Cline or
+your own loop) access to your Microsoft 365 data through Microsoft Graph. You
+sign in one time, in a browser, as yourself. You do not need an Azure app
+registration, the consent of a tenant admin or a client secret. Office files,
+PDF files and mail become clean markdown, so the agent can read them.
 
-The project is three npm packages. Each package has its own bin, its own MCP
-server, its own library and its own docs.
+The project is three npm packages. Each package has its own bin, its own
+library and its own docs. An agent calls the bins from a shell.
 
 ## The three packages
 
@@ -61,7 +61,7 @@ the commands that you want with `ask-marcel-office-write config`: the
 [write package README](write/README.md#turn-the-commands-on) tells how.
 
 The packages need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
-Linux. Each package README shows how to register its MCP server.
+Linux.
 
 ## If you used 2.8.0
 

@@ -27,7 +27,7 @@ The package needs Node 20 or later, or Bun 1.0 or later.
 | `ask-marcel-office-auth status` | Shows the four cached tokens (basic, elevated, chatsvcagg and ic3) and the time before each one expires. It makes no Graph call and opens no browser. |
 | `ask-marcel-office-auth logout` | Removes the token cache and the browser profile. |
 | `ask-marcel-office-auth token --tier <tier>` | The token helper of the read and write packages. You do not run it yourself. |
-| `ask-marcel-office-auth mcp` | Starts the MCP server over stdio (see below). |
+| `ask-marcel-office-auth mcp` | Starts the MCP server over stdio. It goes away before the first release on npm ([ADR 0007](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0007-no-mcp-server.md)): do not build on it. |
 | `ask-marcel-office-auth docs <command>` | Prints the Markdown page of one command. |
 | `ask-marcel-office-auth help-json [--terse]` | Prints the command manifest as JSON. |
 | `ask-marcel-office-auth --version` | Prints the version. |
@@ -72,41 +72,6 @@ time after an install or an update.
 
 The token helper, the token tiers, the variables and the error codes are
 in [USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md).
-
-## MCP server
-
-Register the server with the global bin:
-
-```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-auth -- ask-marcel-office-auth mcp
-```
-
-Or with npx, with no global install:
-
-```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-auth -- npx -y @ask-marcel/office-auth mcp
-```
-
-Other MCP clients (Claude Desktop, Cursor, Cline) take an `mcpServers` block:
-
-```json
-{
-  "mcpServers": {
-    "ask-marcel-office-auth": {
-      "command": "npx",
-      "args": ["-y", "@ask-marcel/office-auth", "mcp"]
-    }
-  }
-}
-```
-
-The server has two tools, `login` and `status`. No tool result holds a token.
-`logout` is for a terminal only. A browser sign-in can take more than the 60 s
-that MCP clients wait by default. Thus set the tool timeout of your client to
-about 5 minutes (`MCP_TOOL_TIMEOUT=300000`, or the same setting of your client).
-Sign in from a terminal first. Read the npx note in
-[USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#the-npx-cache)
-before you use the npx line.
 
 ## Library
 
