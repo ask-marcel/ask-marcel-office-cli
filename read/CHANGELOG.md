@@ -6,6 +6,14 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Security: mammoth past a high advisory
+
+`mammoth` goes from 1.12.0 to 1.12.3 (GHSA-fp33-4hh4-xjj5, high: a regular
+expression in the style-map tokeniser backtracks without limit on an
+unterminated quoted string with many backslash escapes, and blocks the event
+loop). Read reaches it: a `.docx` file can embed a style map, and read
+converts `.docx` files with mammoth.
+
 ### Added: --mark-quoted on convert-mail-to-markdown and convert-group-post-to-markdown
 
 - With `--keep-quoted true`, `--mark-quoted true` writes one fixed line,
