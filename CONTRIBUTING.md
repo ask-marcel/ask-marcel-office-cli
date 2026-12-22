@@ -210,6 +210,16 @@ The maintainer sets these repository settings by hand, one time.
   the same commit. `scripts/check-required-checks.ts` (in `gates`) fails when
   the required checks and the checks of `ci.yml` differ.
 
+## Versions and tags
+
+The repository has one form of tag, `vX.Y.Z`, with the number of the facade
+(`cli/package.json`). One tag stands for the four published folders at one
+commit. `auth/`, `read/` and `write/` keep their own version and changelog, and
+the notes of the GitHub release give them. A fix in one package gives a new
+facade version and a new tag. Only the maintainer makes a tag or a
+release. The decision is
+[ADR 0007](docs/adr/0007-one-tag-for-the-repository.md).
+
 ## The docs
 
 - Each published folder has `README.md` (for npm), `USAGE.md` and

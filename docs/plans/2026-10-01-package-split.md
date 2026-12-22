@@ -664,6 +664,9 @@ literal `workspace:*`. No published package depends on another at runtime, so or
 matter. Prerequisite: the `ask-marcel` npm org exists and the publishing account is a member (not
 verifiable offline; npmjs.com answers 403 to curl).
 
+**Changed on 2026-12-22 by [ADR 0007](../adr/0007-one-tag-for-the-repository.md): one tag `vX.Y.Z` for
+the repository, not one tag per package. The paragraph below is the first plan.**
+
 Versioning: independent semver from 1.0.0, a `CHANGELOG.md` per folder, git tags
 `office-auth-vX.Y.Z`, `office-read-vX.Y.Z`, `office-write-vX.Y.Z`, one GitHub release per tag, read
 marked Latest. The root `CHANGELOG.md` stays as the frozen 2.8.0 history that the new changelogs
@@ -1834,7 +1837,7 @@ Live checks of phase 7, for the maintainer (back up `~/.ask-marcel/` first, unse
 
 1. You: confirm or create the `ask-marcel` npm org.
 2. You: `bun publish` in `auth/`, `read/`, `write/` (web 2FA prompt after the checks).
-3. Tags and GitHub releases for the three 1.0.0 versions.
+3. One tag, `v3.0.0`, and one GitHub release for the repository (ADR 0007).
 4. You: swap the global install and re-register MCP (three servers; register read and auth only on
    hosts that must not write).
 5. After confirmation: `npm deprecate ask-marcel-office-cli` with a pointer to the new packages.
