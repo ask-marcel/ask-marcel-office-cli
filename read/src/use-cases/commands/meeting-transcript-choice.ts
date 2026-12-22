@@ -19,12 +19,16 @@ type Choice = { readonly id: string; readonly note?: string };
 
 const UNKNOWN_LANGUAGE = 'unknown language';
 
+// A tag such as `en-US`, `fr` or `zh-Hans-CN`. The notes and the errors print the
+// tags that SharePoint gives, so a text of another form is not taken as one.
+const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i;
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 const transcriptOf = (raw: unknown): ReadonlyArray<Transcript> => {
   if (!isRecord(raw) || typeof raw['id'] !== 'string') return [];
   const created = Date.parse(String(raw['createdDateTime']));
-  const language = typeof raw['languageTag'] === 'string' && raw['languageTag'] !== '' ? raw['languageTag'] : UNKNOWN_LANGUAGE;
+  const language = typeof raw['languageTag'] === 'string' && LANGUAGE_TAG.test(raw['languageTag']) ? raw['languageTag'] : UNKNOWN_LANGUAGE;
   return [{ id: raw['id'], language, ...(Number.isNaN(created) ? {} : { created }) }];
 };
 
@@ -67,7 +71,7 @@ const languageError = (message: string): Result<never, GraphError> => err({ type
 
 const chooseTranscript = (transcripts: ReadonlyArray<Transcript>, asked: string | undefined): Result<Choice, GraphError> => {
   const candidates = asked === undefined ? transcripts : inLanguage(transcripts, asked);
-  if (asked !== undefined && new Set(candidates.map((candidate) => candidate.language)).size > 1) {
+  if (asked !== undefined && new Set(candidates.map((candidate) => candidate.language.toLowerCase())).size > 1) {
     return languageError(`--language: more than one transcript is in that language: ${languagesOf(candidates)}. Give the full tag.`);
   }
   const { taken, by } = earliest(candidates);
@@ -76,5 +80,5 @@ const chooseTranscript = (transcripts: ReadonlyArray<Transcript>, asked: string 
   return ok({ id: taken.id, note: noteOf(transcripts, taken, candidates.length === 1 ? 'the language you asked for' : by) });
 };
 
-export { chooseTranscript, readTranscripts };
+export { chooseTranscript, LANGUAGE_TAG, readTranscripts };
 export type { Choice, Transcript };
