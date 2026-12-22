@@ -1,4 +1,4 @@
-import type { PatchOptions, ReadGraph, WriteGraph } from '../ports/graph.ts';
+import type { PatchOptions, ReadGraph, SharePointApiPath, SharePointBody, WriteGraph } from '../ports/graph.ts';
 import type { Command, ReadCommand, RegisteredCommand, WriteCommand } from './command-types.ts';
 import { postIfReadOnly } from '../../domain/read-only-post.ts';
 import { unlessSendsMail } from '../../domain/mail-send-guard.ts';
@@ -6,6 +6,7 @@ import { unlessInvites } from '../../domain/invitation-guard.ts';
 import { patchOnAllowedRoot } from '../../domain/beta-patch.ts';
 import type { GraphError } from '../../domain/graph-error.ts';
 import type { Result } from '../../domain/result.ts';
+import type { SharePointHost } from '../../domain/sharepoint-host.ts';
 import { ok } from '../../domain/result.ts';
 import type { LocalFileReader } from './read-local-file.ts';
 import type { BoundPlan, GraphReads, PlanWrite } from './write-plan.ts';
@@ -20,6 +21,13 @@ import type { BoundPlan, GraphReads, PlanWrite } from './write-plan.ts';
  * wraps each one with `readCommandOf` or `writeCommandOf`, so it runs on the
  * graph of that kind and needs no full client (package split, phase 5).
  */
+
+// The SharePoint reader of a graph that has one, called on the graph.
+const sharePointReaderOf = (graph: ReadGraph): Pick<ReadGraph, 'getSharePoint'> => {
+  if (graph.getSharePoint === undefined) return {};
+  const { getSharePoint } = graph;
+  return { getSharePoint: (host: SharePointHost, path: SharePointApiPath, body: SharePointBody) => getSharePoint.call(graph, host, path, body) };
+};
 
 /**
  * The read graph inside any graph, the single package's full client included:
@@ -41,6 +49,7 @@ const readGraphOf = (graph: ReadGraph): ReadGraph => ({
   getBinary: (path) => graph.getBinary(path),
   getBinaryElevated: (path) => graph.getBinaryElevated(path),
   fetchUrl: (url) => graph.fetchUrl(url),
+  ...sharePointReaderOf(graph),
 });
 
 // A PATCH with no attendees on an event, on the v1.0 root or on a beta path of the allow-list.
