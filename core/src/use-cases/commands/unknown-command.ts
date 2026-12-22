@@ -1,4 +1,5 @@
 import { didYouMean } from '../../domain/closest-names.ts';
+import { INSTALLED_PACKAGE } from '../../domain/installed-package.ts';
 import type { PackageRole } from './command-directory.ts';
 import { COMMAND_DIRECTORY, commandRole, PACKAGE_NAMES } from './command-directory.ts';
 import type { CommandPackage } from './command-package.ts';
@@ -17,8 +18,8 @@ import type { CommandPackage } from './command-package.ts';
  * `token`: read and write run the token helper themselves.
  */
 
-/** What the answer reads from the package: its bins, and its npm name for the install command. */
-export type CommandPlace = Pick<CommandPackage, 'binName' | 'bins' | 'packageName'>;
+/** What the answer reads from the package: its bins. */
+export type CommandPlace = Pick<CommandPackage, 'binName' | 'bins'>;
 
 /** Which front end asked: a terminal runs a bin, an MCP client registers a server. */
 export type CommandSurface = 'cli' | 'mcp';
@@ -47,7 +48,7 @@ const reference = (name: string, role: PackageRole, place: CommandPlace, surface
 const livesIn = (name: string, role: PackageRole, place: CommandPlace, surface: CommandSurface): string => {
   const bin = place.bins[role];
   if (name === TOKEN_HELPER) return ` \`${name}\` is the token helper of ${PACKAGE_NAMES[role]}: the read and write packages run \`${bin} ${name}\` themselves.`;
-  if (surface === 'cli') return ` \`${name}\` lives in ${PACKAGE_NAMES[role]}: install it and run \`${bin} ${name}\`.`;
+  if (surface === 'cli') return ` \`${name}\` lives in ${PACKAGE_NAMES[role]}: install ${INSTALLED_PACKAGE} and run \`${bin} ${name}\`.`;
   if (!isMcpTool(name, role)) return ` \`${name}\` lives in ${PACKAGE_NAMES[role]} and has no MCP tool: run \`${bin} ${name}\` in a terminal.`;
   const call = role === 'auth' ? `call its \`${name}\` tool there` : 'call it there';
   return ` \`${name}\` lives in ${PACKAGE_NAMES[role]}: register its MCP server (\`${bin} mcp\`) and ${call}.`;
@@ -81,7 +82,7 @@ export const commandSuggestion = (name: string, available: ReadonlyArray<string>
   const replacement = REPLACED_COMMANDS.get(name);
   if (replacement !== undefined) return replaced(name, replacement, place, surface);
   if (name === REMOVED_UPDATE)
-    return ` \`${name}\` was removed: to upgrade, install the package again with \`npm i -g ${place.packageName}@latest\` (or \`bun add -g ${place.packageName}@latest\`).`;
+    return ` \`${name}\` was removed: to upgrade, install the package again with \`npm i -g ${INSTALLED_PACKAGE}@latest\` (or \`bun add -g ${INSTALLED_PACKAGE}@latest\`).`;
   const role = elsewhereRole(name, place);
   return role === undefined ? closest(name, available, place, surface) : livesIn(name, role, place, surface);
 };

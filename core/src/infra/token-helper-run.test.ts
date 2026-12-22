@@ -86,7 +86,7 @@ describe('one run of the token helper', () => {
     const { result, calls } = await runWith({ tier: 'chatsvcagg' }, { located: err({ type: 'not_found' }) });
     const error = failure(result);
     expect(error.code).toBe('token_helper_unavailable');
-    expect(error.message).toContain('install @ask-marcel/office-auth');
+    expect(error.message).toContain('install ask-marcel-office-cli');
     expect(error.message).toContain('ASKMARCEL_TOKEN_CHATSVCAGG');
     expect(calls).toEqual([]);
   });

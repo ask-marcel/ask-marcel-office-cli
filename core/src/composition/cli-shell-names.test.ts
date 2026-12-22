@@ -118,21 +118,21 @@ describe('a command the package does not hold', () => {
   it('tells the caller which package holds a write command, and the command to run there', async () => {
     const out = await run(['create-mail-draft']);
     expect(out).toContain(
-      "error: unknown command 'create-mail-draft'. `create-mail-draft` lives in @ask-marcel/office-write: install it and run `widget-write create-mail-draft`."
+      "error: unknown command 'create-mail-draft'. `create-mail-draft` lives in @ask-marcel/office-write: install ask-marcel-office-cli and run `widget-write create-mail-draft`."
     );
   });
 
   it('tells the caller of a write package which package holds a read command', async () => {
     const writePackage = fakeReadPackage({ bins: { auth: 'widget-auth', read: 'widget-read', write: 'widget-cli' } });
     expect(await run(['list-drives'], writePackage)).toContain(
-      "error: unknown command 'list-drives'. `list-drives` lives in @ask-marcel/office-read: install it and run `widget-read list-drives`."
+      "error: unknown command 'list-drives'. `list-drives` lives in @ask-marcel/office-read: install ask-marcel-office-cli and run `widget-read list-drives`."
     );
   });
 
   it('sends the docs of an auth command to the auth package', async () => {
     const out = await run(['docs', 'login']);
     expect(out).toContain(
-      'error: Unknown command "login". `login` lives in @ask-marcel/office-auth: install it and run `widget-auth login`. Run `widget-cli --help` to list every command.'
+      'error: Unknown command "login". `login` lives in @ask-marcel/office-auth: install ask-marcel-office-cli and run `widget-auth login`. Run `widget-cli --help` to list every command.'
     );
   });
 
@@ -170,7 +170,7 @@ describe('a command the package does not hold', () => {
 
   it('answers the removed update command with the install command of the package', async () => {
     expect(await run(['update'])).toContain(
-      "error: unknown command 'update'. `update` was removed: to upgrade, install the package again with `npm i -g @widgets/cli@latest` (or `bun add -g @widgets/cli@latest`)."
+      "error: unknown command 'update'. `update` was removed: to upgrade, install the package again with `npm i -g ask-marcel-office-cli@latest` (or `bun add -g ask-marcel-office-cli@latest`)."
     );
   });
 });
