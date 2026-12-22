@@ -1,3 +1,4 @@
+import { createEnvSharePointTokenSource } from '../infra/env-token-source-sharepoint.ts';
 import { createEnvTokenSource } from '../infra/env-token-source.ts';
 import { createHelperTokenSource } from '../infra/helper-token-source.ts';
 import { resolveAuthPaths } from '../infra/auth-paths.ts';
@@ -7,6 +8,7 @@ import { NO_SECONDARY_TOKEN_COMMANDS, withNeededBy } from '../infra/token-source
 import { runTokenHelper } from '../infra/token-helper-run.ts';
 import type { FileExistence, FileSystem } from '../use-cases/ports/filesystem.ts';
 import type { ProcessRunner } from '../use-cases/ports/process-runner.ts';
+import type { SharePointTokenSource } from '../use-cases/ports/sharepoint-token-source.ts';
 import type { TokenSource } from '../use-cases/ports/token-source.ts';
 
 export type EnvThenHelperOptions = {
@@ -37,15 +39,24 @@ export type EnvThenHelperOptions = {
  */
 export type TokenSourceOptions = { readonly interactive?: boolean };
 
-// The package split's token source for read and write: a tier's environment
-// variable when it is set, otherwise the token helper wherever it is found.
-// The single package uses it for every bearer too (D1 of phase 4).
-export const createEnvThenHelperTokenSource = (options: EnvThenHelperOptions): TokenSource => {
+const helperSource = (options: EnvThenHelperOptions): TokenSource & SharePointTokenSource => {
   const { env, fs, runner, interactive } = options;
   const locatorPath = tokenHelperLocatorPath(resolveAuthPaths(options.home, env));
   const platform = options.platform ?? process.platform;
   const execPath = options.execPath ?? process.execPath;
   const locate = (): ReturnType<typeof locateTokenHelper> => locateTokenHelper({ env, locatorPath, fs, platform, execPath });
-  const helper = createHelperTokenSource({ ask: (request) => runTokenHelper({ locate, runner, interactive }, request) });
-  return withNeededBy(createEnvTokenSource(env, helper), options.neededBy ?? NO_SECONDARY_TOKEN_COMMANDS);
+  return createHelperTokenSource({ ask: (request) => runTokenHelper({ locate, runner, interactive }, request) });
 };
+
+// The package split's token source for read and write: a tier's environment
+// variable when it is set, otherwise the token helper wherever it is found.
+// The single package uses it for every bearer too (D1 of phase 4).
+export const createEnvThenHelperTokenSource = (options: EnvThenHelperOptions): TokenSource =>
+  withNeededBy(createEnvTokenSource(options.env, helperSource(options)), options.neededBy ?? NO_SECONDARY_TOKEN_COMMANDS);
+
+// SharePoint tokens, the same way: the variable when it is set, otherwise the
+// helper. A source of its own, so the one above, which read and write give to
+// a library caller, keeps its four members. The two never ask the helper for
+// the same token, so they share no run and no kept answer.
+export const createEnvThenHelperSharePointTokenSource = (options: Omit<EnvThenHelperOptions, 'neededBy'>): SharePointTokenSource =>
+  createEnvSharePointTokenSource(options.env, helperSource(options));

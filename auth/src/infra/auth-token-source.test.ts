@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { AccessToken } from '@ask-marcel/office-core/domain/access-token.ts';
 import { accessTokenUnsafe } from '@ask-marcel/office-core/domain/access-token.ts';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
+import { sharePointHostUnsafe } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import { tenantIdUnsafe } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { fakeAuthManager } from '../test-helpers/auth-manager-fake.ts';
@@ -30,6 +31,30 @@ const ladder = (issued: string[]): ReturnType<typeof fakeAuthManager> & Pick<Tok
 });
 
 describe('a Graph token that Graph refused, replayed through the in-process ladder', () => {
+  it('hands out a sharepoint token for its host through the ladder, and replays a refused one through issueToken past its fingerprint', async () => {
+    const host = sharePointHostUnsafe('contoso-my.sharepoint.com');
+    const issued: string[] = [];
+    const source = createAuthManagerTokenSource({
+      ...fakeAuthManager(),
+      issueToken: async (request, rejected) => {
+        issued.push(`${request.tier} ${'host' in request ? request.host : ''} past ${rejected}`);
+        return ok(jwt('fresh'));
+      },
+    });
+    expect(await source.sharePointToken(host)).toEqual(ok(jwt('fresh')));
+    expect(await source.sharePointToken(host, { rejected: REFUSED })).toEqual(ok(jwt('fresh')));
+    expect(issued).toEqual([`sharepoint ${host} past undefined`, `sharepoint ${host} past ${await tokenFingerprint(REFUSED)}`]);
+  });
+
+  it('gives secondary_token_unavailable for a SharePoint host when the manager has no token issuer, with a message that names no host and no token', async () => {
+    const host = sharePointHostUnsafe('contoso-my.sharepoint.com');
+    const result = await createAuthManagerTokenSource(fakeAuthManager()).sharePointToken(host, { rejected: REFUSED });
+    if (result.ok || result.error.type !== 'auth_failed') throw new Error('expected an auth_failed error');
+    expect(result.error.code).toBe('secondary_token_unavailable');
+    expect(result.error.message).toContain('has no token issuer');
+    for (const secret of [host, REFUSED]) expect(result.error.message).not.toContain(secret);
+  });
+
   it('asks the ladder for a basic token past the refused one by its fingerprint, which never opens a browser', async () => {
     const issued: string[] = [];
     const source = createAuthManagerTokenSource(ladder(issued));
