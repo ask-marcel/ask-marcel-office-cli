@@ -49,7 +49,15 @@ const knownCause = (parsed: unknown): string | undefined => {
   return KNOWN_CAUSES.find((known) => known === cause);
 };
 
-const byHand = (tier: TokenTier): string => `{auth-bin} token --tier ${tier}${tier === 'guest' ? ' --tenant <guid>' : ''}`;
+const BY_HAND_FLAG: Partial<Readonly<Record<TokenTier, string>>> = { guest: ' --tenant <guid>', sharepoint: ' --host <host>' };
+
+const byHand = (tier: TokenTier): string => `{auth-bin} token --tier ${tier}${BY_HAND_FLAG[tier] ?? ''}`;
+
+// The sharepoint tier is newer than the other five: an auth package older than
+// this one refuses it as an argument it does not know.
+const OLDER_HELPER = ' An auth package older than this one does not know this tier: update @ask-marcel/office-auth.';
+
+const olderHelper = (tier: TokenTier, code: string | undefined): string => (tier === 'sharepoint' && code === 'invalid_arguments' ? OLDER_HELPER : '');
 
 const failed = (tier: TokenTier, run: ProcessRunResult, parsed: unknown): Result<never, TokenError> => {
   const code = knownCode(parsed);
@@ -58,7 +66,7 @@ const failed = (tier: TokenTier, run: ProcessRunResult, parsed: unknown): Result
   const bytes = new TextEncoder().encode(run.stdout).byteLength;
   return err({
     type: 'auth_failed',
-    message: `The token helper gave no ${tier} token: exit code ${run.exitCode}, ${told}, ${bytes} bytes on stdout. Run it by hand (\`${byHand(tier)}\`) to read its message and remedy.`,
+    message: `The token helper gave no ${tier} token: exit code ${run.exitCode}, ${told}, ${bytes} bytes on stdout. Run it by hand (\`${byHand(tier)}\`) to read its message and remedy.${olderHelper(tier, code)}`,
     code: code ?? tierCode(tier),
   });
 };

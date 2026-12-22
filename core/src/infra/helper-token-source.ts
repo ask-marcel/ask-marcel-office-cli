@@ -3,6 +3,7 @@ import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
 import { teamsRegion } from '../domain/teams-region.ts';
 import { tokenFingerprint } from '../domain/token-fingerprint.ts';
+import type { SharePointTokenSource } from '../use-cases/ports/sharepoint-token-source.ts';
 import type { TokenError, TokenSource } from '../use-cases/ports/token-source.ts';
 import type { HelperToken } from './token-helper-answer.ts';
 import { tierCode } from './token-helper-answer.ts';
@@ -10,7 +11,7 @@ import type { TokenHelperRequest } from './token-helper-run.ts';
 
 /*
  * Tokens from the token helper (src/infra/token-helper-run.ts). One run at a
- * time per tier and tenant, shared by every caller that asks meanwhile. An
+ * time per tier and tenant (or SharePoint host), shared by every caller that asks meanwhile. An
  * answer is kept in memory for five minutes at most, and never once the helper
  * itself would stop handing it out, which bounds how long a long-running server
  * keeps a bearer after a logout or an account switch. Failures are not kept.
@@ -29,9 +30,9 @@ const REUSE_MS = 5 * 60_000;
 // The helper's ladder stops handing out a token this close to its expiry.
 const EXPIRY_MARGIN_MS = 5 * 60_000;
 
-const keyOf = (request: TokenHelperRequest): string => (request.tenant === undefined ? request.tier : `${request.tier} ${request.tenant}`);
+const keyOf = (request: TokenHelperRequest): string => JSON.stringify([request.tier, request.tenant, request.host]);
 
-export const createHelperTokenSource = (deps: HelperTokenSourceDeps): TokenSource => {
+export const createHelperTokenSource = (deps: HelperTokenSourceDeps): TokenSource & SharePointTokenSource => {
   const now = deps.now ?? Date.now;
   const held = new Map<string, Held>();
   const inFlight = new Map<string, Promise<Answer>>();
@@ -84,6 +85,7 @@ export const createHelperTokenSource = (deps: HelperTokenSourceDeps): TokenSourc
     graphToken: (tier, options) => tokenFor({ tier }, options?.rejected),
     guestToken: (tenant, options) => tokenFor({ tier: 'guest', tenant }, options?.rejected),
     substrateToken: (tier, options) => tokenFor({ tier }, options?.rejected),
+    sharePointToken: (host, options) => tokenFor({ tier: 'sharepoint', host }, options?.rejected),
     // Checked here, not when the token is read: the Teams media service takes
     // the ic3 token with no region, and only a URL carries one.
     substrateRegion: async (tier) => {

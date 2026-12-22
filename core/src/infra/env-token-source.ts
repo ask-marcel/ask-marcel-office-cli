@@ -20,11 +20,12 @@ import type { TokenError, TokenSource } from '../use-cases/ports/token-source.ts
 
 type EnvTier = 'basic' | 'elevated' | 'chatsvcagg' | 'ic3';
 
-export const TOKEN_VARIABLE: Readonly<Record<EnvTier, string>> = {
+export const TOKEN_VARIABLE: Readonly<Record<EnvTier | 'sharepoint', string>> = {
   basic: 'ASKMARCEL_TOKEN_BASIC',
   elevated: 'ASKMARCEL_TOKEN_ELEVATED',
   chatsvcagg: 'ASKMARCEL_TOKEN_CHATSVCAGG',
   ic3: 'ASKMARCEL_TOKEN_IC3',
+  sharepoint: 'ASKMARCEL_TOKEN_SHAREPOINT',
 };
 
 const REGION_VARIABLE = 'ASKMARCEL_TEAMS_REGION';

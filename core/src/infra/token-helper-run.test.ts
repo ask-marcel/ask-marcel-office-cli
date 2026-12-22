@@ -3,6 +3,7 @@ import type { AccessToken } from '../domain/access-token.ts';
 import { accessTokenUnsafe } from '../domain/access-token.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
+import { sharePointHostUnsafe } from '../domain/sharepoint-host.ts';
 import { tenantIdUnsafe } from '../domain/tenant-id.ts';
 import { tokenFingerprint } from '../domain/token-fingerprint.ts';
 import type { ProcessRunnerCall } from '../test-helpers/process-runner-fake.ts';
@@ -54,6 +55,11 @@ describe('one run of the token helper', () => {
     const rejected = await tokenFingerprint(jwt('refused'));
     expect((await runWith({ tier: 'guest', tenant: TENANT })).calls[0]?.args.slice(1)).toEqual(['--tier', 'guest', '--tenant', TENANT]);
     expect((await runWith({ tier: 'ic3', rejected })).calls[0]?.args.slice(1)).toEqual(['--tier', 'ic3', '--reject', rejected]);
+  });
+
+  it('names the host of a SharePoint token after the tier', async () => {
+    const { calls } = await runWith({ tier: 'sharepoint', host: sharePointHostUnsafe('contoso-my.sharepoint.com') });
+    expect(calls[0]?.args).toEqual([...HELPER.args, '--tier', 'sharepoint', '--host', 'contoso-my.sharepoint.com']);
   });
 
   it('reports a helper that outlived its deadline, one killed by a signal and one that printed too much as failures of the tier', async () => {

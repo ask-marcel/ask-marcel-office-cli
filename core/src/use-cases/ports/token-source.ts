@@ -10,11 +10,12 @@ export type TokenError = { readonly type: 'auth_failed'; readonly message: strin
 
 // `rejected` is the token a service just answered with a 401: the source does
 // not hand that one back from its cache, and never opens a browser to replace it.
-type TokenAsk = { readonly rejected?: AccessToken };
+export type TokenAsk = { readonly rejected?: AccessToken };
 
-// The five kinds of bearer the `token` helper hands out. Core names them, so the
-// helper source and the helper itself (auth) share one list.
-export type TokenTier = 'basic' | 'elevated' | 'chatsvcagg' | 'ic3' | 'guest';
+// The six kinds of bearer the `token` helper hands out. Core names them, so the
+// helper source and the helper itself (auth) share one list. A `sharepoint`
+// token is good for one host: it comes through SharePointTokenSource.
+export type TokenTier = 'basic' | 'elevated' | 'chatsvcagg' | 'ic3' | 'guest' | 'sharepoint';
 
 // Where every bearer the Graph and Teams calls send comes from. The single
 // package, read and write use the environment source

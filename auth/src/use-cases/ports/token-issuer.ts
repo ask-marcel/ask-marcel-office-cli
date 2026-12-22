@@ -3,12 +3,11 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { SharePointHost } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import type { TenantId } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
-import type { TokenError, TokenTier as SourceTier } from '@ask-marcel/office-core/use-cases/ports/token-source.ts';
+import type { TokenError, TokenTier } from '@ask-marcel/office-core/use-cases/ports/token-source.ts';
 import type { AuthError } from './auth-session.ts';
 
-// The tiers the helper hands out: the five that core's token sources ask for,
-// and `sharepoint`, which no source asks for yet.
-type TokenTier = SourceTier | 'sharepoint';
+// The tiers the helper hands out are core's list (TokenTier), so core's sources
+// and the helper share one list.
 
 // A guest token is issued by a partner tenant's authority, so it names one. A
 // SharePoint token is good for one host, so it names that host.
