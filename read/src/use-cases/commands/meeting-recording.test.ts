@@ -47,13 +47,19 @@ describe('the file of a recording', () => {
 
   it('is refused when it is not a video, a folder included', async () => {
     for (const file of [{ mimeType: 'application/pdf' }, { mimeType: 'x-video/mp4' }, {}, undefined]) {
-      expect(await found(ok({ ...VIDEO, file }))).toMatchObject({ ok: false, error: { type: 'validation_error', code: 'not_a_recording' } });
+      expect(await found(ok({ ...VIDEO, file }))).toMatchObject({
+        ok: false,
+        error: { type: 'validation_error', code: 'not_a_recording', message: expect.stringContaining('not a video') },
+      });
     }
   });
 
   it('is refused when Graph names no drive, no id or a host that is not a SharePoint host', async () => {
     for (const change of [{ id: 7 }, { parentReference: {} }, { parentReference: undefined }, { webUrl: undefined }, { webUrl: 'x' }, { webUrl: 'https://evil.example/x.mp4' }]) {
-      expect(await found(ok({ ...VIDEO, ...change }))).toMatchObject({ ok: false, error: { type: 'api_error', status: 502, code: 'recording_not_located' } });
+      expect(await found(ok({ ...VIDEO, ...change }))).toMatchObject({
+        ok: false,
+        error: { type: 'api_error', status: 502, code: 'recording_not_located', message: expect.stringContaining('its drive, its id or its SharePoint host') },
+      });
     }
   });
 

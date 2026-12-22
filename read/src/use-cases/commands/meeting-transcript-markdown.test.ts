@@ -38,6 +38,8 @@ describe('a transcript as markdown', () => {
       ['01:02:03', '01:02:03'],
       ['PT1H2M3S', '01:02:03'],
       ['PT2H', '02:00:00'],
+      ['PT12M30.1234567S', '00:12:30'],
+      ['PT10H', '10:00:00'],
       ['PT45S', '00:00:45'],
       ['11:59:59', '11:59:59'],
     ])
@@ -81,7 +83,7 @@ describe('a transcript as markdown', () => {
   it('is an error that quotes nothing when the answer has no entries', () => {
     for (const content of [undefined, null, 'secret words', {}, { entries: 'secret words' }]) {
       const markdown = transcriptMarkdown(content);
-      expect(markdown).toMatchObject({ ok: false, error: { type: 'api_error', status: 502, code: 'transcript_unreadable' } });
+      expect(markdown).toMatchObject({ ok: false, error: { type: 'api_error', status: 502, code: 'transcript_unreadable', message: expect.stringContaining('--format vtt') } });
       expect(JSON.stringify(markdown)).not.toContain('secret words');
     }
   });

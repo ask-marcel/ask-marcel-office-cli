@@ -78,8 +78,11 @@ describe('the transcript of a meeting recording', () => {
   });
 
   it('is in the language asked, and every format has the note that lists the others', async () => {
-    for (const format of ['markdown', 'vtt'] as const) {
-      const { result, sharePoint } = await run({ url: FILE, format, language: 'fr' }, { list: ok({ value: [EN, FR] }) });
+    for (const [format, language] of [
+      ['markdown', 'fr'],
+      ['vtt', 'fr-FR'],
+    ] as const) {
+      const { result, sharePoint } = await run({ url: FILE, format, language }, { list: ok({ value: [EN, FR] }) });
       expect(result).toMatchObject({ ok: true, value: { note: '2 transcripts: en-US, fr-FR (used, the language you asked for). Pass --language to choose.' } });
       expect(sharePoint[1]).toContain('/t-fr/streamContent');
     }
@@ -116,7 +119,9 @@ describe('the options of the transcript command', () => {
       [{ url: FILE, format: 'pdf' }, '--format'],
       [{ driveId: '', itemId: 'i' }, '--drive-id is empty'],
       [{ driveId: 'd', itemId: '' }, '--item-id is empty'],
-      ...['../secret', 'x', `en-${'secret'.repeat(9)}`, 'en-US ', ' en-US', '7en'].map((language) => [{ url: FILE, language }, '--language is not a language tag'] as const),
+      ...['../secret', 'x', 'en-!!', `en-${'secret'.repeat(9)}`, 'en-US ', ' en-US', '7en'].map(
+        (language) => [{ url: FILE, language }, '--language is not a language tag'] as const
+      ),
     ] as const) {
       const error = errorOf(await run(params));
       expect(error.type).toBe('validation_error');
@@ -159,7 +164,7 @@ describe('a transcript that cannot be read', () => {
   });
 
   it('is an error of its own for no transcript, an unknown language, and an answer that is not a transcript', async () => {
-    expect(errorOf(await run({ url: FILE }, { list: ok({ value: [] }) })).code).toBe('no_transcript');
+    expect(errorOf(await run({ url: FILE }, { list: ok({ value: [] }) }))).toMatchObject({ code: 'no_transcript', message: expect.stringContaining('has no transcript') });
     expect(errorOf(await run({ url: FILE, language: 'de' })).code).toBe('transcript_language_not_found');
     expect(errorOf(await run({ url: FILE }, { content: ok({}) })).code).toBe('transcript_unreadable');
   });
