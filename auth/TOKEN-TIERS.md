@@ -150,6 +150,24 @@ over HTTP and sends the request one more time (`substrateGet` in
 `core/src/infra/graph-substrate.ts`). A remedy hint must name a command that can
 repair that state.
 
+## The silent sign-in
+
+`login --keep-alive` runs the full capture of `--renew` with nobody at the
+window (`silent` in `SignInCaptureOptions`):
+
+- The limit for the Teams token is 90 s. A whole silent sign-in was measured at
+  37 to 64 s. No measurement of 90 s on a slow computer exists.
+- The page URL is read only at the limit. A page of a host that is not Teams then
+  waits for a person. Before the limit the URL proves nothing, because a silent
+  sign-in goes through the same hosts.
+- A page that does not load ends the capture at once.
+- The window is visible, for the reason in "The captures". A window outside the
+  screen is not proven.
+- A sign-in frequency policy ends the session some hours after the password, also
+  after a silent sign-in (`AADSTS70043`, measured by a user on 2026-11-26). So
+  the check redeems the refresh token when the basic token is old, and does not
+  trust `session.endsAt` alone.
+
 ## The guest tier
 
 `401 invalidAudienceUri` with the app id of SharePoint Online

@@ -84,6 +84,27 @@ and open no browser. Then run `ask-marcel-office-auth login --renew`.
   `login` opens no browser while the session is good. With `--force`,
   `--force` wins.
 
+### A sign-in that keeps itself alive
+
+`ask-marcel-office-auth login --keep-alive` is for a program or a scheduled job.
+You can run it at any time:
+
+- While the session has more than 2 hours left and its tokens renew, it does
+  nothing and opens no window.
+- Else it starts a new session, as `--renew` does. The window closes by itself,
+  after 90 s at most when Microsoft gives no token. Do not type in it.
+- It types no password and no code. When Microsoft or your organization asks for
+  one, it fails with `sign_in_needs_person`. Then run
+  `ask-marcel-office-auth login --renew` and complete the sign-in.
+- After a failure it opens no new window for 6 hours when a person is needed,
+  and for 15 minutes in the other cases. A sign-in by a person ends that pause.
+- It does not renew the elevated token each hour: that token comes only with a
+  new session or with a plain `login`.
+
+The answer is `{ status, renewed, session }`. `renewed` is true when a new
+session started. When a rule of your organization ends the session after a few
+hours, no silent sign-in moves that end: a person must sign in again.
+
 ## The elevated token
 
 Five commands of the read package need the elevated token:
@@ -284,7 +305,7 @@ same, and then the sign-in fails with `Executable doesn't exist at
 
 The session ends about 24 hours after the browser sign-in. `login --renew`
 starts a new session with the cookies of the browser profile, so it asks for no
-password. It still opens a browser window, so it needs a screen. `xvfb-run`
+password. `login --keep-alive` does this only when it is necessary. It still opens a browser window, so it needs a screen. `xvfb-run`
 gives it a virtual screen that nobody looks at.
 
 1. Run the renewal one time by hand:
@@ -293,12 +314,12 @@ gives it a virtual screen that nobody looks at.
    xvfb-run -a ask-marcel-office-auth login --renew
    ```
 
-2. Run it from cron before each end of the session, for example every 12
-   hours. Cron does not read your shell profile, so the line puts the folder
+2. Run the check from cron each hour. It starts a new session only when the
+   present one has 2 hours or less left. Cron does not read your shell profile, so the line puts the folder
    of Bun on `PATH`. Add this line with `crontab -e`:
 
    ```bash
-   0 */12 * * * PATH="$HOME/.bun/bin:$PATH" xvfb-run -a ask-marcel-office-auth login --renew
+   0 * * * * PATH="$HOME/.bun/bin:$PATH" xvfb-run -a ask-marcel-office-auth login --keep-alive
    ```
 
 A server with little free memory can start the browser slowly. If the browser
@@ -312,8 +333,10 @@ CAUTION: Do not run `logout` or `login --force` for this error. They delete the
 
 If Microsoft asks for the password or MFA again, the renewal under `xvfb-run`
 waits 5 minutes and fails. This occurs when the cookies expire, when your
-password changes, or when a rule of your organization asks again. Then do the
-steps of "Sign in through VNC" again. A rule of your organization can also
+password changes, or when a rule of your organization asks again. The check of
+cron does not wait: it ends with exit code 1 and `sign_in_needs_person`. Let
+your job tell you by a way that needs no Microsoft 365, for example the mail of
+cron. Then do the steps of "Sign in through VNC" again. A rule of your organization can also
 refuse a sign-in from a server that it does not manage. The CLI cannot change
 that.
 
@@ -337,6 +360,8 @@ The read and write packages also read `ASKMARCEL_TOKEN_COMMAND` and the
 | `not_authenticated` | You are not signed in, or the sign-in session ended (about 24 hours after the browser sign-in). Run `ask-marcel-office-auth login`. |
 | `secondary_token_unavailable` | The elevated, chatsvcagg or ic3 token is not available. For the elevated token, run `ask-marcel-office-auth login` in a terminal on a machine with a browser. The chat tiers usually refresh on the next chat command, until the sign-in session ends. When the message says that the session ended, run `ask-marcel-office-auth login`. |
 | `auth_cancelled` | The sign-in stopped. If you closed the window, run `login` again. If the browser stayed on a blank page, security software can block it. Try the Node install, and set `ASKMARCEL_TRACE=1` to see the cause. |
+| `sign_in_needs_person` | `login --keep-alive` could not renew the sign-in: Microsoft or your organization asks for the password or the second factor, or nobody is signed in. Run `ask-marcel-office-auth login --renew` and complete the sign-in. |
+| `sign_in_not_renewed` | This try of `login --keep-alive` failed, for example with no network. The sign-in is kept. A later run tries again. |
 | `browser_launch_timeout` | The browser did not start in time. The sign-in is kept. Run the command again. If it fails again, set `ASKMARCEL_LAUNCH_TIMEOUT_MS` to a higher value. |
 | `sign_in_in_progress` | Another process signs in or refreshes. Wait, then ask again. `ask-marcel-office-auth status` shows the tokens when it is done. |
 | `token_cache_unwritable` | Make `~/.ask-marcel` writable by this user, then run `ask-marcel-office-auth login`. |
