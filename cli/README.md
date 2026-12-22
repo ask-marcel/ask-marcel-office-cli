@@ -17,8 +17,8 @@ ask-marcel-office-auth login
 ask-marcel-office-read my-quick-context
 ```
 
-The programs need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
-Linux. To see which version you have, run `npm ls -g ask-marcel-office-cli`: the
+The programs need Node 20 or later, on macOS, Windows or Linux. Bun can
+install the package too, but the programs start with Node. To see which version you have, run `npm ls -g ask-marcel-office-cli`: the
 `--version` of a program gives the version of that program only.
 
 Do not install `@ask-marcel/office-auth`, `@ask-marcel/office-read` or

@@ -51,8 +51,8 @@ Each write command that changes Microsoft 365 is off after the install. Turn on
 the commands that you want with `ask-marcel-office-write config`: the
 [write package README](write/README.md#turn-the-commands-on) tells how.
 
-The programs need Node 20 or later, or Bun 1.0 or later, on macOS, Windows or
-Linux. Each README shows how to register the MCP server of its program.
+The programs need Node 20 or later, on macOS, Windows or Linux. Bun can
+install the package too, but the programs start with Node. Each README shows how to register the MCP server of its program.
 
 ## If you used 2.8.0
 
