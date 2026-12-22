@@ -6,11 +6,12 @@ import { formatError } from '@ask-marcel/office-core/domain/utilities/format-err
  * first argument before anything else loads:
  *
  * - `mcp` serves the write MCP server (list-commands, get-command-docs,
- *   run-write-command) over stdio. stdout is the JSON-RPC frame channel, so the
- *   update notifier never runs. `mcp` is not a commander command, so a plain
+ *   run-write-command) over stdio. stdout is the JSON-RPC frame channel, so
+ *   nothing else may write to it. `mcp` is not a commander command, so a plain
  *   command never loads the MCP SDK.
- * - anything else is the CLI (the 7 write commands, docs and help-json), after
- *   the update notice of this package.
+ * - anything else is the CLI (the write commands, docs and help-json). It shows
+ *   no update notice: the name of this package on npm belongs to somebody else,
+ *   so a notice would send the user to their code.
  *
  * A command that changes the tenant runs only when it is on: both paths get the
  * switches of the user (write-switches.ts, ADR 0006).
@@ -20,8 +21,6 @@ import { formatError } from '@ask-marcel/office-core/domain/utilities/format-err
  * the auth bin writes it (LESSONS 2026-10-18). Every import that a path alone
  * needs is dynamic, so the other path never evaluates it.
  */
-
-const ONE_WEEK_MS = 1000 * 60 * 60 * 24 * 7;
 
 const isMcpInvocation = (argv: ReadonlyArray<string>): boolean => argv[2] === 'mcp';
 
@@ -43,17 +42,14 @@ const serveMcp = async (): Promise<void> => {
 };
 
 const runCli = async (): Promise<void> => {
-  const [{ default: updateNotifier }, { buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteSwitches }, { createReadlineTerminal }, { buildWriteCli }] =
-    await Promise.all([
-      import('update-notifier'),
-      import('./composition/build-write-deps.ts'),
-      import('./composition/write-runs.ts'),
-      import('./composition/write-files.ts'),
-      import('./composition/write-switches.ts'),
-      import('./infra/terminal-readline.ts'),
-      import('./composition/write-program.ts'),
-    ]);
-  updateNotifier({ pkg: { name: pkg.name, version: pkg.version }, updateCheckInterval: ONE_WEEK_MS }).notify({ defer: false });
+  const [{ buildWriteDeps }, { buildWriteRuns }, { buildWriteFiles }, { buildWriteSwitches }, { createReadlineTerminal }, { buildWriteCli }] = await Promise.all([
+    import('./composition/build-write-deps.ts'),
+    import('./composition/write-runs.ts'),
+    import('./composition/write-files.ts'),
+    import('./composition/write-switches.ts'),
+    import('./infra/terminal-readline.ts'),
+    import('./composition/write-program.ts'),
+  ]);
   const deps = buildWriteDeps();
   const cli = buildWriteCli({
     graph: deps.graph,
