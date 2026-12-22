@@ -116,7 +116,8 @@ The draft flow and the rules of each command are in
 
 The four draft commands take `--body-file <path>` for a long body: a UTF-8 text
 file of at most 1,000,000 bytes, in place of `--body-content` (or `--comment` for
-a reply and a forward). The two attachment commands change an unsent draft only:
+a reply and a forward). `update-mail-draft --comment-file <path>` does the same
+for the text above the quote of a reply draft. The two attachment commands change an unsent draft only:
 they refuse a sent or received message and a draft in the Outbox. The details
 are in
 [USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/USAGE.md#draft-attachments-and-body-files).

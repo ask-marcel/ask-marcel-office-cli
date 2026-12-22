@@ -15,6 +15,9 @@ import type { PlanWrite } from '@ask-marcel/office-core/use-cases/commands/write
  * option of the command (`--body-content` or `--comment`). So the checks, the
  * writes and the undo of each command stay as they are. The text is UTF-8: a
  * byte order mark is removed, and a file that is not UTF-8 is refused.
+ *
+ * `--comment-file` is the same for the reply text of update-mail-draft, where
+ * `--body-file` already stands in for the option that replaces the whole body.
  */
 
 /** The largest body file, in bytes. Graph takes a request of at most 4 MB, and JSON makes the text longer. */
@@ -23,19 +26,30 @@ export const BODY_FILE_MAX_BYTES = 1_000_000;
 /** The text options that `--body-file` can stand in for: `body` is the body of a calendar draft. */
 export type BodyKey = 'bodyContent' | 'comment' | 'body';
 
-/** How `--body-file` goes into a command. */
+/** The options that name a file with body text. */
+export type BodyFileKey = 'bodyFile' | 'commentFile';
+
+/** How an option that names a file goes into a command. */
 export type BodyFileSpec = {
+  /** The option that names the file: `--body-file` when it is absent. */
+  readonly file?: BodyFileKey;
   /** The option that gets the text of the file. */
   readonly key: BodyKey;
-  /** True when the command needs a body: then one of `key` and `--body-file` must be given. */
+  /** True when the command needs a body: then one of `key` and the file must be given. */
   readonly required: boolean;
-  /** The text options that cannot go with `--body-file`. */
-  readonly exclusive: ReadonlyArray<BodyKey>;
+  /** The options that cannot go with the file. */
+  readonly exclusive: ReadonlyArray<BodyKey | BodyFileKey>;
 };
 
-const FLAGS: Readonly<Record<BodyKey, string>> = { bodyContent: '--body-content', comment: '--comment', body: '--body' };
+const FLAGS: Readonly<Record<BodyKey | BodyFileKey, string>> = {
+  bodyContent: '--body-content',
+  comment: '--comment',
+  body: '--body',
+  bodyFile: '--body-file',
+  commentFile: '--comment-file',
+};
 
-/** The field of `--body-file` in the schema of a draft command: the exported schema names the params, and the file read checks the path. */
+/** The field of `--body-file` or `--comment-file` in the schema of a draft command: the exported schema names the params, and the file read checks the path. */
 export const BODY_FILE_FIELD = z.string().optional();
 
 /** The option `--body-file` of a draft command; `stands` names the option it stands in for. */
@@ -48,8 +62,8 @@ export const bodyFileOption = (stands: string): CommandOptionMeta => ({
 
 const refused = (code: string, message: string): Result<never, GraphError> => err({ type: 'validation_error', code, message });
 
-const conflict = (key: BodyKey): Result<never, GraphError> =>
-  refused('body_file_conflict', `--body-file and ${FLAGS[key]} are mutually exclusive: give the body text in one of them.`);
+const conflict = (file: BodyFileKey, other: BodyKey | BodyFileKey): Result<never, GraphError> =>
+  refused('body_file_conflict', `${FLAGS[file]} and ${FLAGS[other]} are mutually exclusive: give the body text in one of them.`);
 
 // The params with no body file: refused when the command needs a body and has none.
 const withoutFile = (params: Record<string, string>, spec: BodyFileSpec): Result<Record<string, string>, GraphError> =>
@@ -62,16 +76,17 @@ const textOf = (path: string, bytes: Uint8Array): Result<string, GraphError> => 
   return text.value.length === 0 ? refused('body_file_empty', `${path} has no text. Write the body text in the file.`) : ok(text.value);
 };
 
-/** The params with the text of `--body-file` in the text option of the command. The schema of the command drops `bodyFile`. */
+/** The params with the text of the file in the text option of the command. The schema of the command drops the option that names the file. */
 export const resolveBodyFile = async (
   params: Record<string, string>,
   files: LocalFileReader | undefined,
   spec: BodyFileSpec
 ): Promise<Result<Record<string, string>, GraphError>> => {
-  const path = params['bodyFile'];
+  const from = spec.file ?? 'bodyFile';
+  const path = params[from];
   if (path === undefined) return withoutFile(params, spec);
   const other = spec.exclusive.find((key) => params[key] !== undefined);
-  if (other !== undefined) return conflict(other);
+  if (other !== undefined) return conflict(from, other);
   const file = await readLocalFile(files, path, BODY_FILE_MAX_BYTES);
   if (!file.ok) return file;
   const text = textOf(path, file.value.bytes);
@@ -79,18 +94,18 @@ export const resolveBodyFile = async (
   return ok({ ...params, [spec.key]: text.value });
 };
 
-/** The `execute` of a draft command that takes `--body-file`, from the `execute` of its text option. */
+/** The `execute` of a draft command that takes `--body-file` or `--comment-file`, from the `execute` of its text option. */
 export const createBodyFileExecute =
   (execute: WriteCommand['execute'], spec: BodyFileSpec): WriteCommand['execute'] =>
   async (graph, params, files) => {
     const resolved = await resolveBodyFile(params, files, spec);
-    return resolved.ok ? execute(graph, resolved.value) : resolved;
+    return resolved.ok ? execute(graph, resolved.value, files) : resolved;
   };
 
-/** The plan of a draft command that takes `--body-file`: the dry-run reads the file too. */
+/** The plan of a draft command that takes `--body-file` or `--comment-file`: the dry-run reads the file too. */
 export const createBodyFilePlan =
   (plan: PlanWrite, spec: BodyFileSpec): PlanWrite =>
   async (reads, params, files) => {
     const resolved = await resolveBodyFile(params, files, spec);
-    return resolved.ok ? plan(reads, resolved.value) : resolved;
+    return resolved.ok ? plan(reads, resolved.value, files) : resolved;
   };

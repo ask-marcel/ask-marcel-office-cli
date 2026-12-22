@@ -6,6 +6,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.0.0
 
+### Added: the reply text of a draft from a file
+
+- `update-mail-draft --comment-file <path>`: the text above the quote comes from
+  a local UTF-8 file of at most 1,000,000 bytes, in place of `--comment`. The
+  quote stays as it is. `--body-file` on this command replaces the whole body.
+  The file goes with none of `--comment`, `--body-content` and `--body-file`.
+
 ### Added: rename, move and copy of OneDrive items
 
 - `rename-drive-item --item-id --name [--drive-id]` gives a file or a folder a

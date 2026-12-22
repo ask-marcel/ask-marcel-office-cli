@@ -179,15 +179,18 @@ goes:
 - `create-mail-draft` and `update-mail-draft`: in place of `--body-content`.
   On `update-mail-draft` it replaces the full body, with the same rules as
   `--body-content`, so it cannot go with `--comment`.
+- `update-mail-draft` also takes `--comment-file <path>`, in place of
+  `--comment`: it changes only the text above the quote and keeps the quote.
 - `create-reply-draft` and `create-forward-draft`: in place of `--comment`, above
   the quote.
 
 ```sh
 ask-marcel-office-write create-reply-draft --reply-to-message-id "AAMkAD..." --body-file ./reply.txt
 ask-marcel-office-write update-mail-draft --message-id "AAMkAD..." --body-file ./body.html --body-content-type HTML --replace-quoted-history true
+ask-marcel-office-write update-mail-draft --message-id "AAMkAD..." --comment-file ./reply.html --body-content-type HTML
 ```
 
-The bin refuses `--body-file` together with the text option
+The bin refuses such a file together with another option that gives body text
 (`body_file_conflict`), a file that is not UTF-8 (`body_file_not_utf8`), a file
 with no text (`body_file_empty`) and a file above the limit
 (`local_file_too_large`). A command that needs a body and gets neither option
