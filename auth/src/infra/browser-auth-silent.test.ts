@@ -3,7 +3,8 @@ import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/files
 import { unsignedJwt } from '@ask-marcel/office-core/test-helpers/jwt.ts';
 import { createLoggerFake } from '@ask-marcel/office-core/test-helpers/logger-fake.ts';
 import type { BothTokensResult, BrowserAuthApi, BrowserAuthConfig, PageLike, ResponseLike } from './browser-auth.ts';
-import { createBrowserAuthFromApi } from './browser-auth.ts';
+import { createBrowserAuthFromApi, silentTimings } from './browser-auth.ts';
+import { MAX_HOLD_MS } from './token-cache-lock.ts';
 
 // A silent sign-in: a program renews the session, and nobody is there to type.
 // It never waits the 5 minutes that a person gets. At its short limit, the page
@@ -30,11 +31,12 @@ type Landing = {
   readonly throughMicrosoft?: boolean;
   readonly own?: Partial<PageLike>;
   readonly launchMs?: number;
+  readonly newPageMs?: number;
   readonly neverCloses?: boolean;
   readonly closeFails?: boolean;
 };
 const signInPage: ResponseLike = { url: () => 'https://login.microsoftonline.com/common/oauth2/authorize', headers: () => ({ 'content-type': 'text/html' }), text: async () => '' };
-type FakeBrowser = { readonly api: BrowserAuthApi; readonly closed: string[] };
+type FakeBrowser = { readonly api: BrowserAuthApi; readonly closed: string[]; readonly launchLimits: Array<number | undefined> };
 
 const browserThat = ({
   landsOn,
@@ -43,10 +45,12 @@ const browserThat = ({
   throughMicrosoft = false,
   own = {},
   launchMs = 0,
+  newPageMs = 0,
   neverCloses = false,
   closeFails = false,
 }: Landing): FakeBrowser => {
   const closed: string[] = [];
+  const launchLimits: Array<number | undefined> = [];
   const handlers: Array<(r: ResponseLike) => void> = [];
   const page: PageLike = {
     on: (event, handler) => {
@@ -63,7 +67,10 @@ const browserThat = ({
     ...own,
   };
   const context = {
-    newPage: async () => page,
+    newPage: async () => {
+      if (newPageMs > 0) await new Promise((resolve) => setTimeout(resolve, newPageMs));
+      return page;
+    },
     clearCookies: async () => {},
     close: async () => {
       closed.push('browser');
@@ -71,11 +78,12 @@ const browserThat = ({
       if (closeFails) throw new Error('the browser is gone');
     },
   };
-  const launchPersistentContext = async (): Promise<typeof context> => {
+  const launchPersistentContext: BrowserAuthApi['launchPersistentContext'] = async (_profile, options) => {
+    launchLimits.push(options.timeout);
     if (launchMs > 0) await new Promise((resolve) => setTimeout(resolve, launchMs));
     return context;
   };
-  return { api: { launchPersistentContext }, closed };
+  return { api: { launchPersistentContext }, closed, launchLimits };
 };
 
 const config = (progress: string[], own: Partial<BrowserAuthConfig> = {}): BrowserAuthConfig => ({
@@ -116,6 +124,8 @@ describe('a silent sign-in, with nobody there to type', () => {
     const result = await silentSignInOn(browser);
     expect(result.teams).toBeNull();
     expect(result.needsPerson).toBe(true);
+    // A page that is not of Microsoft can be another page than the sign-in.
+    expect(result.doubtfulPage).toBe(throughMicrosoft ? true : undefined);
     expect(browser.closed).toEqual(['browser']);
   });
 
@@ -196,6 +206,36 @@ describe('the limit of a whole silent sign-in', () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(browser.closed).toEqual(['browser']);
     expect(pages).toBe(0);
+  });
+
+  it('closes the browser at the limit while its first page still opens', async () => {
+    let pages = 0;
+    const own: Partial<PageLike> = { goto: async () => (pages += 1) };
+    const browser = browserThat({ landsOn: TEAMS, newPageMs: 100, own });
+    await silentSignInOn(browser, [], limited);
+    expect(browser.closed).toEqual(['browser']);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(pages).toBe(0);
+  });
+
+  it('gives the start of the browser half of the limit at most, also when the computer is set to a longer time', async () => {
+    const browser = browserThat({ landsOn: TEAMS, offline: true });
+    await silentSignInOn(browser, [], { elevatedLaunchTimeoutMs: 600_000, silentLimitMs: 240_000 });
+    expect(browser.launchLimits[0]).toBeLessThanOrEqual(120_000);
+    expect(browser.launchLimits[0]).toBeGreaterThan(110_000);
+  });
+
+  it('keeps the longer start for a sign-in with a person at the window', async () => {
+    const browser = browserThat({ landsOn: TEAMS, givesToken: true });
+    await createBrowserAuthFromApi(browser.api, config([], { elevatedLaunchTimeoutMs: 600_000, silentLimitMs: 100 })).acquireBothTokens(TEAMS, { keepCookies: true });
+    expect(browser.launchLimits[0]).toBeGreaterThan(500_000);
+  });
+
+  it('ends with its close before another process can take the lock', () => {
+    const { silentLimitMs, silentCloseLimitMs } = silentTimings({});
+    expect(silentLimitMs + silentCloseLimitMs).toBeLessThanOrEqual(MAX_HOLD_MS.browser - 60_000);
+    // Playwright needs 30 s to kill a browser that does not close.
+    expect(silentCloseLimitMs).toBeGreaterThan(30_000);
   });
 
   it('does nothing more after the limit', async () => {

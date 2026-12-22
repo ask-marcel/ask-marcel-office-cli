@@ -80,6 +80,8 @@ type BothTokensResult = {
   readonly fromCache?: true;
   /** A silent sign-in stopped on a page that waits for a person: a password, a second factor. */
   readonly needsPerson?: true;
+  /** That page is not of Microsoft: mostly the sign-in of the organization, but it can be another page. */
+  readonly doubtfulPage?: true;
 };
 
 /**
@@ -443,10 +445,12 @@ const isMicrosoftSignIn = (url: string): boolean => TOKEN_HOSTS.includes(httpsHo
  * organization comes after an answer of the Microsoft sign-in. The page of a
  * hotel network comes in its place, and it says nothing about the sign-in.
  */
-const waitsForPerson = (pageUrl: string, microsoftAnswered: boolean): boolean => {
+type PersonPage = 'microsoft' | 'other';
+const personPageOf = (pageUrl: string, microsoftAnswered: boolean): PersonPage | undefined => {
+  if (isMicrosoftSignIn(pageUrl)) return 'microsoft';
   const host = httpsHostOf(pageUrl);
-  if (host === undefined || TEAMS_HOSTS.includes(host)) return false;
-  return microsoftAnswered || isMicrosoftSignIn(pageUrl);
+  if (host === undefined || TEAMS_HOSTS.includes(host)) return undefined;
+  return microsoftAnswered ? 'other' : undefined;
 };
 
 const SILENT_PROGRESS = 'Ask Marcel renews your Microsoft sign-in. A browser window opens and closes by itself: do not type in it.';
@@ -549,7 +553,7 @@ type Timings = {
   readonly elevatedLaunchTimeoutMs: number;
 };
 
-const silentTimings = (config: BrowserAuthConfig): Pick<Timings, 'silentPollDeadlineMs' | 'silentLimitMs' | 'silentCloseLimitMs'> => ({
+const silentTimings = (config: Partial<BrowserAuthConfig>): Pick<Timings, 'silentPollDeadlineMs' | 'silentLimitMs' | 'silentCloseLimitMs'> => ({
   silentPollDeadlineMs: config.silentPollDeadlineMs ?? 90_000,
   silentLimitMs: config.silentLimitMs ?? 4 * 60 * 1000,
   silentCloseLimitMs: config.silentCloseLimitMs ?? 35_000,
@@ -631,8 +635,8 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   // user's trace. The reason is the whole value of the log line.
   const reasonOf = (e: unknown): string => (e instanceof Error ? (e.message.split('\n')[0] ?? 'unknown') : String(e));
 
-  const launchContext = async (headless: boolean): Promise<ContextLike> => {
-    const deadline = Date.now() + elevatedLaunchTimeoutMs;
+  const launchContext = async (headless: boolean, limitMs: number): Promise<ContextLike> => {
+    const deadline = Date.now() + limitMs;
     const remainingMs = (): number => Math.max(1, deadline - Date.now());
     for (const channel of ['msedge', 'chrome'] as const) {
       try {
@@ -718,11 +722,11 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
 
   // Launch a browser and open a page, each under the launch deadline. Undefined
   // on a timeout, after `onTimeout` names the phase; any other failure throws.
-  const openSession = async (headless: boolean, onTimeout: (phase: 'launch' | 'newPage') => void): Promise<Session | undefined> => {
+  const openSession = async (headless: boolean, onTimeout: (phase: 'launch' | 'newPage') => void, limitMs = elevatedLaunchTimeoutMs): Promise<Session | undefined> => {
     let ctx: ContextLike;
-    const launch = launchContext(headless);
+    const launch = launchContext(headless, limitMs);
     try {
-      ctx = await withLaunchTimeout(launch, elevatedLaunchTimeoutMs);
+      ctx = await withLaunchTimeout(launch, limitMs);
     } catch (e) {
       if (!isLaunchTimeout(e)) throw e;
       closeLateBrowser(launch);
@@ -730,7 +734,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
       return undefined;
     }
     try {
-      return { ctx, page: await withLaunchTimeout(ctx.newPage(), elevatedLaunchTimeoutMs) };
+      return { ctx, page: await withLaunchTimeout(ctx.newPage(), limitMs) };
     } catch (e) {
       try {
         await ctx.close();
@@ -893,12 +897,13 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   };
 
   // No Teams token came, so nothing was captured.
-  const nothingCaptured = (reason: ElevatedFailureReason, needsPerson: boolean): BothTokensResult => ({
+  const nothingCaptured = (reason: ElevatedFailureReason, personPage?: PersonPage): BothTokensResult => ({
     teams: null,
     elevated: { ok: false, reason },
     chatsvcagg: { ok: false, reason },
     ic3: { ok: false, reason },
-    ...(needsPerson ? { needsPerson: true } : {}),
+    ...(personPage === undefined ? {} : { needsPerson: true }),
+    ...(personPage === 'other' ? { doubtfulPage: true } : {}),
   });
 
   // Who watches the sign-in window, and thus how long it waits for the Teams token.
@@ -907,7 +912,8 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     const silent = options?.silent === true;
     return { silent, limitMs: silent ? silentPollDeadlineMs : pollDeadlineMs };
   };
-  const needsPersonOn = (target: PageLike, watch: SignInWatch, microsoftAnswered: boolean): boolean => watch.silent && waitsForPerson(target.url(), microsoftAnswered);
+  const personPageOn = (target: PageLike, watch: SignInWatch, microsoftAnswered: boolean): PersonPage | undefined =>
+    watch.silent ? personPageOf(target.url(), microsoftAnswered) : undefined;
 
   // Opens the Teams page. False when a silent sign-in must stop there: with no
   // page (no network), its window would stay empty in front of the person. With
@@ -921,15 +927,15 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
 
   // The limit of a silent sign-in ends a capture from outside. The capture says
   // what it holds so far, and stops at its next wait.
-  type CaptureRun = { readonly isStopped: () => boolean; readonly holds: (soFar: () => BothTokensResult) => void };
+  type CaptureRun = { readonly launchLimitMs: number; readonly isStopped: () => boolean; readonly holds: (soFar: () => BothTokensResult) => void };
   // A browser that starts only after the limit is closed again, with no page loaded in it.
   const openUnlessStopped = async (run: CaptureRun, onTimeout: (phase: 'launch' | 'newPage') => void): Promise<Session | undefined> => {
-    const session = await openSession(false, onTimeout);
+    const session = await openSession(false, onTimeout, run.launchLimitMs);
     if (session === undefined || !run.isStopped()) return session;
     await closeBrowserSession(session.page, session.ctx);
     return undefined;
   };
-  const WITHOUT_LIMIT: CaptureRun = { isStopped: () => false, holds: () => undefined };
+  const WITHOUT_LIMIT: CaptureRun = { launchLimitMs: elevatedLaunchTimeoutMs, isStopped: () => false, holds: () => undefined };
 
   /**
    * single-session capture of BOTH tokens.
@@ -968,7 +974,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     const session = await openUnlessStopped(run, (phase) => {
       trace(`[DEBUG] acquireBothTokens: ${phase === 'launch' ? 'launch' : 'newPage'} timed out after ${elevatedLaunchTimeoutMs}ms\n`);
     });
-    if (!session) return nothingCaptured('launch_timeout', false);
+    if (!session) return nothingCaptured('launch_timeout');
     context = session.ctx;
     page = session.page;
     const activeCtx = session.ctx;
@@ -1081,7 +1087,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     });
 
     run.holds(() => {
-      if (capturedAccess === null) return nothingCaptured('sso_timeout', needsPersonOn(activePage, watch, microsoftAnswered));
+      if (capturedAccess === null) return nothingCaptured('sso_timeout', personPageOn(activePage, watch, microsoftAnswered));
       const held: Captures = { elevated: elevatedPicker.held(), chatsvcagg: capturedChatsvcagg, ic3: capturedIc3, region: capturedChatsvcaggRegion };
       return reportBoth({ accessToken: capturedAccess, refreshToken: capturedRefresh }, held, false);
     });
@@ -1091,7 +1097,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     logger.info('browser_navigating', { url: teamsUrl });
     if (!(await openSignInPage(activePage, teamsUrl, watch))) {
       await cleanup();
-      return nothingCaptured('navigation_failed', false);
+      return nothingCaptured('navigation_failed');
     }
 
     trace(`[DEBUG] acquireBothTokens: initial settle for ${initialSettleMs}ms\n`);
@@ -1185,9 +1191,9 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
 
     if (!capturedAccess) {
       trace('[DEBUG] acquireBothTokens: Teams token deadline expired\n');
-      const needsPerson = needsPersonOn(activePage, watch, microsoftAnswered);
+      const personPage = personPageOn(activePage, watch, microsoftAnswered);
       await cleanup();
-      return nothingCaptured('sso_timeout', needsPerson);
+      return nothingCaptured('sso_timeout', personPage);
     }
 
     // Teams token captured. The chatsvcagg bearer fires from teams.microsoft.com
@@ -1240,9 +1246,12 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   // A silent sign-in has one limit around all its steps, and nobody is there to
   // close a window that hangs. A session that was captured before the limit counts.
   const captureWithinLimit = async (teamsUrl: string, options: SignInCaptureOptions): Promise<BothTokensResult> => {
+    // Two steps at most: the browser, then its first page. A computer that is set to a
+    // longer start must not make this try outlive its limit.
+    const launchLimitMs = Math.min(elevatedLaunchTimeoutMs, silentLimitMs / 2);
     let stopped = false;
-    let soFar = (): BothTokensResult => nothingCaptured('launch_timeout', false);
-    const capture = captureAll(teamsUrl, options, { isStopped: () => stopped, holds: (held) => (soFar = held) });
+    let soFar = (): BothTokensResult => nothingCaptured('launch_timeout');
+    const capture = captureAll(teamsUrl, options, { launchLimitMs, isStopped: () => stopped, holds: (held) => (soFar = held) });
     const done = await endedWithin(capture, silentLimitMs);
     if (done !== NOT_ENDED) return done;
     stopped = true;
@@ -1380,7 +1389,7 @@ const createBrowserAuth = (deps: {
   });
 };
 
-export { createBrowserAuth, createBrowserAuthFromApi, createPlaywrightApi, launchTimeoutMs };
+export { createBrowserAuth, createBrowserAuthFromApi, createPlaywrightApi, launchTimeoutMs, silentTimings };
 export type {
   BothTokensResult,
   BrowserAuth,
