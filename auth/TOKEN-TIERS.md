@@ -157,9 +157,17 @@ window (`silent` in `SignInCaptureOptions`):
 
 - The limit for the Teams token is 90 s. A whole silent sign-in was measured at
   37 to 64 s. No measurement of 90 s on a slow computer exists.
-- The page URL is read only at the limit. A page of a host that is not Teams then
-  waits for a person. Before the limit the URL proves nothing, because a silent
-  sign-in goes through the same hosts.
+- The whole try has a limit of 4 minutes, from the start of the browser. The steps
+  have their own limits, but a page that never answers a script has none. At the
+  limit the browser closes, not the page first. The close gets 35 s, because
+  Playwright kills a browser that does not close in 30 s. The sum stays under the
+  7 minutes after which another process takes the lock and starts a browser on the
+  same profile. A session that was captured before the limit is kept.
+- The page URL is read only at the limit. A page of the Microsoft sign-in then
+  waits for a person. A page of another host does so only after an answer of the
+  Microsoft sign-in: it is the page of the organization. Without that answer it can
+  be the page of a hotel network. Before the limit the URL proves nothing, because a
+  silent sign-in goes through the same hosts.
 - A page that does not load ends the capture at once.
 - The window is visible, for the reason in "The captures". A window outside the
   screen is not proven.
