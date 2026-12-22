@@ -1,7 +1,6 @@
 <!-- FROZEN-2.8.0:BEGIN -->
-> This page is for `ask-marcel-office-cli` 2.8.0. npm installs this version now.
-> The project is now three packages: `@ask-marcel/office-auth`, `@ask-marcel/office-read` and `@ask-marcel/office-write`.
-> For each package, read its README, USAGE and COMMANDS: [auth](../auth/README.md), [read](../read/README.md), [write](../write/README.md).
+> This page is for `ask-marcel-office-cli` 2.8.0. The newest version is 3.x, with three programs: `ask-marcel-office-auth`, `ask-marcel-office-read` and `ask-marcel-office-write`.
+> The [changelog](../cli/CHANGELOG.md) gives the steps of the upgrade. For each program, read its README, USAGE and COMMANDS: [auth](../auth/README.md), [read](../read/README.md), [write](../write/README.md).
 <!-- FROZEN-2.8.0:END -->
 
 # Usage guide
