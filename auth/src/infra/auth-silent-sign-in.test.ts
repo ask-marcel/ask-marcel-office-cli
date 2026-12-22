@@ -116,3 +116,55 @@ describe('a silent sign-in that gives no new session', () => {
     expect(await fs.exists(CACHE_PATH)).toEqual({ ok: true, value: false });
   });
 });
+
+describe('two processes that renew at the same time', () => {
+  // The other process ends its work while this one waits for the lock.
+  const after = (change: () => void): TokenCacheLock => ({
+    withLock: async (_purpose, _budget, task) => {
+      change();
+      return ok(await task());
+    },
+  });
+
+  it('the second one opens no window when the first one started a new session', async () => {
+    const fs = cacheOf();
+    const browser = browserThatGives(signedIn('new'));
+    const renewed = after(() => fs.seed(CACHE_PATH, JSON.stringify({ access_token: graphToken(), refresh_token: 'theirs', signed_in_at: now() })));
+    expect(await keepAliveOf({ browser, fs, lock: renewed }).signInSilently()).toEqual({ ok: true, value: undefined });
+    expect(browser.captures).toEqual([]);
+  });
+
+  it.each([
+    [true, 'sign_in_needs_person'],
+    [false, 'sign_in_not_renewed'],
+  ])('the second one opens no window when the first one failed (a person is needed: %p)', async (needs_person, code) => {
+    const fs = cacheOf();
+    const browser = browserThatGives(signedIn('new'));
+    const failed = after(() =>
+      fs.seed(CACHE_PATH, JSON.stringify({ access_token: graphToken(), refresh_token: 'r', signed_in_at: A_DAY_AGO, silent_try: { at: now(), needs_person } }))
+    );
+    expect(await keepAliveOf({ browser, fs, lock: failed }).signInSilently()).toMatchObject({ ok: false, error: { code } });
+    expect(browser.captures).toEqual([]);
+  });
+});
+
+describe('the look at the session before a silent sign-in', () => {
+  it('refreshes the basic token over the network, and never opens a browser when Entra refuses it', async () => {
+    const browser = browserThatGives(signedIn('new'));
+    const fs = cacheOf({ access_token: graphToken(1), expires_on: 1 });
+    expect(await keepAliveOf({ browser, fs }).refreshBasic()).toMatchObject({ ok: false, error: { code: 'not_authenticated', cause: 'session_ended' } });
+    expect(browser.captures).toEqual([]);
+  });
+
+  it('gives the cached token while it is good', async () => {
+    expect((await keepAliveOf({}).refreshBasic()).ok).toBe(true);
+  });
+
+  it('says not signed in when the cache holds nothing to refresh', async () => {
+    expect(await keepAliveOf({ fs: createFileSystemFake() }).refreshBasic()).toMatchObject({ ok: false, error: { code: 'not_authenticated' } });
+  });
+
+  it('knows no failed try in a cache that holds none', async () => {
+    expect(await keepAliveOf({}).lastFailedTry()).toBeUndefined();
+  });
+});
