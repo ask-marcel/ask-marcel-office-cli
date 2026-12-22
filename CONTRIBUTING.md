@@ -25,6 +25,11 @@ and the decision is [ADR 0003](docs/adr/0003-split-into-auth-read-write-packages
 The decision for the facade is
 [ADR 0005](docs/adr/0005-facade-package-ask-marcel-office-cli-3.md).
 
+Clone with symbolic links on, because the atelier skills in `.claude/skills/`
+are links. On Windows, turn on developer mode and clone with
+`git clone -c core.symlinks=true <url>`. In a clone that you have, run
+`git config core.symlinks true`, then `git checkout -- .claude/skills`.
+
 Set up a checkout one time:
 
 ```sh
