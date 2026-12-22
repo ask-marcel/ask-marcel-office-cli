@@ -12,6 +12,7 @@ import type { AuthLadder, LoginAuthFactory } from '../infra/auth.ts';
 import { renderToString } from '@ask-marcel/office-core/presenter/render-to-string.ts';
 import type { NameSource } from '@ask-marcel/office-core/use-cases/commands/bin-names.ts';
 import { fillNames, fillNamesIn } from '@ask-marcel/office-core/use-cases/commands/bin-names.ts';
+import * as keepAlive from '../use-cases/commands/keep-alive.ts';
 import * as login from '../use-cases/commands/login.ts';
 import { buildLoginSummary, SESSION_CANNOT_RENEW_CODE, SESSION_CANNOT_RENEW_MESSAGE } from '../use-cases/commands/login-status.ts';
 import * as status from '../use-cases/commands/status.ts';
@@ -32,6 +33,11 @@ type AuthToolsDeps = {
 const addAuthTools = (server: McpServer, deps: AuthToolsDeps): void => {
   const { auth, names } = deps;
   const failText = (message: string, code?: string, source?: 'cli'): CallToolResult => errText(message, code, source, undefined, names);
+  const runKeepAlive = async (loginAuth: AuthLadder): Promise<CallToolResult> => {
+    const kept = await keepAlive.execute(loginAuth);
+    if (kept.ok) return okText(renderToString(fillNamesIn(kept.value, names), 'text'));
+    return kept.error.type === 'auth_cancelled' ? failText('Authentication cancelled') : failText(kept.error.message, kept.error.code);
+  };
   server.registerTool(
     'login',
     {
@@ -53,11 +59,18 @@ const addAuthTools = (server: McpServer, deps: AuthToolsDeps): void => {
           .describe(
             'Start a new sign-in session before the current one ends. Microsoft limits the session to about 24 hours after the browser sign-in, and status shows its end as session.endsAt. It re-captures every token and a new refresh token in the browser and keeps the browser cookies, so it usually asks for no password. A plain login opens no browser while the session is good. With force, force wins.'
           ),
+        keepAlive: z
+          .boolean()
+          .optional()
+          .describe(
+            'Keep the sign-in alive, for a program or a scheduled job. While the sign-in session has more than 2 hours left and its tokens renew, it does nothing. Else it starts a new session in a browser window that closes by itself (the browser cookies are kept), and it waits for no person. It fails with sign_in_needs_person when Microsoft asks for the password or the second factor: then tell the user, and call login with renew. With force or renew, that option wins.'
+          ),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    async ({ force, renew }): Promise<CallToolResult> => {
+    async ({ force, renew, keepAlive: keepsAlive }): Promise<CallToolResult> => {
       const loginAuth = deps.makeLoginAuth ? deps.makeLoginAuth() : auth;
+      if (keepAlive.isAskedFor({ force, renew, keepAlive: keepsAlive })) return runKeepAlive(loginAuth);
       const result = await login.execute(loginAuth, { force: force ?? false, renew: renew ?? false });
       if (!result.ok) return failText(result.error.type === 'auth_cancelled' ? 'Authentication cancelled' : result.error.message);
       const info = await loginAuth.getTokenInfo();

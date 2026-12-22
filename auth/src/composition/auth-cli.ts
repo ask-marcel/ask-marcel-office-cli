@@ -10,9 +10,11 @@ import type { AuthLadder, LoginAuthFactory } from '../infra/auth.ts';
 import type { NameSource } from '@ask-marcel/office-core/use-cases/commands/bin-names.ts';
 import { fillNames, fillNamesIn } from '@ask-marcel/office-core/use-cases/commands/bin-names.ts';
 import { buildLoginSummary, SESSION_CANNOT_RENEW_CODE, SESSION_CANNOT_RENEW_MESSAGE } from '../use-cases/commands/login-status.ts';
+import * as keepAlive from '../use-cases/commands/keep-alive.ts';
 import * as login from '../use-cases/commands/login.ts';
 import * as logout from '../use-cases/commands/logout.ts';
 import * as status from '../use-cases/commands/status.ts';
+import type { AuthError } from '../use-cases/ports/auth-session.ts';
 import type { CliOutput } from '@ask-marcel/office-core/composition/cli-shell.ts';
 
 type AuthCliDeps = {
@@ -45,6 +47,15 @@ const AUTH_CANCELLED_MESSAGE =
 const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps): void => {
   const { auth, names } = deps;
   const fill = (text: string): string => fillNames(text, names);
+  const failSignIn = (error: AuthError): void => {
+    if (error.type === 'auth_cancelled') output.fail(AUTH_CANCELLED_MESSAGE);
+    else output.fail(error.message, error.code);
+  };
+  const runKeepAlive = async (loginAuth: AuthLadder): Promise<void> => {
+    const kept = await keepAlive.execute(loginAuth);
+    if (kept.ok) output.print(fillNamesIn(kept.value, names));
+    else failSignIn(kept.error);
+  };
   const loginCmd = program
     .command('login')
     .description(
@@ -58,17 +69,25 @@ const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps)
       '--renew',
       'Start a new sign-in session before the current one ends. Microsoft limits the session to about 24 hours after the browser sign-in, and `status` shows its end as `session.endsAt`. It re-captures every token and a new refresh token in the browser, and keeps the browser cookies, so it usually asks for no password. A plain `login` opens no browser while the session is good. With `--force`, `--force` wins.'
     )
+    .option(
+      '--keep-alive',
+      'Keep the sign-in alive, for a program or a scheduled job. While the sign-in session has more than 2 hours left and its tokens renew, it does nothing. Else it starts a new session in a browser window that closes by itself (the browser cookies are kept), and it waits for no person. It fails with the error code `sign_in_needs_person` when Microsoft asks for the password or the second factor, and with `sign_in_not_renewed` or `browser_launch_timeout` when a later run can succeed. After a failure it opens no new window for some time (6 hours when a person is needed, else 15 minutes). With `--force` or `--renew`, that option wins.'
+    )
     .action(async () => {
-      const { force = false, renew = false } = loginCmd.opts<{ force?: boolean; renew?: boolean }>();
+      const flags = loginCmd.opts<{ force?: boolean; renew?: boolean; keepAlive?: boolean }>();
+      const { force = false, renew = false } = flags;
       // The composition root supplies `makeLoginAuth` (a login-configured
       // manager that may recapture secondary tokens via the browser); tests
       // omit it and the injected `auth` fake drives both execute and the
       // token-status read.
       const loginAuth = deps.makeLoginAuth ? deps.makeLoginAuth() : auth;
+      if (keepAlive.isAskedFor(flags)) {
+        await runKeepAlive(loginAuth);
+        return;
+      }
       const result = await login.execute(loginAuth, { force, renew });
       if (!result.ok) {
-        if (result.error.type === 'auth_cancelled') output.fail(AUTH_CANCELLED_MESSAGE);
-        else output.fail(result.error.message, result.error.code);
+        failSignIn(result.error);
         return;
       }
       // Slim confirmation: which tokens are available now, and where to look next.
@@ -98,6 +117,7 @@ const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps)
         '',
         'Examples:      {auth-bin} login          (sign in the first time, or show all four token statuses if already signed in)',
         '               {auth-bin} login --renew  (start a new sign-in session of about 24 hours, browser cookies kept)',
+        '               {auth-bin} login --keep-alive  (for a job: renew the session only when it is close to its end)',
         '               {auth-bin} login --force  (re-capture every token via the browser, ignoring the cache)',
         'Token cache:   ~/.ask-marcel/token-cache.json (access + refresh tokens, JSON, 0600).',
         'Browser data:  ~/.ask-marcel/browser-profile/ (Playwright persistent context).',
