@@ -5,13 +5,13 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
+import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
 import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from './auth.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
-import type { BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, ElevatedTokenResult, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
+import type { BothTokensResult, BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
 import { createBrowserAuth, launchTimeoutMs } from './browser-auth.ts';
 import { launchTimeoutMessage, ssoTimeoutMessage } from './browser-capture-texts.ts';
-import { BROWSER_LAUNCH_TIMEOUT_CODE } from '../use-cases/ports/auth-session.ts';
+import { BROWSER_LAUNCH_TIMEOUT_CODE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import type { TokenCacheLock } from './token-cache-lock.ts';
@@ -35,6 +35,7 @@ const CAPTURE_OPTIONS: Readonly<Record<SignInMode, SignInCaptureOptions>> = {
   cached: { skipCacheProbe: false, keepCookies: true },
   renew: { skipCacheProbe: true, keepCookies: true },
   force: { skipCacheProbe: true },
+  silent: { skipCacheProbe: true, keepCookies: true, silent: true },
 };
 
 // The browser did not start in time. It says nothing about the sign-in, so the
@@ -42,9 +43,35 @@ const CAPTURE_OPTIONS: Readonly<Record<SignInMode, SignInCaptureOptions>> = {
 const launchTimedOut = (what: string, needed = ''): Result<never, AuthError> =>
   err({ type: 'auth_failed', message: `${launchTimeoutMessage(what, launchTimeoutMs())}${needed}`, code: BROWSER_LAUNCH_TIMEOUT_CODE });
 
-// A sign-in that gave no token: the browser did not start, or nobody finished it.
-const noSignIn = (elevated: ElevatedTokenResult): Result<never, AuthError> =>
-  !elevated.ok && elevated.reason === 'launch_timeout' ? launchTimedOut('sign-in') : err({ type: 'auth_cancelled' });
+const needsPerson = (): Result<never, AuthError> =>
+  err({
+    type: 'auth_failed',
+    message:
+      'Microsoft asks for your password or your second factor, so the sign-in could not renew itself. Run `{auth-bin} login --renew` in a terminal and complete the sign-in.',
+    code: SIGN_IN_NEEDS_PERSON_CODE,
+  });
+
+const notRenewed = (why: string): Result<never, AuthError> =>
+  err({
+    type: 'auth_failed',
+    message: `The sign-in could not renew itself this time: ${why}. The browser cookies are kept, and a later run tries again. To sign in now, run \`{auth-bin} login --renew\`.`,
+    code: SIGN_IN_NOT_RENEWED_CODE,
+  });
+
+// A sign-in that gave no token: the browser did not start, a silent sign-in met
+// a page that waits for a person, or nobody finished it.
+const noSignIn = ({ elevated, needsPerson: personNeeded }: BothTokensResult): Result<never, AuthError> => {
+  if (personNeeded === true) return needsPerson();
+  return !elevated.ok && elevated.reason === 'launch_timeout' ? launchTimedOut('sign-in') : err({ type: 'auth_cancelled' });
+};
+
+// Why a silent sign-in gave no new session. The codes of the browser start, of
+// the person and of the token cache stay; every other failure is a try that a
+// later run can repeat.
+const silentFailure = (error: AuthError): Result<never, AuthError> => {
+  if (error.type === 'auth_cancelled') return notRenewed('Microsoft gave no token in time, or there is no network');
+  return error.code === undefined ? notRenewed(error.message) : err(error);
+};
 
 type BrowserRungsDeps = {
   readonly browserAuth: BrowserAuth;
@@ -59,7 +86,7 @@ type BrowserRungsDeps = {
 // through the ladder's cache access. A rung this session may not use is left out.
 const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): BrowserRungs => {
   const { browserAuth, logger, secondaryTokenCommands } = deps;
-  const { underLock, persistTeams, persistElevated, persistChatsvcagg, persistIc3, redeemMissedSubstrateAtLogin } = cache;
+  const { underLock, persistTeams, persistElevated, persistChatsvcagg, persistIc3, redeemMissedSubstrateAtLogin, readSignInMarks, persistSilentTry } = cache;
 
   // Track the elevated-capture outcome from the most recent
   // browser-acquired session so the login command can surface it to the
@@ -88,7 +115,8 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     return persistIc3(ic3.token, ic3.region);
   };
 
-  type SignedIn = { readonly token: AccessToken; readonly substrateCaptured: { readonly chatsvcagg: boolean; readonly ic3: boolean } | null };
+  // `newSession`: the capture gave a refresh token, so the 24 hours start again.
+  type SignedIn = { readonly token: AccessToken; readonly newSession: boolean; readonly substrateCaptured: { readonly chatsvcagg: boolean; readonly ic3: boolean } | null };
 
   // The browser leg, run while holding the lock: Chromium's own Singleton lock
   // files are cleared at every launch, so only the lock keeps a second browser
@@ -110,15 +138,16 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       // emits the chatsvcagg-audience bearer on its initial chat-list
       // load, so the third capture leg piggy-backs on the existing
       // browser run — zero additional UI prompts.
-      const { teams: result, elevated, chatsvcagg, ic3, fromCache } = await browserAuth.acquireBothTokens(TEAMS_URL, CAPTURE_OPTIONS[mode]);
-      if (!result) return noSignIn(elevated);
+      const captured = await browserAuth.acquireBothTokens(TEAMS_URL, CAPTURE_OPTIONS[mode]);
+      const { teams: result, elevated, chatsvcagg, ic3, fromCache } = captured;
+      if (!result) return noSignIn(captured);
       // The poll short-circuited because a concurrent process landed a
       // fresh token in the cache. Do NOT persist (refreshToken is null here —
       // writing would clobber the winner's rotated refresh token) and leave the
       // elevated/chatsvcagg outcomes null: no browser-tested state to report.
       if (fromCache === true) {
         logger.info('auth.ladder.rung', { rung: 'browser_cache_short_circuit' });
-        return ok({ token: result.accessToken, substrateCaptured: null });
+        return ok({ token: result.accessToken, newSession: false, substrateCaptured: null });
       }
       const elevatedToken: AccessToken | null = elevated.ok ? elevated.token : null;
       if (elevated.ok) {
@@ -133,7 +162,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       const savedSubstrate = await persistSubstrateCaptures(chatsvcagg, ic3);
       if (!savedSubstrate.ok) return savedSubstrate;
       logger.info('auth.ladder.rung', { rung: 'browser' });
-      return ok({ token: result.accessToken, substrateCaptured: { chatsvcagg: chatsvcagg.ok, ic3: ic3.ok } });
+      return ok({ token: result.accessToken, newSession: Boolean(result.refreshToken), substrateCaptured: { chatsvcagg: chatsvcagg.ok, ic3: ic3.ok } });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       return err({ type: 'auth_failed', message: msg });
@@ -148,6 +177,34 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     const captured = signedIn.value.substrateCaptured;
     if (mode !== 'cached' && captured !== null) await redeemMissedSubstrateAtLogin(captured.chatsvcagg, captured.ic3);
     return ok(signedIn.value.token);
+  };
+
+  // What another process did while this one waited for the lock: it renewed the
+  // session, or its own silent sign-in failed. Undefined when it did neither.
+  const doneMeanwhile = (before: SignInMarks, now: SignInMarks): Result<undefined, AuthError> | undefined => {
+    if (now.signedInAt !== before.signedInAt) return ok(undefined);
+    if (now.silentTry === undefined || now.silentTry.at === before.silentTry?.at) return undefined;
+    return now.silentTry.needs_person ? needsPerson() : notRenewed('another process just tried');
+  };
+
+  const captureSilently = async (): Promise<Result<SignedIn, AuthError>> => {
+    const signedIn = await signInViaBrowser('silent');
+    if (signedIn.ok && signedIn.value.newSession) return signedIn;
+    const failed = signedIn.ok ? notRenewed('Microsoft gave no refresh token') : silentFailure(signedIn.error);
+    const personNeeded = !failed.ok && failed.error.type === 'auth_failed' && failed.error.code === SIGN_IN_NEEDS_PERSON_CODE;
+    const saved = await persistSilentTry(personNeeded);
+    return saved.ok ? failed : saved;
+  };
+
+  // `login --keep-alive`. The person of another sign-in can hold the lock for
+  // minutes, so the marks are read again when the turn comes.
+  const signInSilently = async (): Promise<Result<void, AuthError>> => {
+    const before = await readSignInMarks();
+    const signedIn = await underLock<SignedIn | undefined>('browser', async () => doneMeanwhile(before, await readSignInMarks()) ?? captureSilently());
+    if (!signedIn.ok) return signedIn;
+    const captured = signedIn.value?.substrateCaptured;
+    if (captured) await redeemMissedSubstrateAtLogin(captured.chatsvcagg, captured.ic3);
+    return ok(undefined);
   };
 
   // Concurrent first-time auth was racing — two parallel commands would
@@ -299,6 +356,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
 
   return {
     signIn: deps.acquireBasicViaBrowser ? acquireViaBrowserShared : undefined,
+    signInSilently: deps.acquireBasicViaBrowser ? signInSilently : undefined,
     recaptureElevated: deps.recaptureElevatedViaBrowser ? recaptureElevatedShared : undefined,
     recaptureChatsvcagg: deps.recaptureSecondaryViaBrowser ? recaptureChatsvcaggShared : undefined,
     recaptureIc3: deps.recaptureSecondaryViaBrowser ? recaptureIc3Shared : undefined,

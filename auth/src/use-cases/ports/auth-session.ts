@@ -13,6 +13,12 @@ type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: 
 // not in doubt, so `login` stops there and keeps the browser cookies.
 const BROWSER_LAUNCH_TIMEOUT_CODE = 'browser_launch_timeout';
 
+// The codes of a silent sign-in (`login --keep-alive`) that gave no new session.
+// A person is needed: Microsoft or the organization asks for the password or the
+// second factor. Not renewed: this try failed for another reason, a later one can pass.
+const SIGN_IN_NEEDS_PERSON_CODE = 'sign_in_needs_person';
+const SIGN_IN_NOT_RENEWED_CODE = 'sign_in_not_renewed';
+
 // Decode-only preflight info for one token tier: availability, remaining runway,
 // and the scopes granted to that token (decoded from its `scp` claim; empty when
 // the token or the claim is absent).
@@ -22,6 +28,18 @@ type CachedTierInfo = { readonly available: boolean; readonly expiresInSeconds: 
 // 24 hours after the browser sign-in that gave it. `endsInSeconds` is negative
 // after the end. It is a prediction only: it never stops a redemption.
 type SessionEnd = { readonly endsAt: string; readonly endsInSeconds: number };
+
+// The last silent sign-in that gave no new session. A new session removes it.
+type SilentTry = { readonly secondsAgo: number; readonly needsPerson: boolean };
+
+/** What `login --keep-alive` needs from the sign-in session, besides its report. */
+type KeepAlive = {
+  // The cached basic token, or a new one from the refresh token. Never a browser.
+  readonly refreshBasic: () => Promise<Result<AccessToken, AuthError>>;
+  readonly lastFailedTry: () => Promise<SilentTry | undefined>;
+  // One short browser capture with the cookies kept, that waits for no person.
+  readonly signInSilently: () => Promise<Result<void, AuthError>>;
+};
 
 /**
  * What `login` and `logout` need from the sign-in session (ADR 0004). The
@@ -45,5 +63,5 @@ type AuthSession = {
   readonly logout: () => Promise<Result<void, AuthError>>;
 };
 
-export { BROWSER_LAUNCH_TIMEOUT_CODE };
-export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, SessionEnd };
+export { BROWSER_LAUNCH_TIMEOUT_CODE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE };
+export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, KeepAlive, SessionEnd, SilentTry };

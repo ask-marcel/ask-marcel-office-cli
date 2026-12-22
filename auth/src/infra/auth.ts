@@ -10,7 +10,7 @@ import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fing
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, AuthFailureCause, CachedTierInfo, SessionEnd } from '../use-cases/ports/auth-session.ts';
+import type { AuthError, AuthFailureCause, CachedTierInfo, KeepAlive, SessionEnd } from '../use-cases/ports/auth-session.ts';
 import type { TokenIssuer, TokenRequest } from '../use-cases/ports/token-issuer.ts';
 import type { TokenInfo, TokenReport, TokenReportError, TokenTierInfo } from '../use-cases/ports/token-report.ts';
 import type { ElevatedFailureReason } from './browser-auth.ts';
@@ -19,6 +19,8 @@ import type { LockPurpose, TokenCacheLock } from './token-cache-lock.ts';
 import { createSystemTokenCacheLock } from './token-cache-lock.ts';
 import type { SecondaryTokenCommands } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 import { neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
+
+type SilentTryRecord = { readonly at: number; readonly needs_person: boolean };
 
 type CachedToken = {
   access_token: string;
@@ -99,6 +101,8 @@ type CachedToken = {
    * session is then not known.
    */
   signed_in_at?: number;
+  /** The last silent sign-in that gave no new session. The next new session removes it. */
+  silent_try?: SilentTryRecord;
 };
 /**
  * Outcome of the elevated-token capture leg of the most recent
@@ -116,7 +120,7 @@ type ElevatedOutcome = { captured: true } | { captured: false; reason: ElevatedF
  * a plain `login` whose session cannot renew itself. `force`: `login --force`,
  * the one sign-in that clears the browser cookies.
  */
-type SignInMode = 'cached' | 'renew' | 'force';
+type SignInMode = 'cached' | 'renew' | 'force' | 'silent';
 
 /** `force` and `renew` skip the cached token and its refresh, and open the browser. */
 type SignInOptions = { readonly force?: boolean; readonly renew?: boolean };
@@ -214,6 +218,8 @@ type AuthManager = {
   getCachedIc3Info?: () => Promise<CachedTierInfo>;
   /** Decode-only: the predicted end of the sign-in session, or undefined when the cache holds no time of the sign-in. */
   getSessionEnd?: () => Promise<SessionEnd | undefined>;
+  /** What `login --keep-alive` uses. A manager with no token cache or no browser omits it. */
+  keepAlive?: KeepAlive;
 };
 
 /**
@@ -552,6 +558,7 @@ const substrateTierOf = (resource: string): RedemptionTier => (resource === IC3_
 // message instead.
 type BrowserRungs = {
   readonly signIn?: (mode: SignInMode) => Promise<Result<AccessToken, AuthError>>;
+  readonly signInSilently?: () => Promise<Result<void, AuthError>>;
   readonly recaptureElevated?: (options?: { readonly awaitSignIn?: boolean }) => Promise<Result<AccessToken, AuthError>>;
   readonly recaptureChatsvcagg?: () => Promise<Result<AccessToken, AuthError>>;
   readonly recaptureIc3?: () => Promise<Result<AccessToken, AuthError>>;
@@ -569,7 +576,13 @@ type TokenCacheAccess = {
   readonly persistChatsvcagg: (chatsvcagg: AccessToken, region: string) => Promise<Result<void, AuthError>>;
   readonly persistIc3: (ic3: AccessToken, region: string) => Promise<Result<void, AuthError>>;
   readonly redeemMissedSubstrateAtLogin: (chatsvcaggCaptured: boolean, ic3Captured: boolean) => Promise<void>;
+  readonly readSignInMarks: () => Promise<SignInMarks>;
+  readonly persistSilentTry: (needsPerson: boolean) => Promise<Result<void, AuthError>>;
 };
+
+// What tells a silent sign-in that another process renewed the session, or
+// tried to, while this one waited for the lock.
+type SignInMarks = { readonly signedInAt?: number; readonly silentTry?: SilentTryRecord };
 
 // What the ladder runs on. `fetchFn` defaults to the global and `lock` to the
 // machine-wide lock beside the cache; see createAuthManagerFromApi.
@@ -669,7 +682,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     const exp = claims.exp as number | undefined;
     const captured = refresh !== null && refresh !== '';
     const refreshToken = captured ? refresh : keptRefreshToken(kept);
-    const signedIn = captured ? { signed_in_at: Math.floor(Date.now() / 1000) } : {};
+    const signedIn = captured ? { signed_in_at: Math.floor(Date.now() / 1000), silent_try: undefined } : {};
     const cached: CachedToken = { ...kept, access_token: access, expires_on: exp ?? 0, refresh_token: refreshToken, ...signedIn };
     if (elevated) {
       const elevatedClaims = decodeJwtPayload(elevated);
@@ -678,6 +691,19 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       cached.elevated_expires_on = elevatedExp ?? 0;
     }
     return writeCache(cached);
+  };
+
+  const readSignInMarks = async (): Promise<SignInMarks> => {
+    const cached = await readCache();
+    return { signedInAt: cached?.signed_in_at, silentTry: cached?.silent_try };
+  };
+
+  // Written so that the next runs pause (`login --keep-alive`). With no cache
+  // there is no sign-in to pause for: a logout removed it.
+  const persistSilentTry = async (needsPerson: boolean): Promise<Result<void, AuthError>> => {
+    const existing = await readCache();
+    if (existing === null) return ok(undefined);
+    return writeCache({ ...existing, silent_try: { at: Math.floor(Date.now() / 1000), needs_person: needsPerson } });
   };
 
   const persistElevated = async (elevated: AccessToken): Promise<Result<void, AuthError>> => {
@@ -924,7 +950,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   };
 
   // The rungs that need a browser, when this session may open one.
-  const browser = deps.browserRungs?.({ underLock, persistTeams, persistElevated, persistChatsvcagg, persistIc3, redeemMissedSubstrateAtLogin });
+  const browser = deps.browserRungs?.({ underLock, persistTeams, persistElevated, persistChatsvcagg, persistIc3, redeemMissedSubstrateAtLogin, readSignInMarks, persistSilentTry });
 
   // The cache rung, then the refresh rung: the token, or the failed redemption.
   // Undefined when there is nothing to redeem.
@@ -956,6 +982,22 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     // so the still-valid cached token cannot short-circuit the full re-capture.
     return signIn(mode);
   };
+
+  const signInSilently = browser?.signInSilently;
+  const keepAlive: KeepAlive | undefined =
+    signInSilently === undefined
+      ? undefined
+      : {
+          refreshBasic: async () => {
+            const tried = await cachedOrRefreshedBasic();
+            return tried !== undefined && settles(tried) ? tried : notAuthenticated(tried);
+          },
+          lastFailedTry: async () => {
+            const { silentTry } = await readSignInMarks();
+            return silentTry === undefined ? undefined : { secondsAgo: Math.floor(Date.now() / 1000) - silentTry.at, needsPerson: silentTry.needs_person };
+          },
+          signInSilently,
+        };
 
   const ELEVATED_BUFFER_SECONDS = 300;
 
@@ -1489,6 +1531,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     getCachedIc3Info,
     getSessionEnd,
     getTokenInfo,
+    ...(keepAlive === undefined ? {} : { keepAlive }),
     issueToken,
     cachedRegion,
   };
@@ -1506,6 +1549,7 @@ export type {
   LoginAuthFactory,
   SecondaryTokenCommands,
   SessionEnd,
+  SignInMarks,
   SignInMode,
   TokenCacheAccess,
   TokenLadder,
