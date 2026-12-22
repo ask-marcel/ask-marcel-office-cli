@@ -119,6 +119,8 @@ describe('the options of the transcript command', () => {
       [{ url: FILE, format: 'pdf' }, '--format'],
       [{ driveId: '', itemId: 'i' }, '--drive-id is empty'],
       [{ driveId: 'd', itemId: '' }, '--item-id is empty'],
+      [{ driveId: 'secret\uD800', itemId: 'i' }, '--drive-id is not an id'],
+      [{ driveId: 'd', itemId: 'secret\uD800' }, '--item-id is not an id'],
       ...['../secret', 'x', 'en-!!', `en-${'secret'.repeat(9)}`, 'en-US ', ' en-US', '7en'].map(
         (language) => [{ url: FILE, language }, '--language is not a language tag'] as const
       ),
