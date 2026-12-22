@@ -1,0 +1,83 @@
+# .github/workflows/release.yml - a tag vX.Y.Z makes a DRAFT GitHub release
+#
+# It checks that the tag, the version of cli/package.json and the first heading of cli/CHANGELOG.md
+# agree, runs the gates of each folder on the tagged commit, builds the tarball of
+# ask-marcel-office-cli, and installs that same file. The draft release then holds the notes, the
+# tarball and SHA256SUMS. The owner reads the draft and publishes the tarball on npm by hand, with
+# his second factor: this workflow has no npm token and no publish step.
+#
+# Two jobs, so that the write token never meets the code that the build runs: `build` can only read,
+# and `draft` runs only `gh`. A run that you start by hand does the build and makes no release: it is
+# the rehearsal before a tag.
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # the tag must be on main
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+      - name: the commit is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - run: bun install --frozen-lockfile
+      - name: the tag is the version of cli/package.json, and cli/CHANGELOG.md starts with its dated section
+        run: |
+          mkdir release-out
+          TAG="v$(bun --print 'require("./cli/package.json").version')"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then TAG="$GITHUB_REF_NAME"; fi
+          bun scripts/release-notes.ts "$TAG" > release-out/NOTES.md
+      - name: gates of each folder (lint, types, tests, coverage)
+        run: |
+          for folder in core auth read write cli; do
+            (cd "$folder" && bun run lint:strict && bun run typecheck && bun run test && bun run coverage)
+          done
+      - name: build the three programs and the facade
+        run: |
+          for folder in auth read write cli; do (cd "$folder" && bun run build); done
+          for folder in auth read write; do (cd "$folder" && bun run check:docs); done
+      - name: the tarball and SHA256SUMS
+        run: bun scripts/release-tarball.ts release-out
+      - name: install that file with npm and bun, and start each program and each MCP server
+        run: bun scripts/check-release-tarball.ts release-out/*.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release-out/
+          if-no-files-found: error
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # makes the draft release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release-out
+      - name: draft release with the notes, the tarball and its sum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd release-out && sha256sum --check SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file release-out/NOTES.md release-out/*.tgz release-out/SHA256SUMS
