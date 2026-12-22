@@ -20,10 +20,22 @@ const grant: ResponseLike = {
     JSON.stringify({ access_token: unsignedJwt({ exp: Math.floor(Date.now() / 1000) + 3600, aud: 'https://graph.microsoft.com' }), refresh_token: 'the-new-refresh-token' }),
 };
 
-type Landing = { readonly landsOn: string; readonly offline?: boolean; readonly givesToken?: boolean };
+const NEVER = new Promise<never>(() => {});
+
+// `throughMicrosoft`: a page of the Microsoft sign-in answered before the page came to rest.
+type Landing = {
+  readonly landsOn: string;
+  readonly offline?: boolean;
+  readonly givesToken?: boolean;
+  readonly throughMicrosoft?: boolean;
+  readonly own?: Partial<PageLike>;
+  readonly launchMs?: number;
+  readonly neverCloses?: boolean;
+};
+const signInPage: ResponseLike = { url: () => 'https://login.microsoftonline.com/common/oauth2/authorize', headers: () => ({ 'content-type': 'text/html' }), text: async () => '' };
 type FakeBrowser = { readonly api: BrowserAuthApi; readonly closed: string[] };
 
-const browserThat = ({ landsOn, offline = false, givesToken = false }: Landing): FakeBrowser => {
+const browserThat = ({ landsOn, offline = false, givesToken = false, throughMicrosoft = false, own = {}, launchMs = 0, neverCloses = false }: Landing): FakeBrowser => {
   const closed: string[] = [];
   const handlers: Array<(r: ResponseLike) => void> = [];
   const page: PageLike = {
@@ -32,20 +44,27 @@ const browserThat = ({ landsOn, offline = false, givesToken = false }: Landing):
     },
     goto: async () => {
       if (offline) throw new Error('net::ERR_INTERNET_DISCONNECTED');
+      if (throughMicrosoft) for (const handler of handlers) handler(signInPage);
       if (givesToken) for (const handler of handlers) handler(grant);
     },
     url: () => landsOn,
     evaluate: async () => {},
     close: async () => {},
+    ...own,
   };
   const context = {
     newPage: async () => page,
     clearCookies: async () => {},
     close: async () => {
       closed.push('browser');
+      if (neverCloses) await NEVER;
     },
   };
-  return { api: { launchPersistentContext: async () => context }, closed };
+  const launchPersistentContext = async (): Promise<typeof context> => {
+    if (launchMs > 0) await new Promise((resolve) => setTimeout(resolve, launchMs));
+    return context;
+  };
+  return { api: { launchPersistentContext }, closed };
 };
 
 const config = (progress: string[], own: Partial<BrowserAuthConfig> = {}): BrowserAuthConfig => ({
@@ -57,6 +76,8 @@ const config = (progress: string[], own: Partial<BrowserAuthConfig> = {}): Brows
   pollIntervalMs: 1,
   pollDeadlineMs: A_PERSON_WAITS_MS,
   silentPollDeadlineMs: 20,
+  silentLimitMs: A_PERSON_WAITS_MS,
+  silentCloseLimitMs: 10,
   navigationTimeoutMs: 100,
   elevatedRecaptureTimeoutMs: 5,
   elevatedPreferenceGraceMs: 1,
@@ -76,11 +97,11 @@ describe('a silent sign-in, with nobody there to type', () => {
   });
 
   it.each([
-    ['the sign-in page of Microsoft', 'https://login.microsoftonline.com/common/oauth2/authorize'],
-    ['the sign-in page of the organization', 'https://adfs.contoso.com/adfs/ls'],
-    ['a host that only starts like Teams', 'https://teams.cloud.microsoft.contoso.com/'],
-  ])('stops at its short limit on %s, closes the window and says that a person is needed', async (_name, landsOn) => {
-    const browser = browserThat({ landsOn });
+    ['the sign-in page of Microsoft', 'https://login.microsoftonline.com/common/oauth2/authorize', false],
+    ['the sign-in page of the organization', 'https://adfs.contoso.com/adfs/ls', true],
+    ['a host that only starts like Teams', 'https://teams.cloud.microsoft.contoso.com/', true],
+  ])('stops at its short limit on %s, closes the window and says that a person is needed', async (_name, landsOn, throughMicrosoft) => {
+    const browser = browserThat({ landsOn, throughMicrosoft });
     const result = await silentSignInOn(browser);
     expect(result.teams).toBeNull();
     expect(result.needsPerson).toBe(true);
@@ -91,6 +112,8 @@ describe('a silent sign-in, with nobody there to type', () => {
     ['Teams, with no token in time', TEAMS],
     ['the old host of Teams', 'https://teams.microsoft.com/v2/'],
     ['an error page of the browser', 'chrome-error://chromewebdata/'],
+    ['the page of a hotel network, with no answer of Microsoft before it', 'https://portal.hotel.example/welcome'],
+    ['a host that only starts like the sign-in of Microsoft', 'https://login.microsoftonline.com.portal.example/'],
   ])('says nothing about a person when the page is %s', async (_name, landsOn) => {
     const result = await silentSignInOn(browserThat({ landsOn }));
     expect(result.teams).toBeNull();
@@ -110,6 +133,73 @@ describe('a silent sign-in, with nobody there to type', () => {
     await silentSignInOn(browserThat({ landsOn: TEAMS }), progress);
     expect(progress).toContain('Ask Marcel renews your Microsoft sign-in. A browser window opens and closes by itself: do not type in it.');
     expect(progress.filter((line) => line.includes('complete it there'))).toEqual([]);
+  });
+});
+
+describe('the limit of a whole silent sign-in', () => {
+  const limited = { silentLimitMs: 30, silentPollDeadlineMs: A_PERSON_WAITS_MS };
+
+  it.each([
+    ['a page that never answers a script', { landsOn: TEAMS, own: { evaluate: async () => NEVER } }],
+    ['a page that never loads', { landsOn: TEAMS, own: { goto: async () => NEVER } }],
+    ['a page that does not close', { landsOn: TEAMS, own: { evaluate: async () => NEVER, close: async () => NEVER } }],
+    ['a browser that does not answer its close', { landsOn: TEAMS, own: { evaluate: async () => NEVER }, neverCloses: true }],
+  ] satisfies ReadonlyArray<[string, Landing]>)('ends the try and closes the browser at %s', async (_name, landing) => {
+    const browser = browserThat(landing);
+    const result = await silentSignInOn(browser, [], limited);
+    expect(result).toMatchObject({ teams: null, elevated: { ok: false, reason: 'sso_timeout' } });
+    expect(result.needsPerson).toBeUndefined();
+    expect(browser.closed).toEqual(['browser']);
+  });
+
+  it('says that a person is needed when the limit ends a try on a page of the sign-in', async () => {
+    const result = await silentSignInOn(browserThat({ landsOn: 'https://login.microsoftonline.com/' }), [], limited);
+    expect(result.needsPerson).toBe(true);
+  });
+
+  it('keeps the new session when only a later page never answers', async () => {
+    let pages = 0;
+    const handlers: Array<(r: ResponseLike) => void> = [];
+    const own: Partial<PageLike> = {
+      on: (event: string, handler: unknown) => {
+        if (event === 'response') handlers.push(handler as (r: ResponseLike) => void);
+      },
+      goto: async () => {
+        pages += 1;
+        if (pages > 1) await NEVER;
+        for (const handler of handlers) handler(grant);
+      },
+    };
+    const browser = browserThat({ landsOn: TEAMS, own });
+    const result = await silentSignInOn(browser, [], limited);
+    expect(result.teams?.refreshToken).toBe('the-new-refresh-token');
+    expect(browser.closed).toEqual(['browser']);
+  });
+
+  it('closes a browser that starts only after the limit, and opens no page in it', async () => {
+    let pages = 0;
+    const own: Partial<PageLike> = { goto: async () => (pages += 1) };
+    const browser = browserThat({ landsOn: TEAMS, launchMs: 50, own });
+    expect(await silentSignInOn(browser, [], limited)).toMatchObject({ teams: null, elevated: { ok: false, reason: 'launch_timeout' } });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(browser.closed).toEqual(['browser']);
+    expect(pages).toBe(0);
+  });
+
+  it('does nothing more after the limit', async () => {
+    let looks = 0;
+    const own: Partial<PageLike> = { url: () => ((looks += 1), 'https://login.microsoftonline.com/') };
+    await silentSignInOn(browserThat({ landsOn: TEAMS, own }), [], limited);
+    const atTheLimit = looks;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(looks).toBe(atTheLimit);
+  });
+
+  it('does not hold a sign-in with a person at the window', async () => {
+    const browser = browserThat({ landsOn: 'https://login.microsoftonline.com/' });
+    const started = Date.now();
+    await createBrowserAuthFromApi(browser.api, config([], { pollDeadlineMs: 300, silentLimitMs: 1 })).acquireBothTokens(TEAMS, { keepCookies: true });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(300);
   });
 });
 
