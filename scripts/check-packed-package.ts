@@ -77,6 +77,13 @@ const MISUSES: Readonly<Record<string, Misuse>> = {
   // The read graph posts only to the two query endpoints, in its published types too.
   ReadGraph: { use: "Parameters<ReadGraph['post']>[0]", fits: "'/search/query'", misuse: "'/me/sendMail'", code: 2322 },
   TokenSource: { use: "Parameters<TokenSource['graphToken']>[0]", fits: "'basic'", misuse: "'guest'", code: 2322 },
+  // A plain string is not a checked SharePoint host, so no token is asked for it.
+  SharePointTokenSource: {
+    use: "Parameters<SharePointTokenSource['sharePointToken']>[0]",
+    fits: "'contoso.sharepoint.com' as Parameters<SharePointTokenSource['sharePointToken']>[0]",
+    misuse: "'contoso.sharepoint.com'",
+    code: 2322,
+  },
   Command: { use: "Command['meta']['effect']", fits: "'draft'", misuse: "'send'", code: 2322 },
   // The names to turn on are text or a list of text (ADR 0006).
   WriteCommandsOptions: { use: 'WriteCommandsOptions', fits: "{ enable: ['mail-drafts'] }", misuse: '{ enable: 1 }', code: 2322 },
