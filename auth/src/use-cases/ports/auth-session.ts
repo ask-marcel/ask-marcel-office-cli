@@ -5,7 +5,9 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 // ended (AADSTS700084, about 24 hours after the browser sign-in, or AADSTS70043,
 // a sign-in frequency policy of the tenant). The code stays the one of the tier;
 // the cause tells the caller why, and `aadsts` is the code that Entra gave.
-type AuthFailureCause = 'session_ended';
+// `refused`: Entra refused the refresh token for another reason. A failure with no
+// cause says nothing about the session: no network, or a service that is down.
+type AuthFailureCause = 'session_ended' | 'refused';
 
 type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: AuthFailureCause; aadsts?: string } | { type: 'auth_cancelled' };
 
@@ -29,12 +31,14 @@ type CachedTierInfo = { readonly available: boolean; readonly expiresInSeconds: 
 // after the end. It is a prediction only: it never stops a redemption.
 type SessionEnd = { readonly endsAt: string; readonly endsInSeconds: number };
 
-// The last silent sign-in that gave no new session. A new session removes it.
-type SilentTry = { readonly secondsAgo: number; readonly needsPerson: boolean };
+// The last silent sign-in that gave no new session, and how many failed in a row.
+// A new session removes it.
+type SilentTry = { readonly secondsAgo: number; readonly needsPerson: boolean; readonly failures: number };
 
 /** What `login --keep-alive` needs from the sign-in session, besides its report. */
 type KeepAlive = {
   // The cached basic token, or a new one from the refresh token. Never a browser.
+  // Its code is `sign_in_not_renewed` when Entra gave no answer: the session can be good.
   readonly refreshBasic: () => Promise<Result<AccessToken, AuthError>>;
   readonly lastFailedTry: () => Promise<SilentTry | undefined>;
   // One short browser capture with the cookies kept, that waits for no person.

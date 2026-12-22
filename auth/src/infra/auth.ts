@@ -11,6 +11,7 @@ import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerpri
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 import type { AuthError, AuthFailureCause, CachedTierInfo, KeepAlive, SessionEnd } from '../use-cases/ports/auth-session.ts';
+import { SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
 import type { TokenIssuer, TokenRequest } from '../use-cases/ports/token-issuer.ts';
 import type { TokenInfo, TokenReport, TokenReportError, TokenTierInfo } from '../use-cases/ports/token-report.ts';
 import type { ElevatedFailureReason } from './browser-auth.ts';
@@ -20,7 +21,16 @@ import { createSystemTokenCacheLock } from './token-cache-lock.ts';
 import type { SecondaryTokenCommands } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 import { neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 
-type SilentTryRecord = { readonly at: number; readonly needs_person: boolean };
+type SilentTryRecord = { readonly at: number; readonly needs_person: boolean; readonly failures: number };
+
+// The record as the cache file holds it. A file that another version or a person
+// changed can hold anything there, and it must not stop each run: a record that
+// cannot be read is no failed try.
+const silentTryOf = (stored: unknown): SilentTryRecord | undefined => {
+  const { at, needs_person, failures } = new Object(stored) as Readonly<Record<string, unknown>>;
+  if (typeof at !== 'number' || typeof needs_person !== 'boolean') return undefined;
+  return { at, needs_person, failures: Number.isInteger(failures) ? Math.max(1, failures as number) : 1 };
+};
 
 type CachedToken = {
   access_token: string;
@@ -441,6 +451,11 @@ const sameAccount = (cachedAccess: string | undefined, access: string): boolean 
   const after = decodeJwtPayload(access);
   return typeof before['oid'] === 'string' && before['oid'] === after['oid'] && typeof before['tid'] === 'string' && before['tid'] === after['tid'];
 };
+const NO_ANSWER: AuthError = {
+  type: 'auth_failed',
+  message: 'Microsoft gave no usable answer, so the sign-in was not checked this time. The network or the service can be down. No window opened, and a later run tries again.',
+  code: SIGN_IN_NOT_RENEWED_CODE,
+};
 const NOT_AUTHENTICATED_MESSAGE =
   'Not signed in, or the cached session expired and its refresh failed. This command does not open a sign-in browser — run `{auth-bin} login` (on a machine with a browser) first, then retry. Preflight with `{auth-bin} status` (no Graph call).';
 
@@ -453,6 +468,19 @@ type TokenAnswer = { readonly access_token?: string; readonly expires_in?: numbe
 const absentOr = (value: unknown, type: 'string' | 'number'): boolean => value === undefined || typeof value === type;
 
 const isObject = (body: unknown): body is Record<string, unknown> => typeof body === 'object' && body !== null && !Array.isArray(body);
+
+// The answers of the token endpoint that mean "this refresh token is no longer
+// good". Another failure (a service that is down, a page of a hotel network)
+// says nothing about the sign-in session.
+const REFUSED_GRANTS: ReadonlyArray<string> = ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'];
+
+const refusalCause = ({ error, aadsts }: RefusalCodes): { readonly cause?: AuthFailureCause; readonly aadsts?: string } => {
+  const ended = SESSION_ENDED_AADSTS.find((code) => code === aadsts);
+  if (ended !== undefined) return { cause: 'session_ended', aadsts: ended };
+  return REFUSED_GRANTS.includes(error ?? '') ? { cause: 'refused' } : {};
+};
+
+const wasRefused = (r: Result<unknown, AuthError>): boolean => !r.ok && r.error.type === 'auth_failed' && r.error.cause !== undefined;
 
 const isTokenAnswer = (body: unknown): body is TokenAnswer => {
   if (!isObject(body)) return false;
@@ -577,7 +605,7 @@ type TokenCacheAccess = {
   readonly persistIc3: (ic3: AccessToken, region: string) => Promise<Result<void, AuthError>>;
   readonly redeemMissedSubstrateAtLogin: (chatsvcaggCaptured: boolean, ic3Captured: boolean) => Promise<void>;
   readonly readSignInMarks: () => Promise<SignInMarks>;
-  readonly persistSilentTry: (needsPerson: boolean) => Promise<Result<void, AuthError>>;
+  readonly persistSilentTry: (needsPerson: boolean, failures: number) => Promise<Result<void, AuthError>>;
 };
 
 // What tells a silent sign-in that another process renewed the session, or
@@ -695,15 +723,15 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
 
   const readSignInMarks = async (): Promise<SignInMarks> => {
     const cached = await readCache();
-    return { signedInAt: cached?.signed_in_at, silentTry: cached?.silent_try };
+    return { signedInAt: cached?.signed_in_at, silentTry: silentTryOf(cached?.silent_try) };
   };
 
   // Written so that the next runs pause (`login --keep-alive`). With no cache
   // there is no sign-in to pause for: a logout removed it.
-  const persistSilentTry = async (needsPerson: boolean): Promise<Result<void, AuthError>> => {
+  const persistSilentTry = async (needsPerson: boolean, failures: number): Promise<Result<void, AuthError>> => {
     const existing = await readCache();
     if (existing === null) return ok(undefined);
-    return writeCache({ ...existing, silent_try: { at: Math.floor(Date.now() / 1000), needs_person: needsPerson } });
+    return writeCache({ ...existing, silent_try: { at: Math.floor(Date.now() / 1000), needs_person: needsPerson, failures } });
   };
 
   const persistElevated = async (elevated: AccessToken): Promise<Result<void, AuthError>> => {
@@ -785,9 +813,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       const codes = await refusalCodes(res);
       logger.warn('auth.refresh.redeem_failed', { tier, status: res.status, ...codes });
       const detail = [res.status, codes.error, codes.aadsts].filter((part) => part !== undefined).join(', ');
-      const ended = SESSION_ENDED_AADSTS.find((code) => code === codes.aadsts);
-      const cause = ended === undefined ? {} : { cause: 'session_ended' as const, aadsts: ended };
-      return err({ type: 'auth_failed', message: `refresh failed (${detail})`, ...cause });
+      return err({ type: 'auth_failed', message: `refresh failed (${detail})`, ...refusalCause(codes) });
     }
     const answer = await readTokenAnswer(res);
     if (!answer.ok) return answer;
@@ -861,7 +887,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
 
   // The cause of a failure and the code that Entra gave for it, passed on together.
   const causeOf = (error: AuthError): { readonly cause?: AuthFailureCause; readonly aadsts?: string } => {
-    if (error.type !== 'auth_failed' || error.cause === undefined) return {};
+    if (error.type !== 'auth_failed' || error.cause !== 'session_ended') return {};
     return { cause: error.cause, ...(error.aadsts === undefined ? {} : { aadsts: error.aadsts }) };
   };
 
@@ -990,11 +1016,14 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       : {
           refreshBasic: async () => {
             const tried = await cachedOrRefreshedBasic();
-            return tried !== undefined && settles(tried) ? tried : notAuthenticated(tried);
+            if (tried === undefined || wasRefused(tried)) return notAuthenticated(tried);
+            return settles(tried) ? tried : err(NO_ANSWER);
           },
           lastFailedTry: async () => {
             const { silentTry } = await readSignInMarks();
-            return silentTry === undefined ? undefined : { secondsAgo: Math.floor(Date.now() / 1000) - silentTry.at, needsPerson: silentTry.needs_person };
+            return silentTry === undefined
+              ? undefined
+              : { secondsAgo: Math.floor(Date.now() / 1000) - silentTry.at, needsPerson: silentTry.needs_person, failures: silentTry.failures };
           },
           signInSilently,
         };
@@ -1551,6 +1580,7 @@ export type {
   SessionEnd,
   SignInMarks,
   SignInMode,
+  SilentTryRecord,
   TokenCacheAccess,
   TokenLadder,
 };
