@@ -1,5 +1,6 @@
 import type { Result } from '../domain/result.ts';
 import { err } from '../domain/result.ts';
+import type { SharePointHost } from '../domain/sharepoint-host.ts';
 import type { TenantId } from '../domain/tenant-id.ts';
 import type { TokenFingerprint } from '../domain/token-fingerprint.ts';
 import type { ProcessRunner, ProcessRunnerError } from '../use-cases/ports/process-runner.ts';
@@ -11,13 +12,13 @@ import type { TokenHelperCommand, TokenHelperLocateError } from './token-helper-
 
 /*
  * One run of the token helper, a separate process: `<helper> --tier <tier>
- * [--tenant <guid>] [--reject <fingerprint>]`, never through a shell. Its
+ * [--tenant <guid> | --host <host>] [--reject <fingerprint>]`, never through a shell. Its
  * stdin is the terminal's only when a person is there, its stdout is capped,
  * and its stderr is the caller's. A run that cannot start, is stopped or
  * answers with no token is a failure of the tier.
  */
 
-export type TokenHelperRequest = { readonly tier: TokenTier; readonly tenant?: TenantId; readonly rejected?: TokenFingerprint };
+export type TokenHelperRequest = { readonly tier: TokenTier; readonly tenant?: TenantId; readonly host?: SharePointHost; readonly rejected?: TokenFingerprint };
 
 export type TokenHelperRunDeps = {
   readonly locate: () => Promise<Result<TokenHelperCommand, TokenHelperLocateError>>;
@@ -39,6 +40,7 @@ const argsFor = (request: TokenHelperRequest): ReadonlyArray<string> => [
   '--tier',
   request.tier,
   ...(request.tenant === undefined ? [] : ['--tenant', request.tenant]),
+  ...(request.host === undefined ? [] : ['--host', request.host]),
   ...(request.rejected === undefined ? [] : ['--reject', request.rejected]),
 ];
 
