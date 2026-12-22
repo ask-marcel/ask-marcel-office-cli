@@ -33,15 +33,17 @@ Thin orchestrator over three bins. `ask-marcel-office-read` has the 200+ typed M
 - **A failure names its own fix.** Most errors print a `hint:` line (a missing flag, the wrong id shape, a token to refresh); follow it before retrying, and keep it out of the answer.
 - Discover anything not covered here with `--help` (all commands of a bin) or `docs <command>` (the page of one command) on each bin, for example `ask-marcel-office-read --help` and `ask-marcel-office-write docs create-reply-draft`.
 
-## Packages and bins
+## The three programs
 
-| Package | Bin | Needed | Commands |
-|---|---|---|---|
-| `@ask-marcel/office-auth` | `ask-marcel-office-auth` | yes | `login`, `logout`, `status` |
-| `@ask-marcel/office-read` | `ask-marcel-office-read` | yes | each command in this skill that is not in another row |
-| `@ask-marcel/office-write` | `ask-marcel-office-write` | optional, for drafts and for the PDF conversion of attachments | `create-reply-draft`, `create-forward-draft`, `create-mail-draft`, `update-mail-draft`, `convert-mail-attachment-to-pdf`, `convert-calendar-event-attachment-to-pdf`, `convert-group-post-attachment-to-pdf` |
+One npm package, `ask-marcel-office-cli`, installs the three programs.
 
-A command line in this skill shows its bin. If you use the wrong bin, the bin tells you which package has the command. If `ask-marcel-office-write` is not installed, tell the user that a draft needs `@ask-marcel/office-write`, and give the install line below. Do not try another route. After the install, each draft command is off until the user turns it on: *Draft an email* tells what to do when a draft command answers `write_command_off`.
+| Program | Needed | Commands |
+|---|---|---|
+| `ask-marcel-office-auth` | yes | `login`, `logout`, `status` |
+| `ask-marcel-office-read` | yes | each command in this skill that is not in another row |
+| `ask-marcel-office-write` | for drafts and for the PDF conversion of attachments | `create-reply-draft`, `create-forward-draft`, `create-mail-draft`, `update-mail-draft`, `convert-mail-attachment-to-pdf`, `convert-calendar-event-attachment-to-pdf`, `convert-group-post-attachment-to-pdf` |
+
+A command line in this skill shows its bin. If you use the wrong bin, the bin tells you which package has the command. If `ask-marcel-office-write` is not installed, tell the user that a draft needs it, and give the install line below. Do not try another route. After the install, each draft command is off until the user turns it on: *Draft an email* tells what to do when a draft command answers `write_command_off`.
 
 ## Setup (once)
 
@@ -51,7 +53,7 @@ ask-marcel-office-auth --version   # auth installed?
 ask-marcel-office-write --version  # write installed? (only for drafts)
 ```
 
-If one is missing: `npm i -g @ask-marcel/office-auth @ask-marcel/office-read @ask-marcel/office-write` (Node 20 or later, or Bun 1.0 or later). For read-only use, leave out `@ask-marcel/office-write`. Then restart the terminal (or load PATH again). Sign in once with `ask-marcel-office-auth login`: a browser opens one time, and auth keeps the token in its cache. The read and write bins get their tokens from auth. If a command later says that you are **not signed in**, or that a token has lapsed (a few commands use a separate "elevated" token that lapses on its own), run `ask-marcel-office-auth login` with no flag. It gets a lapsed token again through silent SSO with the saved browser profile (a window flash, no prompt), and it does a full sign-in only if that fails. Do not reach for `--force` (`ask-marcel-office-auth login --force`). Use it only when a tier stays stuck after a plain `login`: it clears the browser session, so the user usually types the password again.
+If one is missing: `npm i -g ask-marcel-office-cli` (Node 20 or later, or Bun 1.0 or later). Never install a package whose name starts with `@ask-marcel/`: on npm these names belong to somebody else. Then restart the terminal (or load PATH again). Sign in once with `ask-marcel-office-auth login`: a browser opens one time, and auth keeps the token in its cache. The read and write bins get their tokens from auth. If a command later says that you are **not signed in**, or that a token has lapsed (a few commands use a separate "elevated" token that lapses on its own), run `ask-marcel-office-auth login` with no flag. It gets a lapsed token again through silent SSO with the saved browser profile (a window flash, no prompt), and it does a full sign-in only if that fails. Do not reach for `--force` (`ask-marcel-office-auth login --force`). Use it only when a tier stays stuck after a plain `login`: it clears the browser session, so the user usually types the password again.
 
 ## Workflow
 
