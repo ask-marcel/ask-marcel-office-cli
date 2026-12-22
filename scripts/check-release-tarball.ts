@@ -3,17 +3,21 @@
  * Installs the release tarball as a user does, and starts what it installs.
  *
  *   bun scripts/check-release-tarball.ts [<tarball>]   builds the tarball when none is given
- *   bun scripts/check-release-tarball.ts --selftest    proves that steps 1 and 2 can fail
+ *   bun scripts/check-release-tarball.ts --selftest    proves that steps 1 to 3 can fail
  *
  *   1. the tarball holds the files of scripts/release-tarball.ts and no other;
- *   2. its manifest names registry packages only, and never a package of the
- *      @ask-marcel scope: these names on npm belong to somebody else;
- *   3. `npm i -g` and `bun add -g` install it in an empty folder with an empty
+ *   2. its manifest is the one of cli/package.json with the registry packages of
+ *      the three (each field: the version, the license, the bins, ...), and names
+ *      no package of the @ask-marcel scope: these names on npm belong to
+ *      somebody else;
+ *   3. THIRD-PARTY-NOTICES has the license text of each library that is inside
+ *      a bundle, and the bundler names the same libraries;
+ *   4. `npm i -g` and `bun add -g` install it in an empty folder with an empty
  *      home. Then each bin answers --version and --help, its MCP server lists
  *      its tools, read converts a spreadsheet, and auth records a token helper
  *      that exists.
  *
- * Every run also proves that step 3 can fail (rule 15.10): with the read
+ * Every run also proves that step 4 can fail (rule 15.10): with the read
  * package removed, the read bin must fail. Needs the npm registry. Never signs in.
  */
 
@@ -22,8 +26,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildRichXlsx } from '../read/src/test-helpers/office-fixtures.ts';
 import type { Manifest } from './facade-bundle.ts';
-import { PACKAGES, readManifest } from './facade-bundle.ts';
-import { INSIDE, buildReleaseTarball, isRegistryRange, releaseFiles, releaseManifest } from './release-tarball.ts';
+import { FACADE, PACKAGES, ROOT, readManifest } from './facade-bundle.ts';
+import { sourceOf } from './package-targets.ts';
+import { INSIDE, buildReleaseTarball, bundleFiles, isRegistryRange, releaseFiles, releaseManifest } from './release-tarball.ts';
+import { NOTICES, bundledFolders, bundlerFolders, noticeProblems, readLibraries } from './third-party-notices.ts';
 
 const TOOLS: Readonly<Record<string, ReadonlyArray<string>>> = {
   auth: ['login', 'status'],
@@ -35,6 +41,20 @@ const fileProblems = (files: ReadonlyArray<string>, expected: ReadonlyArray<stri
   ...expected.filter((file) => !files.includes(file)).map((file) => `the tarball misses ${file}`),
   ...files.filter((file) => !expected.includes(file)).map((file) => `the tarball holds ${file}, which is not a file of the release`),
 ];
+
+// The fields that differ from the manifest that the sources give, with the name of each library that is absent.
+const differenceProblems = (manifest: Manifest, expected: Manifest): ReadonlyArray<string> => [
+  ...[...new Set([...Object.keys(expected), ...Object.keys(manifest)])]
+    .filter((field) => !Bun.deepEquals(manifest[field], expected[field], true))
+    .map((field) => `package.json has another ${field} than the sources: ${JSON.stringify(manifest[field])}`),
+  ...Object.keys(expected.dependencies ?? {})
+    .filter((name) => manifest.dependencies?.[name] === undefined)
+    .map((name) => `dependencies misses ${name}`),
+];
+
+// The fields that npm shows: a facade that loses one makes the comparison above blind for it.
+const facadeProblems = (facade: Manifest): ReadonlyArray<string> =>
+  ['version', 'license', 'repository', 'engines', 'bin', 'description'].filter((field) => facade[field] === undefined).map((field) => `cli/package.json has no ${field}`);
 
 const manifestProblems = (manifest: Manifest): ReadonlyArray<string> => [
   ...Object.entries(manifest.dependencies ?? {}).flatMap(([name, range]) => [
@@ -157,6 +177,26 @@ const readTarball = async (tarball: string): Promise<{ readonly files: ReadonlyA
   return { files: files.map((file) => file.replace(/^package\//, '')).filter((file) => file !== '' && !file.endsWith('/')), manifest };
 };
 
+const LIBRARY_FILE = new RegExp(`^${INSIDE}/@ask-marcel/office-([^/]+)/(.*)$`);
+
+// The bundler's own list for one bundle of the tarball: its source entry in the repository, with the dependencies of its folder left out.
+const listedByBundler = async (file: string): Promise<ReadonlyArray<string>> => {
+  const [, folder = FACADE, target = file] = LIBRARY_FILE.exec(file) ?? [];
+  const { dependencies = {} } = await readManifest(folder);
+  return bundlerFolders(join(ROOT, folder, sourceOf(target) ?? ''), Object.keys(dependencies));
+};
+
+const licenseProblems = async (tarball: string, files: ReadonlyArray<string>): Promise<ReadonlyArray<string>> => {
+  const read = (file: string): string => run(['tar', '-xzOf', tarball, `package/${file}`], tmpdir(), isolatedEnv(tmpdir())).stdout;
+  const bundles = bundleFiles(files);
+  const folders = bundledFolders(bundles.map(read));
+  const listed = (await Promise.all(bundles.map(listedByBundler))).flat();
+  return [
+    ...listed.filter((folder) => !folders.includes(folder)).map((folder) => `the bundler puts ${folder} in a bundle, and the bundle does not name it`),
+    ...noticeProblems(files.includes(NOTICES) ? read(NOTICES) : undefined, await readLibraries(folders)),
+  ];
+};
+
 const main = async (given: string | undefined): Promise<number> => {
   const dir = mkdtempSync(join(tmpdir(), 'release-check-'));
   try {
@@ -164,15 +204,19 @@ const main = async (given: string | undefined): Promise<number> => {
     const packages = await Promise.all(PACKAGES.map(readManifest));
     const versions = Object.fromEntries(packages.map((manifest, index) => [PACKAGES[index] ?? '', manifest.version]));
     const { files, manifest } = await readTarball(tarball);
+    const facade = await readManifest(FACADE);
     const problems = [
       ...fileProblems(files, releaseFiles(packages)),
+      ...facadeProblems(facade),
+      ...differenceProblems(manifest, releaseManifest(facade, packages)),
       ...manifestProblems(manifest),
+      ...(await licenseProblems(tarball, files)),
       ...(await installProblems(tarball, 'npm i -g', versions)),
       ...(await installProblems(tarball, 'bun add -g', versions)),
     ];
     for (const problem of problems) console.error(`check-release-tarball: ${problem}`);
     if (problems.length > 0) return 1;
-    console.log(`check-release-tarball: ${files.length} files, no foreign or URL dependency, and 3 bins and 3 MCP servers that start after npm i -g and after bun add -g; the control failed as it must.`);
+    console.log(`check-release-tarball: ${files.length} files, no foreign or URL dependency, the license text of each bundled library, and 3 bins and 3 MCP servers that start after npm i -g and after bun add -g; the control failed as it must.`);
     return 0;
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -195,6 +239,15 @@ const selftest = (): number => {
     ['a URL dependency is a problem', manifestProblems({ ...released, dependencies: { xlsx: 'https://example.com/x.tgz' } }).length === 1],
     ['a workspace dependency is a problem', manifestProblems({ ...released, dependencies: { a: 'workspace:*' } }).length === 1],
     ['a list of bundled dependencies is a problem', manifestProblems({ ...released, bundledDependencies: ['a'] }).length === 1],
+    ['the manifest of the sources has no difference', differenceProblems(released, releaseManifest(facade, [one])).length === 0],
+    ...(['version', 'license', 'repository', 'engines', 'bin'] as const).map(
+      (field) => [`another ${field} is a problem`, differenceProblems({ ...released, [field]: field === 'bin' ? { x: 'a', y: 'b' } : 'other' }, released).length === 1] as const
+    ),
+    ['a field that is absent is a problem', differenceProblems({ name: 'x', version: '3.0.0', dependencies: released.dependencies ?? {} }, { ...released, license: 'MIT' }).length === 1],
+    ['a library that is absent is a problem', differenceProblems({ ...released, dependencies: { zod: '^4.0.0' } }, released).includes('dependencies misses unpdf')],
+    ['a facade with no license is a problem', facadeProblems({ ...facade, repository: 'r', engines: {}, bin: {}, description: 'd' }).length === 1],
+    ['the notices are a file of the release', files.includes(NOTICES)],
+    ['the bundles are the files that Bun wrote, not a library', bundleFiles(files).length === 5 && bundleFiles(files).includes(`${INSIDE}/@x/one/dist/token.js`)],
     ['stdout that is not JSON-RPC is no tool list', toolsOf('banner\n') === 'banner\n'],
   ];
   const failed = cases.filter(([, ok]) => !ok);
