@@ -72,8 +72,14 @@ describe('an odd answer of the token endpoint', () => {
     expect(Math.abs(Number(cache()['expires_on']) - now() - 3600)).toBeLessThan(5);
   });
 
+  it('refuses a null access token next to an empty refresh token, and keeps the one in the cache', async () => {
+    const { ladder, cache } = answering({ access_token: null, expires_in: 3600, refresh_token: '' });
+    expect(await ladder.getGuestAccessToken(PARTNER)).toMatchObject({ ok: false, error: { message: expect.stringContaining('its answer is not a token response') } });
+    expect(cache()['refresh_token']).toBe('the-refresh-token');
+  });
+
   it('keeps the new refresh token, and gives the access token no lifetime, when the lifetime is no number', async () => {
-    for (const lifetime of ['soon', null]) {
+    for (const lifetime of ['soon', '3600.5', null]) {
       const minted = graphToken();
       const { ladder, cache } = answering({ access_token: minted, expires_in: lifetime, refresh_token: 'rotated' });
       expect(await ladder.getAccessToken()).toMatchObject({ ok: true, value: minted });

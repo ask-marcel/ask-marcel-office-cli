@@ -456,8 +456,9 @@ const isTokenAnswer = (body: unknown): body is TokenAnswer => {
 // Entra has already used up the old refresh token when it answers, so a new one
 // must reach the cache also when another field is odd. Next to a new one, a field
 // of another type counts as missing: the tier saves the new refresh token, and
-// refuses a missing access token after that. A missing lifetime is 0, so that
-// token serves one command. A lifetime in digits as text is a number.
+// refuses a missing access token after that. A missing lifetime is 0, so a guest
+// or SharePoint token serves one command; the basic and chat tokens go by the
+// `exp` inside the token. A lifetime in digits as text is a number.
 const lifetimeOf = (seconds: unknown): unknown => (typeof seconds === 'string' && /^\d+$/.test(seconds) ? Number(seconds) : seconds);
 
 const withOddFieldsRead = (body: unknown): unknown => {
