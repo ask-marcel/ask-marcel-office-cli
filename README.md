@@ -8,7 +8,7 @@
 
 Outlook · OneDrive · SharePoint · Calendar · Excel · Teams · Planner · To Do · OneNote · People
 
-[Packages](#the-three-packages) · [Install](#install) · [Agent skill](#the-agent-skill) · [Develop](#develop)
+[Packages](#the-three-packages) · [Install](#install) · [Agent skill](#the-agent-skill) · [Roadmap](#roadmap) · [Develop](#develop)
 
 </div>
 
@@ -22,6 +22,7 @@ files, PDF files and mail become clean markdown, so the agent can read them.
 
 The project is one npm package, `ask-marcel-office-cli`, with three programs.
 Each program has its own folder here, its own MCP server and its own docs.
+An agent that has a shell calls the programs from it.
 
 ## The three packages
 
@@ -75,6 +76,19 @@ The [`skills/`](skills/SKILL.md) folder holds an agent skill: it tells an agent
 how to answer a question from your Microsoft 365 data, and how to write a reply
 as an unsent draft. No package ships it. To use it, copy `skills/` to
 `~/.claude/skills/ask-marcel/`, or to the skill folder of your agent.
+
+## Roadmap
+
+The sign-in drives a real browser, so it does not work in a sandbox with no
+browser, such as a normal chat. A server with no screen can sign in through a
+virtual screen ([auth usage guide](auth/USAGE.md#a-linux-server-with-no-screen)),
+and the read and write programs can take a token from `ASKMARCEL_TOKEN_BASIC` or
+`ASKMARCEL_TOKEN_COMMAND`, with no browser.
+
+- Long term, not started: a sign-in with the client id and the client secret of
+  an app, with no browser. Each organization would register its own app, and an
+  administrator would give it its rights. The app would then act as itself, not
+  as you.
 
 ## Develop
 
