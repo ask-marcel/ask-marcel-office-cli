@@ -17,10 +17,13 @@ different service.
 | `chatsvcagg` | The content of Teams chat messages | Automatically, while the token cache holds a good refresh token and the sign-in session did not end (about 24 hours) |
 | `ic3` | The history of Teams chats | Automatically, while the token cache holds a good refresh token and the sign-in session did not end (about 24 hours) |
 | `guest` | Files in a partner tenant where you are a guest (`--tenant <guid>`) | Automatically, while the token cache holds a good refresh token and the sign-in session did not end (about 24 hours) |
+| `sharepoint` | Teams meeting transcripts, from the recording file, on one SharePoint host (`--host <host>`, such as `contoso-my.sharepoint.com`) | Automatically, while the token cache holds a good refresh token and the sign-in session did not end (about 24 hours) |
 
-`ask-marcel-office-auth status` shows the first four tiers. For each tier, it
-shows if the token is available, the seconds before it expires, its scopes and
-how it refreshes. It reads only the token cache. It makes no Graph call and
+`ask-marcel-office-auth status` shows the first four tiers, and the
+`sharepoint` tokens with one block per host that the token cache holds. For each
+tier, it shows if the token is available, the seconds before it expires, its
+scopes and how it refreshes. A host stays in `status` after its token expires,
+until `logout`. It reads only the token cache. It makes no Graph call and
 opens no browser.
 
 ## The refresh token
@@ -124,8 +127,9 @@ node <install>/dist/token.js --tier basic
 ```
 
 The second line is the same helper as a small entry that does not load the CLI.
-The full call is `--tier <basic|elevated|chatsvcagg|ic3|guest>`, with
-`--tenant <guid>` and `--reject <fingerprint>` as options.
+The full call is `--tier <basic|elevated|chatsvcagg|ic3|guest|sharepoint>`. The
+`guest` tier needs `--tenant <guid>`, and the `sharepoint` tier needs
+`--host <host>`. `--reject <fingerprint>` is an option of every tier.
 
 | Exit | stdout |
 |:--|:--|

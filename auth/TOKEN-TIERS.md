@@ -173,3 +173,23 @@ allow-list, and `Prefer: redeemSharingLink` does not help.
 The host rule is a convention. A failed discovery means "cannot cross to this
 tenant", not a crash. This border is not the border of a directory lookup: the
 home object id of a user in another tenant stays out of reach through `/users`.
+
+## The sharepoint tier
+
+A SharePoint token is good for one host: the OneDrive host of a user
+(`contoso-my.sharepoint.com`) or a site host (`contoso.sharepoint.com`). The
+read package needs it for the SharePoint routes that Graph does not have, such
+as the transcript of a meeting recording.
+
+- Auth redeems the shared refresh token for the host, with no browser, at
+  `login.microsoftonline.com/common/oauth2/v2.0/token`, for the scope
+  `https://<host>/.default offline_access`, as the Teams web client and with
+  `Origin: https://teams.microsoft.com` (`redeemSharePointToken` in
+  `auth/src/infra/auth.ts`). The rotated refresh token is saved first.
+- The cache keeps one token per host, under `sharepoint_tokens`.
+- A token is kept only when its audience is the SharePoint app id alone
+  (`00000003-0000-0ff1-ce00-000000000000`), the app id at the tenant, the app
+  id with the host at the tenant, or the URL of the host. Any other token is
+  refused as unusable, and the message names the class of its audience
+  (`audienceClass`), never the audience itself.
+- `status` names the hosts. A QA report quotes their number only.
