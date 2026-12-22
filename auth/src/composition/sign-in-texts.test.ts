@@ -8,11 +8,11 @@ import { createBrowserAuthFromApi } from '../infra/browser-auth.ts';
 import { fakeAuthManager } from '../test-helpers/auth-manager-fake.ts';
 import { buildAuthCli } from './auth-program.ts';
 
-// The sign-in texts that tell a person what to install or run name the auth
-// package and the auth bin (package split, phase 4), never the single package
-// `ask-marcel-office-cli` or its bin, which no longer has the sign-in commands.
+// The sign-in texts that tell a person what to install or run name the npm
+// package `ask-marcel-office-cli` and the auth bin, never `@ask-marcel/office-auth`:
+// on npm that name belongs to somebody else.
 
-const INSTALL_UNDER_NODE = 'npm i -g @ask-marcel/office-auth';
+const INSTALL_UNDER_NODE = 'npm i -g ask-marcel-office-cli';
 
 const stdoutOf = async (run: () => Promise<unknown>): Promise<string> => {
   const original = process.stdout.write.bind(process.stdout);
@@ -58,7 +58,7 @@ describe('the sign-in texts', () => {
     const out = await stdoutOf(() => cli.parseAsync(['node', 'ask-marcel-office-auth', 'login']));
 
     expect(out).toContain(`\`${INSTALL_UNDER_NODE}\`, then \`ask-marcel-office-auth login\``);
-    expect(out).not.toContain('ask-marcel-office-cli');
+    expect(out).not.toContain('@ask-marcel/office-auth');
   });
 
   it('tell a person whose elevated browser launch timed out to install the auth package under Node', async () => {
@@ -70,7 +70,7 @@ describe('the sign-in texts', () => {
     const message = result.ok || result.error.type !== 'auth_failed' ? '' : result.error.message;
     expect(message).toContain('elevated browser launch timed out');
     expect(message).toContain(`\`${INSTALL_UNDER_NODE}\``);
-    expect(message).not.toContain('ask-marcel-office-cli');
+    expect(message).not.toContain('@ask-marcel/office-auth');
   });
 
   it('tell a person whose browser session is about to be cleared that a plain login of the auth bin keeps it', async () => {
