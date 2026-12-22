@@ -110,9 +110,14 @@ def required_checks(parameters: dict) -> set:
             for check in parameters.get("required_status_checks") or [] if isinstance(check, dict)}
 
 
+def in_order(value: object) -> object:
+    """A list in one fixed order, whatever it holds (a reviewer is an object); any other value as it is."""
+    return sorted(value, key=lambda item: json.dumps(item, sort_keys=True)) if isinstance(value, list) else value
+
+
 def drift(wanted: dict, held: dict) -> list:
     """The parameters of a file rule that a host rule of its type does not hold. A required check
-    the host adds is no drift; a merge method it adds is. Lists of plain values compare as sets."""
+    the host adds is no drift; a merge method it adds is. The order of a list does not count."""
     seen = held.get("parameters") or {}
     off = []
     for name, want in (wanted.get("parameters") or {}).items():
@@ -121,7 +126,7 @@ def drift(wanted: dict, held: dict) -> list:
             missing = sorted(context for context, app in required_checks(wanted["parameters"])
                              if not any(context == c and app in (None, a) for c, a in required_checks(seen)))
             off += [f"the check {context!r} is not required" for context in missing]
-        elif (sorted(want) if isinstance(want, list) else want) != (sorted(got) if isinstance(got, list) else got):
+        elif in_order(want) != in_order(got):
             off.append(f"{name} is {json.dumps(got)}, the file wants {json.dumps(want)}")
     return off
 
@@ -270,6 +275,18 @@ def selftest() -> int:
         **door, "allowed_merge_methods": ["merge", "rebase"]}))), 1, "allowed_merge_methods is")
     expect("a pull request rule asking for a review", outcome(FakeGitHub(rules=held_but("pull_request", {
         **door, "required_approving_review_count": 1}))), 1, "required_approving_review_count is 1, the file wants 0")
+    # GitHub fills these three in when the file does not name them, so the file names them.
+    expect("no extra approval for a change with no person behind it", outcome(FakeGitHub(rules=held_but("pull_request", {
+        **door, "require_extra_approval_for_unattributed_changes": False}))), 1,
+        "require_extra_approval_for_unattributed_changes is false, the file wants true")
+    reviewers = [{"minimum_approvals": 1, "reviewer": {"id": number, "type": "Team"}} for number in (2, 1)]
+    expect("a pull request rule with required reviewers", outcome(FakeGitHub(rules=held_but("pull_request", {
+        **door, "required_reviewers": reviewers}))), 1, "required_reviewers is [{", "the file wants []")
+    expect("a pull request rule that restricts dismissals", outcome(FakeGitHub(rules=held_but("pull_request", {
+        **door, "dismissal_restriction": {"enabled": True, "allowed_actors": []}}))), 1,
+        'dismissal_restriction is {"enabled": true')
+    expect("a parameter the file does not name", outcome(FakeGitHub(rules=held_but("pull_request", {
+        **door, "added_later_by_github": True}))), 0, "protected by the ruleset")
     expect("one of two pull request rules holds the file", outcome(FakeGitHub(rules=[
         *held_but("pull_request", {**door, "required_approving_review_count": 1}), "pull_request"])), 0,
         "protected by the ruleset")
