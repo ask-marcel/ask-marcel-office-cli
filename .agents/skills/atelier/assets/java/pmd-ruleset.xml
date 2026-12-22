@@ -27,7 +27,9 @@
   only. SystemPrintln is PMD's own rule. printStackTrace is our XPath rule
   because PMD 7.17's AvoidPrintStackTrace stays silent on both a bare call and
   one inside a catch (probed 2026-09-19); //MethodCall[@MethodName] is the
-  PMD 7 AST and fires on both.
+  PMD 7 AST and fires on both. Both rules look at calls, so NoSystemStreams and
+  the MethodReference branch cover System.out::println, Throwable::printStackTrace,
+  a stream passed as an argument and a static import (2026-12-22).
 -->
 <ruleset name="atelier"
     xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
@@ -43,7 +45,21 @@
     <properties>
       <property name="xpath">
         <value><![CDATA[
-//MethodCall[@MethodName='printStackTrace']
+//MethodCall[@MethodName='printStackTrace'] | //MethodReference[@MethodName='printStackTrace']
+]]></value>
+      </property>
+    </properties>
+  </rule>
+  <rule name="NoSystemStreams" language="java" since="7.0"
+      message="No System.out or System.err, not even as a method reference or a parameter: the injected logger (rule 4)"
+      class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+    <description>Rule 4: SystemPrintln sees a call only, so System.out::println and a stream handed on passed it.</description>
+    <priority>3</priority>
+    <properties>
+      <property name="xpath">
+        <value><![CDATA[
+//FieldAccess[@Name = ('out', 'err')][TypeExpression/ClassType[pmd-java:typeIs('java.lang.System')]]
+| //ImportDeclaration[@Static = true()][@ImportedName = ('java.lang.System.out', 'java.lang.System.err')]
 ]]></value>
       </property>
     </properties>

@@ -35,7 +35,7 @@
  * Either mode exits non-zero, writing and comparing nothing, when the walk
  * found files under a scan directory that the preload would not import.
  *
- * Wire it into pre-commit as an unnumbered pre-flight (the seven fast gates keep their numbers):
+ * Wire it into pre-commit as an unnumbered pre-flight (the six fast gates keep their numbers):
  *
  *   echo "[pre-flight] coverage-preload sync" >&2
  *   bun run scripts/regenerate-coverage-preload.ts --check

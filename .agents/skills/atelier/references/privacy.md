@@ -44,7 +44,7 @@ Query strings are written to access logs, cached by proxies, stored in browser h
 - Personal data and any free text the user typed travel in a **POST body**. You cannot know at runtime whether a search term is sensitive, so user wording goes in the body by default. Searching by someone's name is a POST, not a GET.
 - Query strings carry only structural, public values: a page cursor, a sort key, a locale. Never what someone wrote, never a token.
 - **Opaque internal identifiers are loggable** (a UUID `userId` correlates without exposing). **Natural identifiers are not**: email, phone, name, token, national id.
-- Redaction happens once, at the logger adapter, not at every call site. Extend the Winston `redactFormat` key set (`references/security.md`, Logging discipline) with the natural-identifier keys of the domain: `email`, `phone`, `name`, `address`, `ssn` alongside `password`, `token`, `authorization`.
+- Redaction happens once, at the logger adapter, not at every call site. The Winston `redactFormat` (`references/security.md`, Logging discipline) matches a key on its last word at any depth, so `userEmail` and `body.email` are covered; extend its pattern with the domain's own natural identifiers beside `email`, `phone`, `name`, `address`, `ssn`, `password`, `token`, `authorization`. It reads keys, never message text: a value in the message string is rule 27's tripwire to catch.
 
 ```ts
 // BAD: PII in the query string and a raw-body log line
@@ -128,7 +128,7 @@ The assessment is a committed document (like an ADR, `references/governance.md`)
 
 ## Executable tripwire
 
-The mechanical slice of rule 27 ships as a staged-diff gate: `assets/check-pii-channels.sh` blocks a natural identifier (email, phone, ssn, token, password, secret, iban, card, dob, birthdate, address, first or last name, any casing or prefix) in a query string (written literally or built via `new URLSearchParams`), a logger message interpolation (the call joined with up to three following lines, so splitting it does not hide it), or a Java `@QueryParam`, on the lines a commit adds (`--all` audits the whole tree). It is a tripwire, not a proof: this checklist remains the review duty; the script just refuses the common concrete leaks. It is a core gate in every variant, already wired: `check-disciplines.sh` runs it in the shipped hook on the staged lines and in CI with `--all` (`references/workflow.md`, Discipline tripwires).
+The mechanical slice of rule 27 ships as a staged-diff gate: `assets/check-pii-channels.sh` blocks a natural identifier (email, phone, ssn, token, password, secret, iban, card, dob, birthdate, address, first or last name, any casing or prefix) in a query string (written literally or built via `new URLSearchParams`), a logger message interpolation (the call, a `URLSearchParams` one included, joined with up to three following lines, so splitting it does not hide it), or a Java `@QueryParam`, on the lines a commit adds (`--all` audits the whole tree). It is a tripwire, not a proof: this checklist remains the review duty; the script just refuses the common concrete leaks. It is a core gate in every variant, already wired: `check-disciplines.sh` runs it in the shipped hook on the staged lines and in CI with `--all` (`references/workflow.md`, Discipline tripwires).
 
 ## Review checklist (changes touching personal data)
 

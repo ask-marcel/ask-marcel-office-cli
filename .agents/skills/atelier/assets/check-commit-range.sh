@@ -24,7 +24,8 @@
 # Keep MAX_FILES / MAX_LINES and the counting in lockstep with
 # check-commit-size.sh: a file that git detects as a pure rename (R100 with
 # -M) counts for 0 files and 0 lines, a rename with an edit (R0xx) counts as
-# 1 file with its lines, so a mass move passes without a bypass.
+# 1 file with its lines, so a mass move passes without a bypass; a bun.lock counts
+# as 1 file and 0 lines, and a deletion as 1 file.
 #
 # Adopted from a consumer repo that had written it independently, found by the
 # 2026-08-30 field test. See references/workflow.md
@@ -60,6 +61,16 @@ if [ "${1:-}" = "--selftest" ]; then
   git add -A && git commit -qm "refactor: move 12 files and edit each"
   out=$(bash "$gate" HEAD~1 HEAD 2>&1) && { echo "selftest FAIL: a commit that moves 12 files and edits each was accepted" >&2; exit 1; }
   case "$out" in *"COMMIT TOO BIG"*"12 files"*) ;; *) echo "selftest FAIL: 12 moved and edited files were not counted as 12 files:" >&2; echo "$out" >&2; exit 1 ;; esac
+  # a lockfile counts as one file and no lines, at any depth; the same lines in any other file still count
+  mkdir -p app && seq 1 900 > bun.lock && seq 1 900 > app/bun.lock && git add -A && git commit -qm "chore: lockfiles"
+  bash "$gate" HEAD~1 HEAD >/dev/null 2>&1 || { echo "selftest FAIL: a commit of two bun.lock files was rejected on their lines" >&2; exit 1; }
+  seq 1 900 > my-bun.lock && git add -A && git commit -qm "chore: not a lockfile"
+  if bash "$gate" HEAD~1 HEAD >/dev/null 2>&1; then echo "selftest FAIL: 900 lines of a file merely ending in bun.lock were accepted" >&2; exit 1; fi
+  # a deletion is a file: 11 one-line files removed are 11 files
+  mkdir gone && i=0; while [ "$i" -lt 11 ]; do echo "z$i" > "gone/z$i.txt"; i=$((i + 1)); done
+  git add -A && git commit -qm "chore: eleven files" && git rm -qr gone && git commit -qm "chore: remove eleven files"
+  out=$(bash "$gate" HEAD~1 HEAD 2>&1) && { echo "selftest FAIL: a commit that deletes 11 files was accepted" >&2; exit 1; }
+  case "$out" in *"COMMIT TOO BIG"*"11 files"*) ;; *) echo "selftest FAIL: 11 deleted files were not counted as 11:" >&2; echo "$out" >&2; exit 1 ;; esac
   # rule 38: a merge commit at the tip of the range fails, for its own reason
   git checkout -q -b side HEAD~1 && echo s > s.txt && git add -A && git commit -qm "feat: side"
   git checkout -q - && git merge -q --no-ff side -m "Merge branch 'side'" >/dev/null 2>&1
@@ -78,7 +89,7 @@ if [ "${1:-}" = "--selftest" ]; then
   git checkout -q --detach "$trunk" && git merge -q --no-ff pr2 -m "Merge $(git rev-parse pr2) into $trunk" >/dev/null 2>&1
   out=$(bash "$gate" "$trunk" 2>&1) && { echo "selftest FAIL: a merge inside a pull request was accepted" >&2; exit 1; }
   case "$out" in *"MERGE COMMIT"*"rule 38"*) ;; *) echo "selftest FAIL: a merge inside a pull request was rejected, but not for rule 38:" >&2; echo "$out" >&2; exit 1 ;; esac
-  echo "selftest OK: gate rejects an oversized commit and a merge commit (rule 38), accepts a small one and a pure mass rename, counts a renamed-and-edited file, steps over GitHub's synthetic pull-request merge and still sees a merge inside the pull request"
+  echo "selftest OK: gate rejects an oversized commit and a merge commit (rule 38), accepts a small one and a pure mass rename, counts a renamed-and-edited file and a deletion, reads a lockfile as no lines, steps over GitHub's synthetic pull-request merge and still sees a merge inside the pull request"
   exit 0
 fi
 
@@ -111,8 +122,8 @@ fi
 violations=0
 for sha in $(git rev-list --no-merges "${base}..${head}"); do
   # a pure rename (R100 with -M) counts for 0 files and 0 lines; a rename with an edit (R0xx) counts as 1 file
-  files=$(git show --pretty="" -M --name-status --diff-filter=ACMR "$sha" | grep -cv '^R100' || true)
-  lines=$(git show --pretty="" -M --numstat "$sha" | awk '{ sum += $1 + $2 } END { print sum + 0 }')
+  files=$(git show --pretty="" -M --name-status --diff-filter=ACMRD "$sha" | grep -cv '^R100' || true)
+  lines=$(git show --pretty="" -M --numstat "$sha" | awk -F'\t' '$3 !~ /(^|\/)bun\.lock$/ { sum += $1 + $2 } END { print sum + 0 }')
   if [ "${files:-0}" -gt "$MAX_FILES" ] || [ "${lines:-0}" -gt "$MAX_LINES" ]; then
     printf '  ╳ COMMIT TOO BIG  %s  %s files / %s lines  (max %s / %s)\n' \
       "$(git rev-parse --short "$sha")" "$files" "$lines" "$MAX_FILES" "$MAX_LINES" >&2

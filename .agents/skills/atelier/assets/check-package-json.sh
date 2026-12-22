@@ -33,7 +33,9 @@ status=0
 # dependencies live in apps/* and packages/*, so a root-only read passes a
 # repo whose workspaces pin "latest" (found in a real consumer repo,
 # 2026-08-30 field test). node_modules and .git are excluded.
-manifests=$(find . -name package.json -not -path '*/node_modules/*' -not -path '*/.git/*' | sort)
+# A manifest staged and then deleted from disk is still read, from the index.
+manifests=$( { find . -name package.json -not -path '*/node_modules/*' -not -path '*/.git/*';
+  { git ls-files --cached 2>/dev/null || true; } | awk '/(^|\/)package\.json$/ && !/(^|\/)node_modules\// { print "./" $0 }'; } | sort -u)
 
 # 2. A lockfile of another package manager, tracked or staged, anywhere in the
 #    repo: it means an install ran through npm, yarn or pnpm (rule 5).
@@ -47,6 +49,19 @@ if [ -n "$lockfiles" ]; then
   echo "$lockfiles" | sed 's/^/      /' >&2
   status=1
 fi
+
+# Each manifest as the commit will hold it: the staged copy when git has one, the file on disk
+# when it is untracked (a CI checkout is clean, so the two agree there). Until 2026-12-21 a staged
+# "latest" passed when the working copy had been fixed but not staged. Checks 3 and 1 read the
+# copies from a scratch tree with the same relative paths, so a finding names the real file.
+snap=$(mktemp -d)
+trap 'rm -rf "$snap"' EXIT
+while IFS= read -r m; do
+  [ -n "$m" ] || continue
+  mkdir -p "$snap/$(dirname "$m")"
+  if git cat-file -e ":${m#./}" 2>/dev/null; then git show ":${m#./}" >"$snap/$m"; else cp "$m" "$snap/$m"; fi
+done <<<"$manifests"
+cd "$snap"
 
 # 3. A "scripts" entry that calls another runtime or package manager directly.
 if [ -n "$manifests" ]; then

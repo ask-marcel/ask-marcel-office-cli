@@ -21,8 +21,10 @@
 # trunk HEAD already IS origin/main, so that older default was an empty range
 # that passed vacuously, the CI half of rule 23 checking nothing on the
 # trunk-based workflow the standard mandates. Locally it is origin/main..HEAD.
-# Pass one explicitly to check any other span. Merge commits are excluded; the
-# hook's own exemptions (Revert, fixup!, squash!, amend!) still apply.
+# Pass one explicitly to check any other span. Merge commits are excluded, and the hook runs
+# with COMMIT_MSG_CI=1, which drops its local exemptions: a fixup!, squash! or amend! commit and a
+# hand-typed `Merge ` subject fail here, and a revert passes only when it quotes a Conventional
+# header.
 #
 # Installed alongside the other gate scripts:
 #
@@ -99,7 +101,7 @@ count=0
 for sha in $commits; do
   count=$((count + 1))
   git log -1 --format=%B "$sha" >"$msg_file"
-  if ! output=$(bash "$hook" "$msg_file" 2>&1); then
+  if ! output=$(COMMIT_MSG_CI=1 bash "$hook" "$msg_file" 2>&1); then
     failed=1
     printf '\n  ╳ %s  %s\n' "$(git log -1 --format=%h "$sha")" "$(git log -1 --format=%s "$sha")" >&2
     printf '%s\n' "$output" >&2

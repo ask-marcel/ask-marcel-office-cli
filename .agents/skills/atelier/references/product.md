@@ -99,7 +99,7 @@ The most expensive software is the beautifully built kind nobody needed. Every o
 # Go / No-Go: <feature>: decided YYYY-MM-DD
 - [x] >= 10 problem interviews surfaced this pain unprompted   (met: 12)
 - [ ] >= 3 committed paid pilots                               (NOT met: 1)
-Decision: NO-GO. Re-decide by <date>. Owner: <role or team handle> (a person's name in a tracked file is what rule 26 bans).
+Decision: NO-GO. Re-decide by <date>. Owner: <role or team handle>.
 ```
 
 - **Keep validating after launch.** Ship behind a flag, instrument adoption (`references/observability.md`, Watch behaviour), and keep or kill on a measured threshold. "Shipped" is an output; "used" is the outcome. A feature below the bar gets disabled, its reason written down, and its code removed: no zombie features half-live in the product. Killing a plausible idea before it becomes code is a win, not a failure.

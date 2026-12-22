@@ -1,36 +1,36 @@
 {
   "skills": {
     "atelier": {
-      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
-      "computedHash": "dd834c92639f1e918783e3c0718c36693df31cf60f94839c48b42934a16ba57e",
+      "commit": "056f79abdd9ebfab1ab2c1efda5be4e3b76c6c11",
+      "computedHash": "b034f54723131daf312d55e1fe230de0ef73ab8fa254f59ee0d40bf1004c17db",
       "skillPath": "skills/atelier/SKILL.md",
       "source": "vdelacou/atelier",
       "sourceType": "github"
     },
     "atelier-distill": {
-      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
-      "computedHash": "05087c7714e247bad65c455c2fcc473d5eb76705bbad0745e12b508b7bda0add",
+      "commit": "056f79abdd9ebfab1ab2c1efda5be4e3b76c6c11",
+      "computedHash": "13be1575a172a79d5584dadc087f03ae5457969c4d98cf9a2a2980efd6a32a3c",
       "skillPath": "skills/atelier-distill/SKILL.md",
       "source": "vdelacou/atelier",
       "sourceType": "github"
     },
     "atelier-greenfield": {
-      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
-      "computedHash": "9b2306a0b7f76b037ad651ec53dfe0ceffd1db26f0937930f361edead13b0fdd",
+      "commit": "056f79abdd9ebfab1ab2c1efda5be4e3b76c6c11",
+      "computedHash": "614d67b6a68e9b88450e249da6b86db9b4189c29a93daba1dc662b71512c036f",
       "skillPath": "skills/atelier-greenfield/SKILL.md",
       "source": "vdelacou/atelier",
       "sourceType": "github"
     },
     "atelier-grill-me": {
-      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
+      "commit": "056f79abdd9ebfab1ab2c1efda5be4e3b76c6c11",
       "computedHash": "6ff454837e5315b90f42ec97ddc09ee01da0bed63bae8378c9eb21fbdcdea76f",
       "skillPath": "skills/atelier-grill-me/SKILL.md",
       "source": "vdelacou/atelier",
       "sourceType": "github"
     },
     "atelier-review-me": {
-      "commit": "da6491ebc49de2ef0d1dfebf257521348fe5bc40",
-      "computedHash": "ba1635e0976d3664419c9496e174bf187b8d21dff29d7e215b3af38bfff7b754",
+      "commit": "056f79abdd9ebfab1ab2c1efda5be4e3b76c6c11",
+      "computedHash": "a303ce3105faee56edac6773011c44daadb41185055fc32de25619ae252a0925",
       "skillPath": "skills/atelier-review-me/SKILL.md",
       "source": "vdelacou/atelier",
       "sourceType": "github"

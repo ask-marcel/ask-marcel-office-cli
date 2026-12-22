@@ -8,7 +8,8 @@ fails on each finding:
 
   DEFAULT  the default branch is not main;
   RULE     main lacks an active rule of a type the ruleset file lists (host-ruleset.json as
-           shipped: deletion, non_fast_forward, required_linear_history);
+           shipped: deletion, non_fast_forward, required_linear_history), or, with
+           host-ruleset-checks.json copied in its place, does not require a status check it names;
   MERGE    merge commits or squash merges are allowed, rebase merges are not, or a merged head
            branch is not deleted automatically.
 
@@ -98,8 +99,12 @@ class GitHub:
         return {"default": (repo.get("defaultBranchRef") or {}).get("name"), "private": repo.get("isPrivate"),
                 **{rest: repo.get(graphql) for rest, (graphql, _) in MERGE.items()}}
 
-    def rules_on_main(self) -> set:
-        return {rule.get("type") for rule in self._api(f"repos/{self.repo}/rules/branches/main") or []}
+    def rules_on_main(self) -> dict:
+        """Each active rule's type, and the status checks it requires (none for every other type)."""
+        active: dict = {}
+        for rule in self._api(f"repos/{self.repo}/rules/branches/main") or []:
+            active.setdefault(rule.get("type"), set()).update(contexts(rule))
+        return active
 
     def branch_exists(self, branch: str) -> bool:
         try:
@@ -121,11 +126,20 @@ class GitHub:
         """The repository's own rulesets; an organization's cannot be edited from here."""
         return list(self._api(f"repos/{self.repo}/rulesets?includes_parents=false") or [])
 
+    def ruleset(self, ruleset_id: int) -> dict:
+        """One ruleset in full: the list leaves out its bypass actors."""
+        return dict(self._api(f"repos/{self.repo}/rulesets/{ruleset_id}") or {})
+
     def put_ruleset(self, ruleset_id: int, body: dict) -> None:
         self._api("-X", "PUT", f"repos/{self.repo}/rulesets/{ruleset_id}", body=body)
 
     def post_ruleset(self, body: dict) -> None:
         self._api("-X", "POST", f"repos/{self.repo}/rulesets", body=body)
+
+
+def contexts(rule: dict) -> set:
+    """The status checks a required_status_checks rule names."""
+    return {one.get("context") for one in (rule.get("parameters") or {}).get("required_status_checks") or []}
 
 
 def load_ruleset(path: Path) -> dict:
@@ -165,6 +179,19 @@ def check(host: GitHub, ruleset: dict, opt_out: bool) -> tuple[list, list]:
         except HostError as error:
             raise HostError(f"{error}\n  {FREE_PRIVATE}" if seen["private"] else str(error)) from None
         findings += [f"RULE  main has no active {kind} rule" for kind in kinds if kind not in active]
+        # the rule alone is not the promise: one that requires another job lets a red CI merge
+        findings += [f"RULE  main does not require the {name} status check" for rule in ruleset["rules"]
+                     if rule["type"] in active for name in sorted(contexts(rule) - active[rule["type"]])]
+        # A bypass actor holds every rule above as optional (an admin role can force-push main), and
+        # the rules read cannot show one: the ruleset itself is read (until 2026-12-21 never).
+        mine = [own for own in host.rulesets() if own.get("name") == ruleset["name"]]
+        if mine:
+            allowed = len(ruleset.get("bypass_actors") or [])
+            actors = host.ruleset(mine[0]["id"]).get("bypass_actors") or []
+            if len(actors) > allowed:
+                who = ", ".join(f"{a.get('actor_type')} {a.get('actor_id')}" for a in actors)
+                findings.append(f"RULE  the ruleset {ruleset['name']} lets {len(actors)} actor(s) bypass it ({who}), "
+                                f"the file allows {allowed}")
     if opt_out and seen["private"] is not True:
         findings.append("RULE  HOST_RULESET=unavailable on a repository that is not private, which can hold a ruleset")
     for rest, (graphql, wanted) in MERGE.items():
@@ -296,20 +323,21 @@ class FakeGitHub:
     """A repository in memory. Its rules sit on the default branch, as the ruleset targets it."""
 
     def __init__(self, default: str = "main", branches: tuple = ("main",), private: bool = False,
-                 paid: bool = True, rules: tuple = (), merge: dict | None = None, rulesets: tuple = ()) -> None:
+                 paid: bool = True, rules: tuple | dict = (), merge: dict | None = None, rulesets: tuple = ()) -> None:
         self.repo, self.default, self.branches = "acme/widget", default, set(branches)
-        self.private, self.paid, self.rules = private, paid, set(rules)
+        self.private, self.paid = private, paid
+        self.rules = dict(rules) if isinstance(rules, dict) else {kind: set() for kind in rules}
         self.merge = dict(merge if merge is not None else {rest: want for rest, (_, want) in MERGE.items()})
         self.own, self.writes = [dict(own) for own in rulesets], []
 
     def settings(self) -> dict:
         return {"default": self.default, "private": self.private, **self.merge}
 
-    def rules_on_main(self) -> set:
+    def rules_on_main(self) -> dict:
         if self.private and not self.paid:
             raise HostError("gh api repos/acme/widget/rules/branches/main: Upgrade to GitHub Pro or make this "
                             "repository public to enable this feature. (HTTP 403)")
-        return set(self.rules) if self.default == "main" else set()
+        return dict(self.rules) if self.default == "main" else {}
 
     def branch_exists(self, branch: str) -> bool:
         return branch in self.branches
@@ -327,11 +355,14 @@ class FakeGitHub:
         self.merge.update(values)
 
     def rulesets(self) -> list:
-        return list(self.own)
+        return [{"id": own["id"], "name": own["name"]} for own in self.own]
+
+    def ruleset(self, ruleset_id: int) -> dict:
+        return next(dict(own) for own in self.own if own["id"] == ruleset_id)
 
     def put_ruleset(self, ruleset_id: int, body: dict) -> None:
         self.writes.append(f"put {ruleset_id}")
-        self.rules = {rule["type"] for rule in body["rules"]}
+        self.rules = {rule["type"]: contexts(rule) for rule in body["rules"]}
 
     def post_ruleset(self, body: dict) -> None:
         if self.private and not self.paid:
@@ -339,7 +370,7 @@ class FakeGitHub:
                             "repository public to enable this feature. (HTTP 403)")
         self.writes.append("post")
         self.own.append({"id": 7, "name": body["name"]})
-        self.rules = {rule["type"] for rule in body["rules"]}
+        self.rules = {rule["type"]: contexts(rule) for rule in body["rules"]}
 
 
 def selftest() -> int:
@@ -348,7 +379,7 @@ def selftest() -> int:
     kinds = [rule["type"] for rule in ruleset["rules"]]
     good = {rest: want for rest, (_, want) in MERGE.items()}
 
-    def outcome(host: FakeGitHub, opt_out: bool = False, mode: str = "check") -> tuple[int, str]:
+    def outcome(host: FakeGitHub, opt_out: bool = False, mode: str = "check", ruleset: dict = ruleset) -> tuple[int, str]:
         said = io.StringIO()
         with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
             try:
@@ -367,9 +398,25 @@ def selftest() -> int:
     expect("master as the default", outcome(FakeGitHub("master", ("master",), rules=kinds)), 1,
            "DEFAULT  the default branch is master")
     expect("no ruleset", outcome(FakeGitHub()), 1, *(f"no active {kind} rule" for kind in kinds))
+    admin = {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+    expect("a ruleset an admin bypasses", outcome(FakeGitHub(rules=kinds, rulesets=(
+        {"id": 3, "name": "main", "bypass_actors": [admin]},))), 1, "lets 1 actor(s) bypass it (RepositoryRole 5)")
+    expect("the ruleset with no bypass", outcome(FakeGitHub(rules=kinds, rulesets=(
+        {"id": 3, "name": "main", "bypass_actors": []},))), 0, "protected by the ruleset")
     for kind in kinds:
         expect(f"main without {kind}", outcome(FakeGitHub(rules=[k for k in kinds if k != kind])), 1,
                f"no active {kind} rule", absent=tuple(f"no active {k} rule" for k in kinds if k != kind))
+    # The opt-in file that also requires CI (2026-12-22): the rule must name the same job.
+    needs = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "gates"}]}}
+    strict = {**ruleset, "rules": [*ruleset["rules"], needs]}
+    held = {kind: set() for kind in kinds}
+    expect("a required check that is held", outcome(FakeGitHub(rules={**held, needs["type"]: {"gates"}}), ruleset=strict),
+           0, "protected by the ruleset")
+    expect("no required check at all", outcome(FakeGitHub(rules=held), ruleset=strict), 1,
+           "no active required_status_checks rule")
+    expect("another job required instead", outcome(FakeGitHub(rules={**held, needs["type"]: {"lint"}}), ruleset=strict),
+           1, "does not require the gates status check")
+    expect("--apply with the opt-in file", outcome(FakeGitHub(), mode="apply", ruleset=strict), 0, "protected by the ruleset")
     for rest, (graphql, want) in MERGE.items():
         expect(f"{rest} flipped", outcome(FakeGitHub(rules=kinds, merge={**good, rest: not want})), 1,
                f"MERGE  {rest} is {json.dumps(not want)}")
@@ -437,8 +484,11 @@ def selftest() -> int:
         "graphql": '{"data": {"repository": {"defaultBranchRef": {"name": "main"}, "isPrivate": false, '
                    '"rebaseMergeAllowed": true, "squashMergeAllowed": true, "mergeCommitAllowed": true, '
                    '"deleteBranchOnMerge": false}}}',
-        "repos/acme/widget/rules/branches/main": '[{"type": "deletion"}]',
+        "repos/acme/widget/rules/branches/main": '[{"type": "deletion"}, {"type": "required_status_checks", '
+                                                 '"parameters": {"required_status_checks": [{"context": "gates"}]}}]',
         "repos/acme/widget/rulesets?includes_parents=false": '[{"id": 3, "name": "main"}]',
+        "repos/acme/widget/rulesets/3": '{"id": 3, "name": "main", "bypass_actors": '
+                                        '[{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]}',
     }
 
     def stub(cmd: list, input: str | None = None, **_: object) -> subprocess.CompletedProcess:
@@ -456,8 +506,11 @@ def selftest() -> int:
         if seen != {"default": "main", "private": False, **{rest: rest != "delete_branch_on_merge" for rest in MERGE}}:
             failures.append(f"the probe's GraphQL answer read as {seen}")
         findings, _ = check(host, ruleset, False)
-        if len(findings) != 5:
-            failures.append(f"the probe's answer gave {len(findings)} findings, wanted 5: {findings}")
+        if len(findings) != 6:
+            failures.append(f"the probe's answer gave {len(findings)} findings, wanted 6: {findings}")
+        if contexts(needs) != {"gates"} or GitHub("acme/widget").rules_on_main().get(needs["type"]) != {"gates"}:
+            failures.append("the required checks GitHub reports were not read")
+        calls.pop()  # that extra read is not one of the documented calls below
         if host.branch_exists("main"):
             failures.append("a 404 read as a branch that exists")
         try:
@@ -477,6 +530,7 @@ def selftest() -> int:
     sent = [(args[:4] if args[0] == "-X" else args[:1], json.loads(body) if body else None) for args, body in calls]
     wanted = [
         (["graphql"], None), (["graphql"], None), (["repos/acme/widget/rules/branches/main"], None),
+        (["repos/acme/widget/rulesets?includes_parents=false"], None), (["repos/acme/widget/rulesets/3"], None),
         (["repos/acme/widget/branches/main"], None), (["repos/acme/widget/branches/gone"], None),
         (["-X", "PATCH", "repos/acme/widget", "--input"], {"default_branch": "main"}),
         (["-X", "POST", "repos/acme/widget/branches/master/rename", "--input"], {"new_name": "main"}),

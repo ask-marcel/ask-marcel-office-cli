@@ -26,4 +26,20 @@ fi
 # passed it until 2026-09-27, rule 15's zero warnings), and --no-warn-ignored keeps
 # a staged file under an ignored path from failing on ESLint's "File ignored"
 # warning.
-bun x eslint --max-warnings=0 --no-warn-ignored "${files[@]}"
+#
+# The index is what commits, so a file with unstaged edits is linted from its staged content on
+# stdin (until 2026-12-21 the working copy was linted, and a staged violation fixed only on disk
+# passed). Files whose working copy matches the index go in one call, as before.
+clean=() partial=()
+for f in "${files[@]}"; do
+  if git diff --quiet -- "$f"; then clean+=("$f"); else partial+=("$f"); fi
+done
+status=0
+if [ "${#clean[@]}" -gt 0 ]; then
+  bun x eslint --max-warnings=0 --no-warn-ignored "${clean[@]}" || status=1
+fi
+for f in ${partial[@]+"${partial[@]}"}; do
+  echo "  $f: linting the staged content (the working copy has unstaged edits)"
+  git show ":$f" | bun x eslint --max-warnings=0 --no-warn-ignored --stdin --stdin-filename "$f" || status=1
+done
+exit "$status"

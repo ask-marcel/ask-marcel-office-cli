@@ -7,11 +7,17 @@ and holds each class to the same threshold, read from pom.xml. A nested class co
 outer class, the unit pit-changed.sh targets.
 
   python3 scripts/check-pit-score.py             every class in target/pit-reports/mutations.xml
+  python3 scripts/check-pit-score.py --targeted com.x.domain.UserId,...
+                                                 pit-changed.sh's narrowed run: an empty report passes
+                                                 when every targeted class compiled, so a change to a
+                                                 logic-free record or sealed interface is not a red CI
   python3 scripts/check-pit-score.py --selftest  planted reports, no PIT
 
 The pom must ask PIT for XML (outputFormats XML and HTML, references/java-quarkus.md). Exit 0
 passes; 1 is a class below the threshold, or a report or threshold that is missing, unreadable or
-empty, never a pass.
+empty, never a pass. The one exception is --targeted: a narrowed run over classes that all
+compiled (target/classes holds each) and gave PIT nothing to mutate. Until 2026-12-21 a change
+touching only such a class failed CI with no test able to fix it. The full sweep never passes it.
 """
 from __future__ import annotations
 
@@ -22,6 +28,12 @@ from pathlib import Path
 
 REPORT = Path("target/pit-reports/mutations.xml")
 POM = Path("pom.xml")
+CLASSES = Path("target/classes")
+
+
+def uncompiled(targeted: list[str], classes_dir: Path) -> list[str]:
+    """The targeted classes with no .class file: a typo or a stale path, never logic-free code."""
+    return [cls for cls in targeted if not (classes_dir / (cls.replace(".", "/") + ".class")).is_file()]
 
 
 def threshold_of(pom_text: str) -> int | None:
@@ -39,7 +51,8 @@ def scores_of(report_xml: str) -> dict[str, tuple[int, int]]:
     return scores
 
 
-def judge(report_xml: str, pom_text: str) -> tuple[list[str], list[str]]:
+def judge(report_xml: str, pom_text: str, missing: list[str] | None = None) -> tuple[list[str], list[str]]:
+    """missing is None for the full sweep; for a --targeted run, the targeted classes that did not compile."""
     threshold = threshold_of(pom_text)
     if threshold is None:
         return [], ["pom.xml sets no <mutationThreshold>; atelier's is 90"]
@@ -48,6 +61,10 @@ def judge(report_xml: str, pom_text: str) -> tuple[list[str], list[str]]:
     except ET.ParseError as error:
         return [], [f"{REPORT} is not XML ({error})"]
     if not scores:
+        if missing == []:
+            return ["  every targeted class compiled and holds nothing to mutate (no logic)"], []
+        if missing:
+            return [], [f"{REPORT} holds no mutation and these targeted classes never compiled: {', '.join(missing)}"]
         return [], [f"{REPORT} holds no mutation: the run mutated nothing"]
     lines, failures = [], []
     for cls, (detected, total) in sorted(scores.items()):
@@ -58,11 +75,19 @@ def judge(report_xml: str, pom_text: str) -> tuple[list[str], list[str]]:
     return lines, failures
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
     if not REPORT.is_file() or not POM.is_file():
         print(f"pit-score: needs {REPORT} and {POM}; the pom must ask PIT for XML and the run must have finished", file=sys.stderr)
         return 1
-    lines, failures = judge(REPORT.read_text(encoding="utf-8"), POM.read_text(encoding="utf-8"))
+    missing = None
+    if "--targeted" in argv:
+        at = argv.index("--targeted")
+        targeted = [c for c in (argv[at + 1] if at + 1 < len(argv) else "").split(",") if c and "$" not in c]
+        if not targeted:
+            print("pit-score: --targeted needs the comma-separated classes the run targeted", file=sys.stderr)
+            return 1
+        missing = uncompiled(targeted, CLASSES)
+    lines, failures = judge(REPORT.read_text(encoding="utf-8"), POM.read_text(encoding="utf-8"), missing)
     print("pit-score: per-class scores")
     print("\n".join(lines))
     if not failures:
@@ -88,6 +113,10 @@ def selftest() -> int:
         (judge(report, pom)[1] == ["app.domain.Weak  score=33.33  required=90"],
          f"a weak class beside a strong one (the run totals 82.61) gave {judge(report, pom)[1]}, not Weak alone, nested folded in"),
         (judge("<mutations/>", pom)[1][0].endswith("mutated nothing"), "an empty report passed"),
+        (judge("<mutations/>", pom, [])[1] == [], "a narrowed run over compiled logic-free classes failed"),
+        ("never compiled: app.domain.Typo" in (judge("<mutations/>", pom, ["app.domain.Typo"])[1] or [""])[0],
+         "a narrowed run over a class that never compiled passed"),
+        (judge(report, pom, [])[1] == ["app.domain.Weak  score=33.33  required=90"], "a narrowed run let a weak class pass"),
         (judge(report, "<project/>")[1][0].startswith("pom.xml sets no"), "a pom with no threshold passed"),
         (judge("<mutations>", pom)[1][0].endswith(")") and "not XML" in judge("<mutations>", pom)[1][0], "a truncated report passed"),
     ]
@@ -97,9 +126,10 @@ def selftest() -> int:
     if failed:
         return 1
     print("pit-score: selftest OK: a weak class fails beside a strong one at the line, a nested class counts "
-          "toward its outer one, an empty report, a pom with no threshold and a truncated report fail")
+          "toward its outer one, an empty report, a pom with no threshold and a truncated report fail; a narrowed "
+          "run passes an empty report only when every targeted class compiled, and still fails a weak class")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(selftest() if "--selftest" in sys.argv[1:] else main())
+    sys.exit(selftest() if "--selftest" in sys.argv[1:] else main(sys.argv[1:]))

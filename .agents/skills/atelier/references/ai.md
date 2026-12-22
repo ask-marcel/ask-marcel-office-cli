@@ -54,8 +54,17 @@ const minScoreFrom = (argv: ReadonlyArray<string>): number => {
   return at === -1 ? 0.9 : Number(argv[at + 1]);
 };
 
-const run = async (): Promise<void> => {
+// The exit code: 0 at or above the bar, 1 below it or with no case to judge, 2 for a bar that is no bar.
+const run = async (bar: number): Promise<number> => {
+  if (!(bar > 0 && bar <= 1)) {
+    console.error(`--min-score must be above 0 and at most 1, got ${bar}`); // NaN lands here too
+    return 2;
+  }
   const { cases } = (await Bun.file('evals/summarize-thread/cases.json').json()) as { cases: ReadonlyArray<EvalCase> };
+  if (cases.length === 0) {
+    console.error('no eval case, so nothing was judged');
+    return 1;
+  }
   const summarize = createSummarizer(readConfig()); // the real adapter, the pinned model
   let passed = 0;
   for (const c of cases) {
@@ -63,12 +72,14 @@ const run = async (): Promise<void> => {
     if (result.ok && passes(result.value, c.expect)) passed += 1;
   }
   const score = passed / cases.length;
-  console.log(`score ${score.toFixed(2)} over ${cases.length} cases, bar ${minScoreFrom(Bun.argv)}`);
-  if (score < minScoreFrom(Bun.argv)) process.exitCode = 1;
+  console.log(`score ${score.toFixed(2)} over ${cases.length} cases, bar ${bar}`);
+  return score >= bar ? 0 : 1;
 };
+
+process.exitCode = await run(minScoreFrom(Bun.argv));
 ```
 
-(`console.log` is allowed here: a script, not production code, per rule 4.) The CI job runs it on the paths that can change the answer:
+The runner fails closed: a missing or misspelled bar reads as `NaN`, and `score < NaN` is false, so a runner that only tests `score < bar` passes everything. (`console.log` is allowed here: a script, not production code, per rule 4.) The CI job runs it on the paths that can change the answer:
 
 ```yaml
 on:

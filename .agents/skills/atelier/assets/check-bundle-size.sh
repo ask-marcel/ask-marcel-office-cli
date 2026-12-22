@@ -4,11 +4,11 @@
 # it a number the pipeline enforces, not an adjective nobody measures. Fail the
 # build when the built JS crosses its gzipped ceiling.
 #
-# Point it at the built output directory (a Next static export's `out/`, a
+# Point it at the built client output (a Next package's `.next/static/chunks`, a
 # bundler's `dist/`) and a budget in gzipped KB. Measure on the shipped bundle,
 # and treat a bump as a deliberate, reviewed change, not a silent drift.
 #
-#   BUDGET_KB=180 bash scripts/check-bundle-size.sh out
+#   BUDGET_KB=180 bash scripts/check-bundle-size.sh packages/<app>/.next/static/chunks
 #
 set -euo pipefail
 

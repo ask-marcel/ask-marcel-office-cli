@@ -57,14 +57,21 @@ Missing owner context returns **nothing**: not everything, and not a 500 that hi
 // BAD: undefined falls through to an unscoped query
 const invoicesFor = (orgId?: string) => (orgId ? scoped(orgId) : db.select().from(invoices));
 
-// GOOD: no owner means no data
-export const invoicesFor = (orgId: OrgId | undefined): Promise<Invoice[]> => {
-  if (!orgId) return Promise.resolve([]);
-  return db.select().from(invoices).where(eq(invoices.orgId, orgId));
-};
+// GOOD: an injected adapter (src/infra); no owner means no data, and a failed read is an Err (rule 16).
+// The pool behind db sets a statement timeout, the deadline of rule 29.
+export const createInvoiceReader = (db: Db): InvoiceReader => ({
+  forOwner: async (orgId) => {
+    if (!orgId) return ok([]);
+    try {
+      return ok(await db.select().from(invoices).where(eq(invoices.orgId, orgId)));
+    } catch (error) {
+      return err({ kind: 'read-failed', message: formatError(error) });
+    }
+  },
+});
 ```
 
-The branded `OrgId` makes the closed default structural: an unscoped read does not typecheck.
+The branded `OrgId` stops a raw string from the request reaching the query. It does not stop a query that forgets its `where`: no type sees that, which is why the policy (section 2) and the cross-tenant test (section 5) exist.
 
 ## 4. Shrink the blast radius
 
@@ -140,7 +147,7 @@ The in-memory fakes in `src/test-helpers/` must model the boundary, or use-case 
 
 ## Executable tripwire
 
-`assets/check-isolation-tests.sh` refuses a newly staged route/resource file with no test named for it (the route's basename in the test's filename, `invoices.test.ts` for `invoices.ts`, `InvoiceResourceTest.java` for `InvoiceResource.java`) that asserts a 404 inside a test block, comments excluded (globs configurable at the top of the script; `*public*`/`*health*`/`*to-response*` paths exempt by convention, the last because a response mapper is a presenter, not a route). It is deliberately the weakest of the five guards: it proves a named cross-tenant test asserts a 404 somewhere, not that it asserts the right thing. The per-endpoint test above remains the contract; the wire just refuses the common failure of landing a route with no isolation test at all.
+`assets/check-isolation-tests.sh` refuses a newly staged route/resource file with no test beside it (in the route's directory, or a Java module's mirrored test package) named for it (the route's whole basename in the test's filename, `invoices.test.ts` for `invoices.ts`, `InvoiceResourceTest.java` for `InvoiceResource.java`) that asserts a 404 inside a test block, comments excluded (globs configurable at the top of the script; `*public*`/`*health*`/`*to-response*` paths exempt by convention, the last because a response mapper is a presenter, not a route). `src/infra/http/server.ts` is not exempt: in the server archetype it holds the route table (`references/architecture.md`, Inbound HTTP), so its cross-tenant test is `server.test.ts`. Wiring that defines no route belongs in `src/main.ts` or `src/composition/`, which the guard does not read. It is deliberately the weakest of the five guards: it proves a named cross-tenant test asserts a 404 somewhere, not that it asserts the right thing. The per-endpoint test above remains the contract; the wire just refuses the common failure of landing a route with no isolation test at all.
 
 ## Review checklist (changes in a multi-user code path)
 

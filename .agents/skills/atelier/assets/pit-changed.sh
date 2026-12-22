@@ -94,4 +94,6 @@ echo "pit-changed: targeting ${count} class(es): ${classes}"
 
 # PIT's mutationThreshold judges the whole run's score, so a weak class passes beside strong ones
 # (2026-10-23). The per-class gate holds each targeted class to the same threshold.
-python3 scripts/check-pit-score.py
+# --targeted: a change to logic-free classes only (a record, a sealed interface) gives PIT nothing to
+# mutate, which passes when each targeted class compiled (failed CI with no fix until 2026-12-21).
+python3 scripts/check-pit-score.py --targeted "$(echo "$files" | sed -e 's|^src/main/java/||' -e 's|\.java$||' -e 's|/|.|g' | paste -sd, -)"
