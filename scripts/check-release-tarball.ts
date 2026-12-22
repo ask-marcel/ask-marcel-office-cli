@@ -32,7 +32,7 @@ import type { Manifest } from './facade-bundle.ts';
 import { FACADE, PACKAGES, ROOT, readManifest } from './facade-bundle.ts';
 import { sourceOf } from './package-targets.ts';
 import { INSIDE, buildReleaseTarball, bundleFiles, dirtyFiles, isRegistryRange, releaseFiles, releaseManifest } from './release-tarball.ts';
-import { NOTICES, bundledFolders, bundlerFolders, noticeProblems, readLibraries } from './third-party-notices.ts';
+import { NOTICES, bundledFolders, bundlerFolders, libraryFolders, noticeProblems, readLibraries, unknownPrebuilt } from './third-party-notices.ts';
 
 const TOOLS: Readonly<Record<string, ReadonlyArray<string>>> = {
   auth: ['login', 'status'],
@@ -224,11 +224,13 @@ const listedByBundler = async (file: string): Promise<ReadonlyArray<string>> => 
 const licenseProblems = async (tarball: string, files: ReadonlyArray<string>): Promise<ReadonlyArray<string>> => {
   const read = (file: string): string => run(['tar', '-xzOf', tarball, `package/${file}`], tmpdir(), isolatedEnv(tmpdir())).stdout;
   const bundles = bundleFiles(files);
-  const folders = bundledFolders(bundles.map(read));
+  const texts = bundles.map(read);
+  const folders = bundledFolders(texts);
   const listed = (await Promise.all(bundles.map(listedByBundler))).flat();
   return [
     ...listed.filter((folder) => !folders.includes(folder)).map((folder) => `the bundler puts ${folder} in a bundle, and the bundle does not name it`),
-    ...noticeProblems(files.includes(NOTICES) ? read(NOTICES) : undefined, await readLibraries(folders)),
+    ...unknownPrebuilt(texts).map((folder) => `${folder} has a pre-built file: look which libraries are inside it, and add them to PREBUILT (scripts/third-party-notices.ts)`),
+    ...noticeProblems(files.includes(NOTICES) ? read(NOTICES) : undefined, await readLibraries(libraryFolders(texts))),
   ];
 };
 

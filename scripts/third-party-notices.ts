@@ -12,14 +12,26 @@
  * the bundler itself reports (`bundlerFolders`), so a Bun that stops writing
  * these lines fails the check instead of emptying the file.
  *
+ * Some libraries publish one file that a bundler wrote, with the code of other
+ * libraries in it. No line names these, so PREBUILT lists them by hand, and a
+ * file of that kind that PREBUILT does not know is a problem of the check.
+ *
  * A library that npm installs next to the package brings its own license.
  */
 
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ROOT } from './facade-bundle.ts';
 
 export const NOTICES = 'THIRD-PARTY-NOTICES';
+
+// What a pre-built file of a library holds: each entry is the way through the dependencies to one library.
+export const PREBUILT: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string>>>> = {
+  'node_modules/@so-ric/colorspace': [['color'], ['color', 'color-string'], ['color', 'color-convert'], ['color', 'color-string', 'color-name'], ['text-hex']],
+};
+
+// A helper that rollup or webpack writes in a file.
+const BUNDLER_HELPER = /getDefaultExportFromCjs|__webpack_(?:require|modules)__/;
 
 export type Library = { readonly name: string; readonly version: string; readonly license: string; readonly text: string };
 
@@ -34,6 +46,29 @@ const sorted = (folders: ReadonlyArray<string>): ReadonlyArray<string> => [...ne
 // The library folders (`node_modules/<name>`) that the text of the bundles names.
 export const bundledFolders = (bundles: ReadonlyArray<string>): ReadonlyArray<string> =>
   sorted(bundles.flatMap((bundle) => [...bundle.matchAll(MODULE_LINE)].flatMap((line) => folderOf(line[1] ?? ''))));
+
+// Where Node finds `name` for the code of `from`: in its own node_modules, or in one above it.
+const resolveFrom = (from: string, name: string): string => {
+  const own = join(from, 'node_modules', name);
+  if (existsSync(join(ROOT, own))) return own;
+  if (from === '.') throw new Error(`third-party-notices: ${name} is in a pre-built file, and it is not installed`);
+  return resolveFrom(dirname(from), name);
+};
+
+const prebuiltFolders = (folder: string): ReadonlyArray<string> => (PREBUILT[folder] ?? []).map((names) => names.reduce(resolveFrom, folder));
+
+// Every library whose code is in the bundles: the ones they name, and the ones inside a pre-built file.
+export const libraryFolders = (bundles: ReadonlyArray<string>): ReadonlyArray<string> =>
+  sorted(bundledFolders(bundles).flatMap((folder) => [folder, ...prebuiltFolders(folder)]));
+
+// The libraries with a pre-built file that PREBUILT does not know.
+export const unknownPrebuilt = (bundles: ReadonlyArray<string>): ReadonlyArray<string> =>
+  sorted(
+    bundles
+      .flatMap((bundle) => bundle.split(/^\/\/ (?=.*node_modules\/)/m).slice(1))
+      .filter((part) => BUNDLER_HELPER.test(part))
+      .flatMap((part) => folderOf(part.split('\n')[0] ?? ''))
+  ).filter((folder) => PREBUILT[folder] === undefined);
 
 type Output = { readonly inputs: Readonly<Record<string, { readonly bytesInOutput: number }>> };
 
@@ -89,7 +124,7 @@ export const noticeProblems = (notices: string | undefined, libraries: ReadonlyA
   });
 };
 
-const selftest = (): number => {
+const selftest = async (): Promise<number> => {
   const one: Library = { name: 'one', version: '1.0.0', license: 'MIT', text: 'Copyright one' };
   const two: Library = { name: '@x/two', version: '2.0.0', license: 'ISC', text: 'Copyright two' };
   const throws = (libraries: ReadonlyArray<Library>): boolean => {
@@ -100,6 +135,9 @@ const selftest = (): number => {
     }
   };
   const bundle = '// ../node_modules/one/a.js\nx\n// ../node_modules/one/b.js\n// ../node_modules/one/node_modules/@x/two/i.js\n// src/main.ts\n';
+  const prebuilt = (name: string): string => `// ../node_modules/${name}/dist/index.cjs.js\nfunction getDefaultExportFromCjs(x) {}\n`;
+  const colorspace = libraryFolders([prebuilt('@so-ric/colorspace')]);
+  const inside = await readLibraries(colorspace);
   const cases: ReadonlyArray<readonly [string, boolean]> = [
     ['a bundle names each library folder one time', JSON.stringify(bundledFolders([bundle, bundle])) === JSON.stringify(['node_modules/one', 'node_modules/one/node_modules/@x/two'])],
     ['the notices of the libraries have no problem', noticeProblems(noticesOf([one, two]), [one, two]).length === 0],
@@ -108,6 +146,12 @@ const selftest = (): number => {
     ['another version is a problem', noticeProblems(noticesOf([one]), [{ ...one, version: '1.0.1' }]).length === 1],
     ['a library with no license text is a problem', noticeProblems(noticesOf([one]), [one, { ...two, text: '' }]).length === 1],
     ['no library at all is a problem', noticeProblems(noticesOf([]), []).length === 1],
+    ['a pre-built file brings the libraries inside it', colorspace.length === 6],
+    ...['color', 'color-string', 'color-convert', 'color-name', 'text-hex'].map(
+      (name) => [`${name} inside @so-ric/colorspace is a problem when it is absent`, noticeProblems(noticesOf(inside.filter((library) => library.name !== name)), inside).length === 1] as const
+    ),
+    ['a pre-built file that is not known is a problem', unknownPrebuilt([`${prebuilt('one')}// ../node_modules/two/a.js\n`]).join(' ') === 'node_modules/one'],
+    ['a pre-built file that is known is no problem', unknownPrebuilt([prebuilt('@so-ric/colorspace')]).length === 0],
     ['the build stops at a library with no license text', throws([one, { ...two, text: '' }])],
   ];
   const failed = cases.filter(([, ok]) => !ok);
@@ -116,4 +160,4 @@ const selftest = (): number => {
   return failed.length === 0 ? 0 : 1;
 };
 
-if (import.meta.main) process.exit(selftest());
+if (import.meta.main) process.exit(await selftest());

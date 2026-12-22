@@ -34,7 +34,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Manifest } from './facade-bundle.ts';
 import { FACADE, PACKAGES, ROOT, bundleManifest, packFolder, readManifest } from './facade-bundle.ts';
-import { NOTICES, bundledFolders, noticesOf, readLibraries } from './third-party-notices.ts';
+import { NOTICES, libraryFolders, noticesOf, readLibraries } from './third-party-notices.ts';
 
 // Where the files of the facade look first for a package.
 export const INSIDE = 'dist/node_modules';
@@ -141,7 +141,7 @@ export const buildReleaseTarball = async (outDir: string): Promise<string> => {
     }
     for (const name of vendoredNames(packages)) copyInto(join(ROOT, 'node_modules', name), join(target, INSIDE, name), vendoredFiles(name));
     const bundles = await Promise.all(bundleFiles(releaseFiles(packages)).map((file) => Bun.file(join(target, file)).text()));
-    await Bun.write(join(target, NOTICES), noticesOf(await readLibraries(bundledFolders(bundles))));
+    await Bun.write(join(target, NOTICES), noticesOf(await readLibraries(libraryFolders(bundles))));
     const facade = await readManifest(FACADE);
     await Bun.write(join(target, 'package.json'), `${JSON.stringify(releaseManifest(facade, packages), null, 2)}\n`);
     const name = tarballName(facade);
