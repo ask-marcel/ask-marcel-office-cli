@@ -86,7 +86,7 @@ describe('the CLI of a package with no Graph command', () => {
   });
 
   it('sends a caller of a read command to the read package', async () => {
-    expect(await run(['list-drives'])).toContain('`list-drives` lives in @ask-marcel/office-read: install it and run `widget-cli list-drives`.');
+    expect(await run(['list-drives'])).toContain('`list-drives` lives in @ask-marcel/office-read: install ask-marcel-office-cli and run `widget-cli list-drives`.');
   });
 
   it('offers the closest lifecycle command for a mistyped one', async () => {

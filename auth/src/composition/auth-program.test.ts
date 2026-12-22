@@ -53,7 +53,7 @@ describe('the CLI of the auth package', () => {
   });
 
   it('sends a caller of list-drives to the read package', async () => {
-    expect(await run(['list-drives'])).toContain('`list-drives` lives in @ask-marcel/office-read: install it and run `ask-marcel-office-read list-drives`.');
+    expect(await run(['list-drives'])).toContain('`list-drives` lives in @ask-marcel/office-read: install ask-marcel-office-cli and run `ask-marcel-office-read list-drives`.');
   });
 
   it('names the auth bin in the report of status', async () => {
