@@ -10,7 +10,8 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 - An answer with a new refresh token and an access token that is null or no text
   was refused before the new refresh token was saved. It is now saved first.
-- A lifetime that is written as text (`"3600"`) is now read as a number.
+- A lifetime that is written as text (`"3600"`) is now read as a number. One that
+  is no number no longer costs the new refresh token.
 - An empty refresh token in a good basic answer took the place of the good one.
 
 ## 1.0.0

@@ -96,7 +96,6 @@ describe('a token endpoint that answers 200 with something other than a token', 
       '[]',
       JSON.stringify(LEAKED),
       JSON.stringify({ access_token: 42 }),
-      JSON.stringify({ access_token: minted, expires_in: 'soon', refresh_token: LEAKED }),
       JSON.stringify({ access_token: minted, expires_in: 3600, refresh_token: 7 }),
       JSON.stringify({ access_token: minted, expires_in: 3600, refresh_token: null }),
     ];

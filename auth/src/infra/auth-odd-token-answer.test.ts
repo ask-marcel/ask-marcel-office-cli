@@ -72,6 +72,21 @@ describe('an odd answer of the token endpoint', () => {
     expect(Math.abs(Number(cache()['expires_on']) - now() - 3600)).toBeLessThan(5);
   });
 
+  it('keeps the new refresh token, and gives the access token no lifetime, when the lifetime is no number', async () => {
+    for (const lifetime of ['soon', null]) {
+      const minted = graphToken();
+      const { ladder, cache } = answering({ access_token: minted, expires_in: lifetime, refresh_token: 'rotated' });
+      expect(await ladder.getAccessToken()).toMatchObject({ ok: true, value: minted });
+      expect(cache()['refresh_token']).toBe('rotated');
+      expect(Number(cache()['expires_on'])).toBeLessThanOrEqual(now());
+    }
+  });
+
+  it('refuses a lifetime that is no number when there is no new refresh token to keep', async () => {
+    const { ladder } = answering({ access_token: graphToken(), expires_in: 'soon' });
+    expect(await ladder.getGuestAccessToken(PARTNER)).toMatchObject({ ok: false, error: { message: expect.stringContaining('its answer is not a token response') } });
+  });
+
   it('still refuses an answer with no new refresh token and an access token that is no text', async () => {
     const { ladder } = answering({ access_token: null, expires_in: 3600 });
     expect(await ladder.getGuestAccessToken(PARTNER)).toMatchObject({ ok: false, error: { message: expect.stringContaining('its answer is not a token response') } });
