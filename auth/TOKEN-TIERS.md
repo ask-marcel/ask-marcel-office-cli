@@ -166,7 +166,8 @@ window (`silent` in `SignInCaptureOptions`):
 - The page URL is read only at the limit. A page of the Microsoft sign-in then
   waits for a person. A page of another host does so only after an answer of the
   Microsoft sign-in: it is the page of the organization. Without that answer it can
-  be the page of a hotel network. Before the limit the URL proves nothing, because a
+  be the page of a hotel network. A page of another host is still not certain, so
+  the first one gives a shorter pause. Before the limit the URL proves nothing, because a
   silent sign-in goes through the same hosts.
 - A page that does not load ends the capture at once.
 - The window is visible, for the reason in "The captures". A window outside the

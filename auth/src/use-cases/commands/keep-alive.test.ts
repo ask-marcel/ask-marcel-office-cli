@@ -150,3 +150,66 @@ describe('the pause after a failed try', () => {
     expect(auth.windows()).toBe(1);
   });
 });
+
+describe('a second process that starts while the window of the first one is open', () => {
+  const failedTry: SilentTry = { secondsAgo: 5, needsPerson: false, failures: 1, started: false, doubtful: false };
+  const openWindow: SilentTry = { ...failedTry, started: true };
+
+  it('waits for its turn, and does not say that the last try failed', async () => {
+    const silentSignIn = async (): ReturnType<KeepAlive['signInSilently']> => ok(undefined);
+    const auth = signedIn({ endsInSeconds: HOUR, lastTry: openWindow, tryAtItsTurn: { ...failedTry, secondsAgo: 60 * 60 }, silentSignIn });
+    expect((await execute(auth)).ok).toBe(true);
+  });
+
+  it('opens no window when the first one was killed: its record still says that it started', async () => {
+    const auth = signedIn({ endsInSeconds: HOUR, lastTry: openWindow });
+    expect(await execute(auth)).toMatchObject({ ok: false, error: { code: 'sign_in_not_renewed' } });
+    expect(auth.windows()).toBe(0);
+  });
+
+  it('opens one 15 minutes after the first one was killed', async () => {
+    const auth = signedIn({ endsInSeconds: HOUR, lastTry: { ...openWindow, secondsAgo: 15 * 60 } });
+    expect((await execute(auth)).ok).toBe(true);
+    expect(auth.windows()).toBe(1);
+  });
+});
+
+describe('a run with no network', () => {
+  it.each([
+    ['ends soon', { endsInSeconds: HOUR }],
+    ['ended', { endsInSeconds: -1 }],
+    ['has no refresh token', { endsInSeconds: 20 * HOUR, refreshTokenCached: false }],
+  ] satisfies ReadonlyArray<[string, Situation]>)('opens no window when the session %s', async (_name, situation) => {
+    const auth = signedIn({ ...situation, offline: true });
+    expect(await execute(auth)).toMatchObject({ ok: false, error: { code: 'sign_in_not_renewed', message: expect.stringContaining('could not be reached') } });
+    expect(auth.windows()).toBe(0);
+  });
+});
+
+describe('the pause after a page that is not of Microsoft', () => {
+  // The try was made when the session had `leftAtTry` seconds to live.
+  const after = (secondsAgo: number, leftAtTry: number, doubtful = true): Situation => ({
+    endsInSeconds: leftAtTry - secondsAgo,
+    lastTry: { secondsAgo, needsPerson: true, failures: 1, started: false, doubtful },
+  });
+
+  it.each([
+    ['half of the time that was left is over', after(HOUR, 2 * HOUR), 1],
+    ['less than half of that time is over', after(HOUR - 1, 2 * HOUR), 0],
+    ['6 hours are over, and much time was left', after(6 * HOUR, 20 * HOUR), 1],
+    ['less than 6 hours are over, and much time was left', after(6 * HOUR - 1, 14 * HOUR), 0],
+    ['the page was the one of Microsoft', after(HOUR, 2 * HOUR, false), 0],
+    ['the session had ended before the try', after(HOUR, -1), 0],
+  ])('when %s', async (_name, situation, windows) => {
+    const refreshBasic = async (): Promise<Result<never, AuthError>> => failure('not_authenticated');
+    const auth = signedIn({ ...situation, refreshBasic });
+    await execute(auth);
+    expect(auth.windows()).toBe(windows);
+  });
+
+  it('stays 6 hours when the end of the session is not known', async () => {
+    const auth = signedIn({ lastTry: { secondsAgo: 5 * HOUR, needsPerson: true, failures: 1, started: false, doubtful: true } });
+    await execute(auth);
+    expect(auth.windows()).toBe(0);
+  });
+});
