@@ -18,8 +18,10 @@
  *      compiled program cannot hold it: a browser sign-in needs an install, not
  *      this program;
  *   4. scripts/facade-bundle.ts, which packs the facade into the same folder;
- *   5. only now, the programs and the tarball move to <out-dir>, so a failed
- *      run leaves the old ones there and never a mix;
+ *   5. only now, the programs and the tarball move to <out-dir>, one after
+ *      another, so a build or a check that fails leaves the old ones there. A
+ *      move that fails (Windows does not replace a program that runs now) can
+ *      leave new and old files together: stop the program and run again;
  *   6. with --global, `bun add -g` of the tarball.
  *
  * The first step that fails ends the run. The last line gives the number of
@@ -47,6 +49,7 @@ type Step = {
   readonly prints?: string;
   readonly moves?: Move;
 };
+type Complain = (line: string) => void;
 type Runner = (step: Step) => Outcome;
 type Program = {
   readonly folder: string;
@@ -131,21 +134,22 @@ const isolated = (home: string): Record<string, string> => ({
 });
 
 // A rename in one folder tree replaces a program that runs now on Linux and macOS.
-// Windows refuses it: then the step fails and says so.
-const moveAll = ({ from, to }: Move): Outcome => {
+// Windows refuses it: then the step fails and says so, and the files that moved
+// before it stay.
+const moveAll = ({ from, to }: Move, complain: Complain): Outcome => {
   try {
     for (const file of readdirSync(from)) renameSync(join(from, file), join(to, file));
     return { exitCode: 0, stdout: '' };
   } catch (e) {
-    console.error(`deploy-local: ${e instanceof Error ? e.message : String(e)}`);
+    complain(`deploy-local: ${e instanceof Error ? e.message : String(e)}`);
     return { exitCode: 1, stdout: '' };
   }
 };
 
 const spawnIn =
-  (home: string): Runner =>
+  (home: string, complain: Complain = (line) => console.error(line)): Runner =>
   (step) => {
-    if (step.moves !== undefined) return moveAll(step.moves);
+    if (step.moves !== undefined) return moveAll(step.moves, complain);
     const own = step.prints !== undefined;
     const proc = Bun.spawnSync([...step.cmd], {
       cwd: step.cwd,
@@ -176,10 +180,11 @@ const movesTogether = (): boolean => {
     writeFileSync(join(from, 'write'), 'new');
     const step = { name: 'move', cmd: [], cwd: to, moves: { from, to } };
     const missing = { ...step, moves: { from: join(to, 'absent'), to } };
-    const run = spawnIn(to);
+    const complaints: string[] = [];
+    const run = spawnIn(to, (line) => complaints.push(line));
     if (!passed(step, run(step))) return false;
     const texts = ['read', 'write'].map((file) => readFileSync(join(to, file), 'utf8'));
-    return texts.join() === 'new,new' && run(missing).exitCode === 1;
+    return texts.join() === 'new,new' && run(missing).exitCode === 1 && complaints.length === 1;
   } finally {
     rmSync(to, { recursive: true, force: true });
   }
