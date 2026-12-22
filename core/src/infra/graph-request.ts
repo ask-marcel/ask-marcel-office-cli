@@ -174,9 +174,12 @@ const fallbackMessage = (message: string | undefined, res: Response, url: string
   return synthesizeEmptyBodyMessage(res.status, url);
 };
 
+// A body can be the JSON `null`, which has no error to read.
+const errorBodyOf = async (res: Response): Promise<GraphErrorBody> => ((await res.json().catch(emptyOnJsonFailure)) ?? {}) as GraphErrorBody;
+
 const apiErrorFrom = async (res: Response, fallbackUrl: string): Promise<GraphError> => {
   const retry = retryField(res);
-  const errBody = (await res.json().catch(emptyOnJsonFailure)) as GraphErrorBody;
+  const errBody = await errorBodyOf(res);
   const tag = errorTag(errBody);
   const message = errBody.error?.message;
   // surface the Graph error code as a structured field

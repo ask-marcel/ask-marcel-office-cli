@@ -103,8 +103,17 @@ describe('a read of a SharePoint host with a SharePoint token', () => {
   });
 
   it('drops a code that is not one word, so a sentence of SharePoint never passes as a code', async () => {
-    const result = await read(answering([], refusal(500, `-1, ${SECRET}`)), minting([]));
-    expect(result).toEqual(err({ type: 'api_error', status: 500, message: `SharePoint answered HTTP 500 to GET ${LIST}` }));
+    for (const code of [`-1, ${SECRET}`, `accessDenied ${SECRET}`, 'a'.repeat(65)]) {
+      const result = await read(answering([], refusal(500, code)), minting([]));
+      expect(result).toEqual(err({ type: 'api_error', status: 500, message: `SharePoint answered HTTP 500 to GET ${LIST}` }));
+    }
+  });
+
+  it('keeps the status of a refusal whose body is JSON but not an object', async () => {
+    for (const body of ['null', '"no"', '7']) {
+      const result = await read(answering([], new Response(body, { status: 403 })), minting([]));
+      expect(result).toEqual(err({ type: 'api_error', status: 403, message: `SharePoint answered HTTP 403 to GET ${LIST}` }));
+    }
   });
 
   it('refuses a redirect and does not give its address, which can hold a download secret', async () => {
