@@ -7,7 +7,9 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 // the cause tells the caller why, and `aadsts` is the code that Entra gave.
 // `refused`: Entra refused the refresh token for another reason. A failure with no
 // cause says nothing about the session: no network, or a service that is down.
-type AuthFailureCause = 'session_ended' | 'refused';
+// `doubtful_page`: a silent sign-in ended on a page that is not of Microsoft, so
+// it is only likely that a person is needed.
+type AuthFailureCause = 'session_ended' | 'refused' | 'doubtful_page';
 
 type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: AuthFailureCause; aadsts?: string } | { type: 'auth_cancelled' };
 
@@ -33,7 +35,17 @@ type SessionEnd = { readonly endsAt: string; readonly endsInSeconds: number };
 
 // The last silent sign-in that gave no new session, and how many failed in a row.
 // A new session removes it.
-type SilentTry = { readonly secondsAgo: number; readonly needsPerson: boolean; readonly failures: number };
+// `started`: its window is still open, or its process was killed. `doubtful`: the
+// first page that asked for a person was not of Microsoft.
+type SilentTry = { readonly secondsAgo: number; readonly needsPerson: boolean; readonly failures: number; readonly started: boolean; readonly doubtful: boolean };
+
+// What a silent sign-in needs when its turn comes. `judged`: the session that was
+// too close to its end, so another end means that another process renewed it.
+// `pauseAfter` gives the error of a pause, or undefined when a window may open.
+type SilentRequest = {
+  readonly judged: SessionEnd | undefined;
+  readonly pauseAfter: (last: SilentTry | undefined) => Result<never, AuthError> | undefined;
+};
 
 /** What `login --keep-alive` needs from the sign-in session, besides its report. */
 type KeepAlive = {
@@ -42,7 +54,9 @@ type KeepAlive = {
   readonly refreshBasic: () => Promise<Result<AccessToken, AuthError>>;
   readonly lastFailedTry: () => Promise<SilentTry | undefined>;
   // One short browser capture with the cookies kept, that waits for no person.
-  readonly signInSilently: () => Promise<Result<void, AuthError>>;
+  readonly signInSilently: (request: SilentRequest) => Promise<Result<void, AuthError>>;
+  // False with no network, or when a page of another network answers.
+  readonly canReachMicrosoft: () => Promise<boolean>;
 };
 
 /**
@@ -68,4 +82,4 @@ type AuthSession = {
 };
 
 export { BROWSER_LAUNCH_TIMEOUT_CODE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE };
-export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, KeepAlive, SessionEnd, SilentTry };
+export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, KeepAlive, SessionEnd, SilentRequest, SilentTry };

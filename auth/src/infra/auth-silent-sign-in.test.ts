@@ -9,7 +9,7 @@ import type { FileSystemFake } from '@ask-marcel/office-core/test-helpers/filesy
 import { unsignedJwt } from '@ask-marcel/office-core/test-helpers/jwt.ts';
 import { createLoggerFake } from '@ask-marcel/office-core/test-helpers/logger-fake.ts';
 import { execute } from '../use-cases/commands/keep-alive.ts';
-import type { KeepAlive } from '../use-cases/ports/auth-session.ts';
+import type { KeepAlive, SessionEnd, SilentRequest } from '../use-cases/ports/auth-session.ts';
 import type { AuthLadder, FetchFn } from './auth.ts';
 import { createAuthManagerFromApi } from './auth-browser.ts';
 import type { BothTokensResult, BrowserAuth, SignInCaptureOptions } from './browser-auth.ts';
@@ -60,8 +60,15 @@ const cached = async (fs: FileSystemFake): Promise<Record<string, unknown>> => {
 };
 
 const freeLock: TokenCacheLock = { withLock: async (_purpose, _budget, task) => ok(await task()) };
-const refusing: FetchFn = async () => new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'AADSTS70043: ended' }), { status: 400 });
+// Microsoft is reachable and refuses each refresh token.
+const DISCOVERY = JSON.stringify({ issuer: 'https://login.microsoftonline.com/{tenantid}/v2.0' });
+const reachable: FetchFn = async (url) =>
+  url.includes('/.well-known/') ? new Response(DISCOVERY) : new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'AADSTS70043: ended' }), { status: 400 });
+const refusing = reachable;
 
+// The pause rule of the use case has its own tests: here no pause holds a try back.
+const OLD_SESSION: SessionEnd = { endsAt: new Date((A_DAY_AGO + 86_400) * 1000).toISOString(), endsInSeconds: 0 };
+const noPause: SilentRequest = { judged: OLD_SESSION, pauseAfter: () => undefined };
 type Setup = { readonly browser?: BrowserAuth; readonly fs?: FileSystem & AtomicFileWrites; readonly lock?: TokenCacheLock; readonly fetchFn?: FetchFn };
 const keepAliveOf = ({ browser = browserThatGives(signedIn('new')), fs = cacheOf(), lock = freeLock, fetchFn = refusing }: Setup): KeepAlive => {
   const manager = createAuthManagerFromApi(browser, CACHE_PATH, '/virtual/profile', createLoggerFake(), fs, true, undefined, true, true, fetchFn, lock);
@@ -73,7 +80,7 @@ describe('a silent sign-in that Microsoft accepts', () => {
   it('runs one short capture with the cookies kept, and starts a new session', async () => {
     const browser = browserThatGives(signedIn('the-new-refresh-token'));
     const fs = cacheOf({ silent_try: { at: A_DAY_AGO, needs_person: true } });
-    expect(await keepAliveOf({ browser, fs }).signInSilently()).toEqual({ ok: true, value: undefined });
+    expect(await keepAliveOf({ browser, fs }).signInSilently(noPause)).toEqual({ ok: true, value: undefined });
     expect(browser.captures).toEqual([{ skipCacheProbe: true, keepCookies: true, silent: true }]);
     const after = await cached(fs);
     expect(after['refresh_token']).toBe('the-new-refresh-token');
@@ -93,7 +100,7 @@ describe('a silent sign-in that gives no new session', () => {
   ])('after %s, says why and writes the try in the cache', async (_name, result, code, needsPerson) => {
     const fs = cacheOf();
     const keepAlive = keepAliveOf({ browser: browserThatGives(result), fs });
-    expect(await keepAlive.signInSilently()).toMatchObject({ ok: false, error: { type: 'auth_failed', code } });
+    expect(await keepAlive.signInSilently(noPause)).toMatchObject({ ok: false, error: { type: 'auth_failed', code } });
     const lastTry = await keepAlive.lastFailedTry();
     expect(lastTry?.needsPerson).toBe(needsPerson);
     expect(lastTry?.secondsAgo).toBeLessThan(5);
@@ -110,32 +117,48 @@ describe('a silent sign-in that gives no new session', () => {
         return MISSED_ALL;
       },
     };
-    await keepAliveOf({ browser, fs }).signInSilently();
-    expect(pause).toEqual({ at: expect.any(Number), needs_person: false, failures: 1 });
+    await keepAliveOf({ browser, fs }).signInSilently(noPause);
+    expect(pause).toEqual({ at: expect.any(Number), needs_person: false, failures: 1, started: true });
+    expect(await cached(fs)).toMatchObject({ silent_try: { started: false } });
   });
 
   it('opens no window when the pause cannot be saved', async () => {
     const fs = cacheOf();
     const browser = browserThatGives(signedIn('new'));
     const readOnly = { ...fs, writeTextAtomic: async () => err({ type: 'io_failed' as const, message: 'read-only disk' }) };
-    expect(await keepAliveOf({ browser, fs: readOnly }).signInSilently()).toMatchObject({ ok: false, error: { code: 'token_cache_unwritable' } });
+    expect(await keepAliveOf({ browser, fs: readOnly }).signInSilently(noPause)).toMatchObject({ ok: false, error: { code: 'token_cache_unwritable' } });
     expect(browser.captures).toEqual([]);
   });
 
   it('counts the failed tries, so that the pause can grow', async () => {
     const keepAlive = keepAliveOf({ browser: browserThatGives(MISSED_ALL) });
-    await keepAlive.signInSilently();
-    await keepAlive.signInSilently();
+    await keepAlive.signInSilently(noPause);
+    await keepAlive.signInSilently(noPause);
     expect(await keepAlive.lastFailedTry()).toMatchObject({ failures: 2 });
   });
 
+  it('marks a person page that is not of Microsoft as doubtful one time: a second one is taken as true', async () => {
+    const fs = cacheOf();
+    const keepAlive = keepAliveOf({ browser: browserThatGives({ ...MISSED_ALL, needsPerson: true, doubtfulPage: true }), fs });
+    expect(await keepAlive.signInSilently(noPause)).toMatchObject({ error: { code: 'sign_in_needs_person' } });
+    expect(await keepAlive.lastFailedTry()).toMatchObject({ needsPerson: true, doubtful: true });
+    await keepAlive.signInSilently(noPause);
+    expect(await keepAlive.lastFailedTry()).toMatchObject({ needsPerson: true, doubtful: false });
+  });
+
+  it('tells a browser that did not start in time by its code, and names no other setting', async () => {
+    const result = await keepAliveOf({ browser: browserThatGives(noTeamsToken('launch_timeout')) }).signInSilently(noPause);
+    expect(result).toMatchObject({ error: { code: 'browser_launch_timeout', message: expect.stringContaining('did not start in time') } });
+    expect(result).toMatchObject({ error: { message: expect.not.stringContaining('ASKMARCEL_LAUNCH_TIMEOUT_MS') } });
+  });
+
   it('names the sign-in that opens a window also while the session is good', async () => {
-    const result = await keepAliveOf({ browser: browserThatGives({ ...noTeamsToken('sso_timeout'), needsPerson: true }) }).signInSilently();
+    const result = await keepAliveOf({ browser: browserThatGives({ ...noTeamsToken('sso_timeout'), needsPerson: true }) }).signInSilently(noPause);
     expect(result).toMatchObject({ error: { message: expect.stringContaining('`{auth-bin} login --renew`') } });
   });
 
   it('names the reason of a browser that does not open', async () => {
-    const result = await keepAliveOf({ browser: browserThatGives(new Error('Missing X server')) }).signInSilently();
+    const result = await keepAliveOf({ browser: browserThatGives(new Error('Missing X server')) }).signInSilently(noPause);
     expect(result).toMatchObject({ error: { message: expect.stringContaining('Missing X server') } });
   });
 
@@ -149,7 +172,7 @@ describe('a silent sign-in that gives no new session', () => {
     ['no browser is installed', `browserType.launchPersistentContext: Executable doesn't exist at ${homedir()}/.cache/ms-playwright/chrome`, 'no browser is installed'],
     ['another reason names a folder', `cannot use ${homedir()}/.ask-marcel/browser-profile: it is in use\nBrowser logs: --user-data-dir`, 'it is in use'],
   ])('keeps the folders of the computer out of the message when %s', async (_name, thrown, reason) => {
-    const result = await keepAliveOf({ browser: browserThatGives(new Error(thrown)) }).signInSilently();
+    const result = await keepAliveOf({ browser: browserThatGives(new Error(thrown)) }).signInSilently(noPause);
     const message = !result.ok && result.error.type === 'auth_failed' ? result.error.message : '';
     expect(message).toContain(reason);
     expect(message).not.toContain(homedir());
@@ -159,7 +182,7 @@ describe('a silent sign-in that gives no new session', () => {
 
   it('writes the home folder as ~ when the token cache cannot be saved', async () => {
     const readOnly = { ...cacheOf(), writeTextAtomic: async () => err({ type: 'io_failed' as const, message: `EACCES: open '${homedir()}/.ask-marcel/token-cache.json'` }) };
-    expect(await keepAliveOf({ fs: readOnly }).signInSilently()).toMatchObject({ error: { message: expect.stringContaining("open '~/.ask-marcel/token-cache.json'") } });
+    expect(await keepAliveOf({ fs: readOnly }).signInSilently(noPause)).toMatchObject({ error: { message: expect.stringContaining("open '~/.ask-marcel/token-cache.json'") } });
   });
 
   it('makes no cache for a sign-in that a logout removed meanwhile', async () => {
@@ -168,7 +191,7 @@ describe('a silent sign-in that gives no new session', () => {
       ...browserThatGives(noTeamsToken('sso_timeout')),
       acquireBothTokens: async () => (await fs.deleteIfExists(CACHE_PATH), noTeamsToken('sso_timeout')),
     };
-    expect(await keepAliveOf({ browser, fs }).signInSilently()).toMatchObject({ ok: false });
+    expect(await keepAliveOf({ browser, fs }).signInSilently(noPause)).toMatchObject({ ok: false });
     expect(await fs.exists(CACHE_PATH)).toEqual({ ok: true, value: false });
   });
 });
@@ -186,7 +209,15 @@ describe('two processes that renew at the same time', () => {
     const fs = cacheOf();
     const browser = browserThatGives(signedIn('new'));
     const renewed = after(() => fs.seed(CACHE_PATH, JSON.stringify({ access_token: graphToken(), refresh_token: 'theirs', signed_in_at: now() })));
-    expect(await keepAliveOf({ browser, fs, lock: renewed }).signInSilently()).toEqual({ ok: true, value: undefined });
+    expect(await keepAliveOf({ browser, fs, lock: renewed }).signInSilently(noPause)).toEqual({ ok: true, value: undefined });
+    expect(browser.captures).toEqual([]);
+  });
+
+  it('the second one opens no window, and says no success, when a logout ended the wait', async () => {
+    const fs = cacheOf();
+    const browser = browserThatGives(signedIn('new'));
+    const lock: TokenCacheLock = { withLock: async (_purpose, _budget, task) => (await fs.deleteIfExists(CACHE_PATH), ok(await task())) };
+    expect(await keepAliveOf({ browser, fs, lock }).signInSilently(noPause)).toMatchObject({ ok: false, error: { code: 'sign_in_needs_person' } });
     expect(browser.captures).toEqual([]);
   });
 
@@ -199,7 +230,10 @@ describe('two processes that renew at the same time', () => {
     const failed = after(() =>
       fs.seed(CACHE_PATH, JSON.stringify({ access_token: graphToken(), refresh_token: 'r', signed_in_at: A_DAY_AGO, silent_try: { at: now(), needs_person } }))
     );
-    expect(await keepAliveOf({ browser, fs, lock: failed }).signInSilently()).toMatchObject({ ok: false, error: { code } });
+    // The rule of the pause gets the record as it is when the turn comes.
+    const pauseAfter: SilentRequest['pauseAfter'] = (last) =>
+      err({ type: 'auth_failed', message: 'paused', code: last?.needsPerson === true ? 'sign_in_needs_person' : 'sign_in_not_renewed' });
+    expect(await keepAliveOf({ browser, fs, lock: failed }).signInSilently({ ...noPause, pauseAfter })).toMatchObject({ ok: false, error: { code } });
     expect(browser.captures).toEqual([]);
   });
 });
@@ -237,6 +271,38 @@ describe('two processes that find an old basic token in the morning', () => {
     expect(await second).toMatchObject({ ok: true, value: { renewed: false } });
     expect(secondBrowser.captures).toEqual([]);
   });
+
+  it.each([
+    ['gave a new session', signedIn('new'), { ok: true }],
+    ['failed', noTeamsToken('sso_timeout'), { ok: false, error: { code: 'sign_in_not_renewed' } }],
+  ])('the second one, with a good basic token, waits for the open window and opens none when that window %s', async (_name, result, outcome) => {
+    const fs = cacheOf();
+    const lock = oneAtATime();
+    const processWith = (browser: BrowserAuth): AuthLadder =>
+      createAuthManagerFromApi(browser, CACHE_PATH, '/virtual/profile', createLoggerFake(), fs, true, undefined, true, true, reachable, lock);
+    const secondBrowser = browserThatGives(signedIn('new'));
+    let second: ReturnType<typeof execute> | undefined;
+    let answeredEarly = false;
+    let notedAt: Promise<void> | undefined;
+    const firstBrowser: BrowserAuth = {
+      ...browserThatGives(result),
+      acquireBothTokens: async () => {
+        second = execute(processWith(secondBrowser));
+        const noted = async (): Promise<void> => {
+          await second;
+          answeredEarly = true;
+        };
+        notedAt = noted();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(answeredEarly).toBe(false);
+        return result;
+      },
+    };
+    await execute(processWith(firstBrowser));
+    expect(await second).toMatchObject(outcome);
+    await notedAt;
+    expect(secondBrowser.captures).toEqual([]);
+  });
 });
 
 describe('the look at the session before a silent sign-in', () => {
@@ -267,6 +333,23 @@ describe('the look at the session before a silent sign-in', () => {
     expect(browser.captures).toEqual([]);
   });
 
+  it('asks for the public page of the Microsoft sign-in, with nothing of the user in it', async () => {
+    const asked: Array<readonly [string, RequestInit | undefined]> = [];
+    const fetchFn: FetchFn = async (url, init) => (asked.push([url, init]), new Response(DISCOVERY));
+    expect(await keepAliveOf({ fetchFn }).canReachMicrosoft()).toBe(true);
+    expect(asked).toEqual([['https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration', { signal: expect.any(AbortSignal) }]]);
+  });
+
+  it.each([
+    ['there is no network', async () => Promise.reject(new Error('no network'))],
+    ['the service is down', answering(503, DISCOVERY)],
+    ['a hotel network answers with its page', answering(200, '<html>Welcome</html>')],
+    ['a hotel network answers with its own data', answering(200, JSON.stringify({ issuer: 'https://portal.hotel.example' }))],
+    ['the answer is empty data', answering(200, 'null')],
+  ] satisfies ReadonlyArray<[string, FetchFn]>)('cannot reach Microsoft when %s', async (_name, fetchFn) => {
+    expect(await keepAliveOf({ fetchFn }).canReachMicrosoft()).toBe(false);
+  });
+
   it('gives the cached token while it is good', async () => {
     expect((await keepAliveOf({}).refreshBasic()).ok).toBe(true);
   });
@@ -284,7 +367,7 @@ describe('the look at the session before a silent sign-in', () => {
     async (silent_try) => {
       const keepAlive = keepAliveOf({ fs: cacheOf({ silent_try }) });
       expect(await keepAlive.lastFailedTry()).toBeUndefined();
-      expect((await keepAlive.signInSilently()).ok).toBe(true);
+      expect((await keepAlive.signInSilently(noPause)).ok).toBe(true);
     }
   );
 

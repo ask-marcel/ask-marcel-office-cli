@@ -10,7 +10,7 @@ import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fing
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, AuthFailureCause, CachedTierInfo, KeepAlive, SessionEnd } from '../use-cases/ports/auth-session.ts';
+import type { AuthError, AuthFailureCause, CachedTierInfo, KeepAlive, SessionEnd, SilentTry } from '../use-cases/ports/auth-session.ts';
 import { SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
 import type { TokenIssuer, TokenRequest } from '../use-cases/ports/token-issuer.ts';
 import type { TokenInfo, TokenReport, TokenReportError, TokenTierInfo } from '../use-cases/ports/token-report.ts';
@@ -21,15 +21,17 @@ import { createSystemTokenCacheLock } from './token-cache-lock.ts';
 import type { SecondaryTokenCommands } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 import { neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 
-type SilentTryRecord = { readonly at: number; readonly needs_person: boolean; readonly failures: number };
+// `started` is true from the moment before the window opens to the end of the try.
+type SilentTryRecord = { readonly at: number; readonly needs_person: boolean; readonly failures: number; readonly started?: boolean; readonly doubtful?: boolean };
 
 // The record as the cache file holds it. A file that another version or a person
 // changed can hold anything there, and it must not stop each run: a record that
 // cannot be read is no failed try.
 const silentTryOf = (stored: unknown): SilentTryRecord | undefined => {
-  const { at, needs_person, failures } = new Object(stored) as Readonly<Record<string, unknown>>;
+  const { at, needs_person, failures, started, doubtful } = new Object(stored) as Readonly<Record<string, unknown>>;
   if (typeof at !== 'number' || typeof needs_person !== 'boolean') return undefined;
-  return { at, needs_person, failures: Number.isInteger(failures) ? Math.max(1, failures as number) : 1 };
+  const count = Number.isInteger(failures) ? Math.max(1, failures as number) : 1;
+  return { at, needs_person, failures: count, started: started === true, doubtful: doubtful === true };
 };
 
 type CachedToken = {
@@ -451,6 +453,9 @@ const sameAccount = (cachedAccess: string | undefined, access: string): boolean 
   const after = decodeJwtPayload(access);
   return typeof before['oid'] === 'string' && before['oid'] === after['oid'] && typeof before['tid'] === 'string' && before['tid'] === after['tid'];
 };
+const MICROSOFT_SIGN_IN = 'https://login.microsoftonline.com';
+const DISCOVERY_URL = `${MICROSOFT_SIGN_IN}/common/v2.0/.well-known/openid-configuration`;
+const REACH_TIMEOUT_MS = 10_000;
 const NO_ANSWER: AuthError = {
   type: 'auth_failed',
   message: 'Microsoft gave no usable answer, so the sign-in was not checked this time. The network or the service can be down. No window opened, and a later run tries again.',
@@ -586,7 +591,7 @@ const substrateTierOf = (resource: string): RedemptionTier => (resource === IC3_
 // message instead.
 type BrowserRungs = {
   readonly signIn?: (mode: SignInMode) => Promise<Result<AccessToken, AuthError>>;
-  readonly signInSilently?: () => Promise<Result<void, AuthError>>;
+  readonly signInSilently?: KeepAlive['signInSilently'];
   readonly recaptureElevated?: (options?: { readonly awaitSignIn?: boolean }) => Promise<Result<AccessToken, AuthError>>;
   readonly recaptureChatsvcagg?: () => Promise<Result<AccessToken, AuthError>>;
   readonly recaptureIc3?: () => Promise<Result<AccessToken, AuthError>>;
@@ -605,12 +610,13 @@ type TokenCacheAccess = {
   readonly persistIc3: (ic3: AccessToken, region: string) => Promise<Result<void, AuthError>>;
   readonly redeemMissedSubstrateAtLogin: (chatsvcaggCaptured: boolean, ic3Captured: boolean) => Promise<void>;
   readonly readSignInMarks: () => Promise<SignInMarks>;
-  readonly persistSilentTry: (needsPerson: boolean, failures: number) => Promise<Result<void, AuthError>>;
+  readonly persistSilentTry: (outcome: SilentOutcome) => Promise<Result<void, AuthError>>;
 };
 
 // What tells a silent sign-in that another process renewed the session, or
 // tried to, while this one waited for the lock.
-type SignInMarks = { readonly signedInAt?: number; readonly silentTry?: SilentTryRecord };
+type SignInMarks = { readonly session: SessionEnd | undefined; readonly lastTry: SilentTry | undefined };
+type SilentOutcome = Omit<SilentTryRecord, 'at'>;
 
 // What the ladder runs on. `fetchFn` defaults to the global and `lock` to the
 // machine-wide lock beside the cache; see createAuthManagerFromApi.
@@ -722,16 +728,19 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   };
 
   const readSignInMarks = async (): Promise<SignInMarks> => {
-    const cached = await readCache();
-    return { signedInAt: cached?.signed_in_at, silentTry: silentTryOf(cached?.silent_try) };
+    const record = silentTryOf((await readCache())?.silent_try);
+    const session = await getSessionEnd();
+    if (record === undefined) return { session, lastTry: undefined };
+    const { at, needs_person, failures, started = false, doubtful = false } = record;
+    return { session, lastTry: { secondsAgo: Math.floor(Date.now() / 1000) - at, needsPerson: needs_person, failures, started, doubtful } };
   };
 
   // Written so that the next runs pause (`login --keep-alive`). With no cache
   // there is no sign-in to pause for: a logout removed it.
-  const persistSilentTry = async (needsPerson: boolean, failures: number): Promise<Result<void, AuthError>> => {
+  const persistSilentTry = async (outcome: SilentOutcome): Promise<Result<void, AuthError>> => {
     const existing = await readCache();
     if (existing === null) return ok(undefined);
-    return writeCache({ ...existing, silent_try: { at: Math.floor(Date.now() / 1000), needs_person: needsPerson, failures } });
+    return writeCache({ ...existing, silent_try: { at: Math.floor(Date.now() / 1000), ...outcome } });
   };
 
   const persistElevated = async (elevated: AccessToken): Promise<Result<void, AuthError>> => {
@@ -1009,6 +1018,18 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     return signIn(mode);
   };
 
+  // One small public page, asked with no token and no cookie. A page of a hotel
+  // network gives another answer.
+  const canReachMicrosoft = async (): Promise<boolean> => {
+    try {
+      const res = await fetchFn(DISCOVERY_URL, { signal: AbortSignal.timeout(REACH_TIMEOUT_MS) });
+      const { issuer } = new Object(await res.json()) as Readonly<Record<string, unknown>>;
+      return res.ok && typeof issuer === 'string' && issuer.startsWith(`${MICROSOFT_SIGN_IN}/`);
+    } catch {
+      return false;
+    }
+  };
+
   const signInSilently = browser?.signInSilently;
   const keepAlive: KeepAlive | undefined =
     signInSilently === undefined
@@ -1020,12 +1041,11 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
             return settles(tried) ? tried : err(NO_ANSWER);
           },
           lastFailedTry: async () => {
-            const { silentTry } = await readSignInMarks();
-            return silentTry === undefined
-              ? undefined
-              : { secondsAgo: Math.floor(Date.now() / 1000) - silentTry.at, needsPerson: silentTry.needs_person, failures: silentTry.failures };
+            const { lastTry } = await readSignInMarks();
+            return lastTry;
           },
           signInSilently,
+          canReachMicrosoft,
         };
 
   const ELEVATED_BUFFER_SECONDS = 300;
@@ -1580,7 +1600,6 @@ export type {
   SessionEnd,
   SignInMarks,
   SignInMode,
-  SilentTryRecord,
   TokenCacheAccess,
   TokenLadder,
 };
