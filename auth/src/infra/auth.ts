@@ -446,10 +446,27 @@ type TokenAnswer = { readonly access_token?: string; readonly expires_in?: numbe
 
 const absentOr = (value: unknown, type: 'string' | 'number'): boolean => value === undefined || typeof value === type;
 
+const isObject = (body: unknown): body is Record<string, unknown> => typeof body === 'object' && body !== null && !Array.isArray(body);
+
 const isTokenAnswer = (body: unknown): body is TokenAnswer => {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
-  const fields = body as Record<string, unknown>;
-  return absentOr(fields['access_token'], 'string') && absentOr(fields['expires_in'], 'number') && absentOr(fields['refresh_token'], 'string');
+  if (!isObject(body)) return false;
+  return absentOr(body['access_token'], 'string') && absentOr(body['expires_in'], 'number') && absentOr(body['refresh_token'], 'string');
+};
+
+// Entra has already used up the old refresh token when it answers, so a new one
+// must reach the cache also when another field is odd. An access token of another
+// type then counts as missing, and the tier refuses it after it has saved the new
+// refresh token. A lifetime in digits as text is a number.
+const withOddFieldsRead = (body: unknown): unknown => {
+  if (!isObject(body)) return body;
+  const { access_token: access, expires_in: seconds, refresh_token: rotated, ...rest } = body;
+  const hasRotated = typeof rotated === 'string' && rotated !== '';
+  return {
+    ...rest,
+    access_token: hasRotated && typeof access !== 'string' ? undefined : access,
+    expires_in: typeof seconds === 'string' && /^\d+$/.test(seconds) ? Number(seconds) : seconds,
+    refresh_token: rotated,
+  };
 };
 
 // A 200 can still carry a proxy's page or a cut-off answer, and that text can
@@ -459,7 +476,7 @@ const isTokenAnswer = (body: unknown): body is TokenAnswer => {
 const readTokenAnswer = async (res: Response): Promise<Result<TokenAnswer, AuthError>> => {
   let body: unknown;
   try {
-    body = await res.json();
+    body = withOddFieldsRead(await res.json());
   } catch (e) {
     const problem = e instanceof Error && e.name === 'TimeoutError' ? `did not arrive within ${REQUEST_TIMEOUT_LABEL}` : 'could not be read as JSON';
     return err({ type: 'auth_failed', message: `refresh failed (${res.status}): its answer ${problem}` });
@@ -765,7 +782,8 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       ...latest,
       access_token: validated.value,
       expires_on: Math.floor(Date.now() / 1000) + redeemed.value.expiresIn,
-      refresh_token: redeemed.value.refreshToken ?? latest.refresh_token,
+      // An empty one is no refresh token, so `||`: it must not replace the good one.
+      refresh_token: redeemed.value.refreshToken || latest.refresh_token,
     };
     const saved = await writeCache(token);
     if (!saved.ok) return saved;

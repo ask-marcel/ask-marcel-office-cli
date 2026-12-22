@@ -4,6 +4,15 @@ All notable changes to `@ask-marcel/office-auth` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: an odd answer of Entra could cost the session
+
+- An answer with a new refresh token and an access token that is null or no text
+  was refused before the new refresh token was saved. It is now saved first.
+- A lifetime that is written as text (`"3600"`) is now read as a number.
+- An empty refresh token in a good basic answer took the place of the good one.
+
 ## 1.0.0
 
 ### Fixed: a new refresh token was lost when the answer held no usable token
