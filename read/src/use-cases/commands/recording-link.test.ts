@@ -22,7 +22,8 @@ const urlOf = (url: string): unknown => {
 
 describe('a link to a meeting recording', () => {
   it('is kept as it is for the .mp4 file link of a chat and for a sharing link', () => {
-    for (const url of [FILE, `${ONEDRIVE}/:v:/g/personal/alex_contoso_com/EaBcD123?e=xyz`]) expect(urlOf(url)).toEqual({ kind: 'url', url });
+    for (const url of [FILE, `${ONEDRIVE}/:v:/g/personal/alex_contoso_com/EaBcD123?e=xyz`, `${ONEDRIVE}/_layouts/15/stream.aspx.mp4`])
+      expect(urlOf(url)).toEqual({ kind: 'url', url });
   });
 
   it('gives the address of the file for the Stream page of a OneDrive, and drops its other parameters', () => {
