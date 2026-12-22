@@ -126,7 +126,7 @@ These codes come from the sign-in:
 | Code | What to do |
 |:--|:--|
 | `not_authenticated` | Run `ask-marcel-office-auth login`. |
-| `secondary_token_unavailable` | The command needs the elevated or a chat token. Run `ask-marcel-office-auth login` in a terminal. |
+| `secondary_token_unavailable` | The command needs the elevated token, a chat token or a SharePoint token. Run `ask-marcel-office-auth login` in a terminal. |
 | `token_helper_unavailable` | The bin found no token helper. Install `ask-marcel-office-cli`, and run `ask-marcel-office-auth status` one time. |
 | `env_token_invalid` | A token in an `ASKMARCEL_TOKEN_<TIER>` variable is not valid, or Graph refused it. The error names the variable. |
 
@@ -278,7 +278,7 @@ get-command-docs { command }                               → the full docs of 
 run-command { command, params?, outputPath?, outputDir? }  → runs a command
 ```
 
-`run-command` runs the 205 read commands. `params` are the flags of the
+`run-command` runs the 206 read commands. `params` are the flags of the
 command, as `get-command-docs` shows them. A key is the flag name, with or
 without the `--` prefix (`message-id`), or its camelCase form (`messageId`). A
 value is a string, a number or a boolean:
@@ -320,7 +320,7 @@ else console.error(result?.error);
 
 | Export | What it is |
 |:--|:--|
-| `commands` | Each of the 205 read commands, by name. Each one has `meta` and `execute(graph, params)`. |
+| `commands` | Each of the 206 read commands, by name. Each one has `meta` and `execute(graph, params)`. |
 | `createReadGraph(tokens)` | The read graph over a `TokenSource`. Its POST reaches only `/search/query` and `/me/calendar/getSchedule`. |
 | `createEnvThenHelperTokenSource(options?)` | The token source of the bin: the tier variables of the process, else the token helper of the auth package. |
 | `createReadClient(options?)` | `createReadGraph(createEnvThenHelperTokenSource(options))`, the graph that the bin uses. |
@@ -382,6 +382,10 @@ The read bin and the library get each token in this order:
 1. The tier variable, when it is set: `ASKMARCEL_TOKEN_BASIC`,
    `ASKMARCEL_TOKEN_ELEVATED`, `ASKMARCEL_TOKEN_CHATSVCAGG` or
    `ASKMARCEL_TOKEN_IC3`, with `ASKMARCEL_TEAMS_REGION` next to a chat token.
+   `ASKMARCEL_TOKEN_SHAREPOINT` is for `download-meeting-transcript`, and is
+   used for the host of each recording. When its audience names another host, it
+   fails. An audience that is the SharePoint app id alone names no host, so the
+   read package cannot check it, and sends the token to each SharePoint host.
    Each use checks the token: three base64url parts, then its expiry and its
    audience. A token that fails gives `env_token_invalid`, which names the
    variable and never its value. A guest token has no variable.
@@ -424,5 +428,5 @@ with no shell, and it prints one JSON line (the contract is in the
 | `ASKMARCEL_BINARY_TIMEOUT_MS` | The time for one binary download (the bytes of a file, a PDF), in milliseconds | `300000` (5 minutes) |
 | `ASKMARCEL_TZ` | The IANA time zone of the named days (`today`, `monday`, `start-of-week`). `--tz <zone>` overrides it for one run. | the zone of the machine |
 | `ASKMARCEL_TOKEN_COMMAND` | The absolute path of a token helper | the locator file, then PATH |
-| `ASKMARCEL_TOKEN_BASIC`, `_ELEVATED`, `_CHATSVCAGG`, `_IC3`, `ASKMARCEL_TEAMS_REGION` | The token of a tier, and the region of the chat tiers | not set |
+| `ASKMARCEL_TOKEN_BASIC`, `_ELEVATED`, `_CHATSVCAGG`, `_IC3`, `_SHAREPOINT`, `ASKMARCEL_TEAMS_REGION` | The token of a tier, and the region of the chat tiers | not set |
 | `HOME` / `USERPROFILE` | The folder that holds `~/.ask-marcel/` | required |
