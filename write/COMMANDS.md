@@ -10,7 +10,7 @@ The 54 commands are in 4 categories. `help-json` lists 59 entries: the 54 comman
 
 - The docs of one command: `ask-marcel-office-write docs <command>`
 - The manifest: `@ask-marcel/office-write/commands.json`, or `ask-marcel-office-write help-json`
-- The draft flow, the PDF conversions, the MCP server and the library: [USAGE.md](USAGE.md)
+- The draft flow, the PDF conversions and the library: [USAGE.md](USAGE.md)
 
 ## Lifecycle commands
 

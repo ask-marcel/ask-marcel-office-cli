@@ -193,8 +193,8 @@ answer with more than 1 MB of base64 is refused (`inline_too_large`).
   `{ok: false, error, errorCode?, hint?, source, retryAfterSeconds?}`. Hints
   cover more than 20 frequent Graph mistakes. For example, a Teams URL that you
   give to `resolve-mail-link` gets the name of the correct command. A wrong
-  command, flag or parameter ends with "Did you mean …?", on the CLI, over MCP
-  and in the library.
+  command, flag or parameter ends with "Did you mean …?", on the CLI and
+  in the library.
 - **Pagination with no state.** Each listing gives a cursor.
   `next-page --url "<cursor>"` continues each of them.
 - **Relative dates.** `--start-date-time start-of-week --end-date-time +7d`. Named
@@ -220,7 +220,7 @@ answer with more than 1 MB of base64 is refused (`inline_too_large`).
 | `ask-marcel-office-read --help` | Lists the commands with a one-sentence summary each. |
 | `ask-marcel-office-read docs <command>` | Prints the Markdown page of one command. |
 | `ask-marcel-office-read help-json [--terse] [--category <name>]` | Prints the command manifest as JSON. |
-| `ask-marcel-office-read mcp` | Starts the MCP server over stdio (see below). |
+| `ask-marcel-office-read mcp` | Starts the MCP server over stdio. It goes away before the first release on npm ([ADR 0007](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0007-no-mcp-server.md)): do not build on it. |
 | `ask-marcel-office-read --version` | Prints the version. |
 
 `help-json` lists 208 entries: the commands, and `docs`, `help-json` and `mcp`.
@@ -247,60 +247,6 @@ When a token lapses, run `ask-marcel-office-auth login` (no flag). A plain
 Use `ask-marcel-office-auth login --force` only when a tier stays stuck after a
 plain `login`: it clears the browser session, so you usually type your password
 again.
-
-## MCP server
-
-The read bin is also an MCP server over stdio. Register it in Claude Code with
-the global bin:
-
-```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-read -- ask-marcel-office-read mcp
-```
-
-Or with npx, with no global install:
-
-```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-read -- npx -y @ask-marcel/office-read mcp
-```
-
-Claude Desktop, Cursor, Cline and other MCP clients take the same `mcpServers`
-block. Only the location of the file is different:
-
-| Client | Config file |
-|:--|:--|
-| Claude Desktop (macOS) | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Claude Desktop (Windows) | `%AppData%\Claude\claude_desktop_config.json` |
-| Cursor, Cline, Windsurf and others | See the MCP docs of your client. The block does not change. |
-
-```json
-{
-  "mcpServers": {
-    "ask-marcel-office-read": {
-      "command": "npx",
-      "args": ["-y", "@ask-marcel/office-read", "mcp"]
-    }
-  }
-}
-```
-
-The first start downloads the package into the npx cache, so it is slow one
-time. An app that you start from the Dock or the Start menu (Claude Desktop) does
-not get the PATH of your shell. If the server does not start, put the absolute
-path that `which npx` prints in `"command"`. The npx cache has one more risk
-for the sign-in: read the npx note in the
-[auth usage guide](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#the-npx-cache).
-
-The server has three tools, not one tool for each command:
-
-| Tool | What it does |
-|:--|:--|
-| `list-commands` | Gives the short manifest. Start here. `category` makes the list smaller. |
-| `get-command-docs` | Gives the full docs of one command: options, endpoint and example. |
-| `run-command` | Runs one of the read commands. It has `readOnlyHint: true`, so a client can approve it automatically. |
-
-A write command gets a pointer to the write server
-(`ask-marcel-office-write mcp`), and `login` gets a pointer to the auth server.
-Sign in from a terminal first, with `ask-marcel-office-auth login`.
 
 ## Library
 
@@ -365,7 +311,7 @@ To give the library your own token, set a tier variable or
 
 - [USAGE.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/USAGE.md):
   the output formats, OData options, relative dates, `--output-path`,
-  pagination, errors, the MCP server, the library and the variables.
+  pagination, errors, the library and the variables.
 - [COMMANDS.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/COMMANDS.md):
   the commands of each category, with their parameters and Graph endpoints.
 - [@ask-marcel/office-auth](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/README.md):

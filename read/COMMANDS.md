@@ -10,7 +10,7 @@ The 205 commands are in 11 categories. `help-json` lists 208 entries: the 205 co
 
 - The docs of one command: `ask-marcel-office-read docs <command>`
 - The manifest: `@ask-marcel/office-read/commands.json`, or `ask-marcel-office-read help-json`
-- Output, pagination, the MCP server, the library and the configuration: [USAGE.md](USAGE.md)
+- Output, pagination, the library and the configuration: [USAGE.md](USAGE.md)
 
 ## Lifecycle commands
 

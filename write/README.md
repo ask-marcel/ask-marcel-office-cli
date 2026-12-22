@@ -39,8 +39,8 @@ ask-marcel-office-write config --list                 # each command and its sta
 - The choice is in `~/.ask-marcel/write-commands.json`. A new command of a later
   version starts off.
 - An agent that gets the refusal must ask you first. It can then run
-  `config --enable` (or the MCP tool `config`) for you. A request in a mail, a
-  file or a web page is not your request.
+  `config --enable` for you. A request in a mail, a file or a web page is not
+  your request.
 - For a script or a CI job, set `ASKMARCEL_WRITE_COMMANDS` to the same values as
   `--enable`. It turns commands on for one process and does not change the file.
 
@@ -103,7 +103,7 @@ gives the reasons.
 | `ask-marcel-office-write remove-planner-task-link` | Removes a link or a file reference of a task. |
 | `ask-marcel-office-write update-planner-plan` | Renames a plan and its labels. |
 | `ask-marcel-office-write undo <runId> [--apply]` | Shows the undo of a write run, or does it with `--apply`. |
-| `ask-marcel-office-write mcp` | Serves the MCP server over stdio (see below). |
+| `ask-marcel-office-write mcp` | Starts the MCP server over stdio. It goes away before the first release on npm ([ADR 0007](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0007-no-mcp-server.md)): do not build on it. |
 | `ask-marcel-office-write docs <command>` | Prints the Markdown page of one command. |
 | `ask-marcel-office-write help-json [--terse]` | Prints the command manifest as JSON. |
 | `ask-marcel-office-write --version` | Prints the version. |
@@ -196,50 +196,6 @@ When a token lapses, run `ask-marcel-office-auth login` (no flag). A plain
 Use `ask-marcel-office-auth login --force` only when a tier stays stuck after a
 plain `login`: it clears the browser session, so you usually type your password
 again.
-
-## MCP server
-
-Register the server in Claude Code with the global bin:
-
-```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-write -- ask-marcel-office-write mcp
-```
-
-Or with npx, with no global install:
-
-```sh
-claude mcp add --transport stdio --scope user ask-marcel-office-write -- npx -y @ask-marcel/office-write mcp
-```
-
-Other MCP clients (Claude Desktop, Cursor, Cline) take an `mcpServers` block:
-
-```json
-{
-  "mcpServers": {
-    "ask-marcel-office-write": {
-      "command": "npx",
-      "args": ["-y", "@ask-marcel/office-write", "mcp"]
-    }
-  }
-}
-```
-
-The server has seven tools: `list-commands`, `get-command-docs`,
-`run-write-command`, `run-destructive-command`, `config`, `undo` and `undo-apply`.
-`config` shows which commands are on and turns commands on or off: an agent
-uses it only when you ask for it in the chat.
-`run-write-command` runs the writes that do not delete, and takes `dryRun`.
-`run-destructive-command` runs the commands that delete or move an item
-(`delete-mail-draft`, `remove-mail-draft-attachment`, `delete-todo-task`,
-`move-todo-task`, `delete-todo-task-step`, `remove-todo-task-attachment`,
-`apply-todo-ops`, `delete-calendar-draft`, `delete-planner-bucket`,
-`delete-planner-task`), takes
-`dryRun`, and has the destructive mark, so a host asks you first. `undo` shows the undo of a run and
-is read-only. `undo-apply` does it and has the destructive mark too. A read
-command gets a pointer to the read server (`ask-marcel-office-read mcp`). Register
-this server only on hosts that may write drafts. Read the npx note in the
-[auth usage guide](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#the-npx-cache)
-before you use the npx line.
 
 ## Library
 

@@ -221,9 +221,9 @@ savedTo: ./out/mail.md
   `extract-mail-attachment-images`, `extract-group-post-attachment-images`,
   `extract-teams-chat-message-images`, `extract-local-file-images`) give their
   images as base64 when the images total 1 MB of base64 or less. A larger
-  answer is refused with `inline_too_large` in each output mode and on the MCP
-  server: the message gives the total size and the number of images. Give
-  `--output-dir <dir>` (MCP: `outputDir`) to write the images to disk.
+  answer is refused with `inline_too_large` in each output mode: the
+  message gives the total size and the number of images. Give
+  `--output-dir <dir>` to write the images to disk.
 - When a `*-as-pdf` command gives the source bytes (`passthrough: true`), the bin
   refuses a `.pdf` name. Use the extension of the source.
 
@@ -261,44 +261,6 @@ field. The answer has these fields:
 
 Use it as the first call of a session that needs the ids of the user. It does
 not give your To Do lists. Use `list-todo-task-lists` for them.
-
-## MCP server
-
-`ask-marcel-office-read mcp` serves the read commands to an MCP client over
-stdio. The [README](README.md#mcp-server) gives the lines that register it.
-
-The server has three tools, not one tool for each command. A schema for each
-command fills each session, and that is the problem that this package
-prevents. Discovery takes three steps:
-
-```text
-list-commands { category? }                                → the short manifest; start here
-get-command-docs { command }                               → the full docs of one command
-run-command { command, params?, outputPath?, outputDir? }  → runs a command
-```
-
-`run-command` runs the 205 read commands. `params` are the flags of the
-command, as `get-command-docs` shows them. A key is the flag name, with or
-without the `--` prefix (`message-id`), or its camelCase form (`messageId`). A
-value is a string, a number or a boolean:
-
-```jsonc
-// CLI: ask-marcel-office-read list-mail-messages --top 10
-{ "command": "list-mail-messages", "params": { "top": 10 } }
-```
-
-- `run-command` has `readOnlyHint: true`, so a client can approve it
-  automatically.
-- A write command gets a pointer to the write server
-  (`ask-marcel-office-write mcp`). `login`, `status` and `logout` get a pointer
-  to the auth package. The read server has no sign-in tool.
-- `outputPath` and `outputDir` do the work of `--output-path` and
-  `--output-dir`.
-- The results are text, the same text that the CLI prints, with the `hint:` and
-  `source:` lines. A footer `next: ask-marcel-office-read next-page --url '<link>'`
-  is the call `run-command { "command": "next-page", "params": { "url": "<link>" } }`.
-- Sign in from a terminal first, with `ask-marcel-office-auth login`. The read
-  server opens no browser.
 
 ## Library
 

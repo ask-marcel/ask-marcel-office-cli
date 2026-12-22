@@ -158,7 +158,6 @@ const CLAIMS: ReadonlyArray<Claim> = [
     expected: [read, readGet, readOnlyPost],
   },
   { role: 'read', file: DOCS.usage, label: 'read command count', pattern: /\b[Tt]he (\d+) read commands\b/, expected: [read] },
-  { role: 'read', file: DOCS.usage, label: 'run-command payload in the MCP section', pattern: /`run-command` runs the (\d+) read commands/, expected: [read] },
   { role: 'write', file: DOCS.readme, label: 'write command count', pattern: /\b[Tt]he (\d+) write commands\b/, expected: [write] },
   {
     role: 'write',
@@ -168,13 +167,6 @@ const CLAIMS: ReadonlyArray<Claim> = [
     expected: [write, draft, transientUpload, mailState, taskWrite, calendarDraft, driveWrite, deletes],
   },
   { role: 'write', file: DOCS.usage, label: 'write command count', pattern: /\b[Tt]he (\d+) write commands\b/, expected: [write] },
-  {
-    role: 'write',
-    file: DOCS.usage,
-    label: 'run-write-command payload in the MCP section',
-    pattern: /`run-write-command` runs (\d+) commands: the write commands that do not delete/,
-    expected: [write - deletes],
-  },
   { role: 'registry', file: DOCS.commandsDoc, label: 'command and category count', pattern: /The (\d+) commands are in (\d+) categor(?:y|ies)\./, expected: [total, categories] },
   {
     role: 'registry',

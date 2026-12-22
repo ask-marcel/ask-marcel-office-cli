@@ -4,7 +4,7 @@ This guide tells how to use the `ask-marcel-office-write` bin: the switches of
 the commands, the draft flow,
 the rules of each draft command, the draft attachments and body files, the
 mail state commands, the To Do commands, the calendar drafts, the Planner
-commands, the dry-run and the undo, the PDF conversions, the MCP server, the library and the variables. To install the package, read [README.md](README.md).
+commands, the dry-run and the undo, the PDF conversions, the library and the variables. To install the package, read [README.md](README.md).
 The list of commands is in [COMMANDS.md](COMMANDS.md). The output formats, the
 errors and `--output-path` are the same as in the
 [read usage guide](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/USAGE.md).
@@ -77,8 +77,7 @@ names of the commands that are on:
   why.
 - A name in the file that is not a command is ignored.
 - A new command of a later version starts off.
-- The bin and the MCP server read the file at each command, so a change is in
-  effect immediately.
+- The bin reads the file at each command, so a change is in effect immediately.
 
 For a script or a CI job, the variable `ASKMARCEL_WRITE_COMMANDS` turns
 commands on for one process. It takes command names, group names or `all`,
@@ -223,7 +222,6 @@ ask-marcel-office-write remove-mail-draft-attachment --message-id "AAMkAD..." --
   Remove these in Outlook. The size that Graph gives for an attachment is 170 to
   200 bytes larger than the file (169 and 190 bytes in a live run), so the
   limit applies to that size.
-- Over MCP, `remove-mail-draft-attachment` runs on `run-destructive-command`.
 
 ## Mail state
 
@@ -747,55 +745,6 @@ ask-marcel-office-write convert-mail-attachment-to-pdf --message-id "AAMkAD..." 
 
 Use `--output-path <file>` to write the PDF to a file. Without it, the text
 output gives one line with the type and the size, and no bytes.
-
-## MCP server
-
-`ask-marcel-office-write mcp` serves the write commands to an MCP client over
-stdio. The [README](README.md#mcp-server) gives the lines that register it.
-
-```text
-list-commands { category? }                                      → the short manifest
-get-command-docs { command }                                     → the full docs of one command
-run-write-command { command, params?, outputPath?, outputDir?, dryRun? }  → runs a write command
-run-destructive-command { command, params?, outputPath?, outputDir?, dryRun? }  → runs a command that deletes
-config { action, commands? }                                     → lists the switches, or turns commands on or off
-undo { runId }                                                   → shows the undo of a run (read-only)
-undo-apply { runId }                                             → does the undo of a run (destructive)
-```
-
-`run-write-command` and `run-destructive-command` obey the switches of
-[Commands are off by default](#commands-are-off-by-default): a command that is
-off is refused with `write_command_off`, and `dryRun: true` passes. `undo` and
-`undo-apply` are never refused.
-
-The tool `config` has the actions `list`, `enable` and `disable`. `enable` and
-`disable` take `commands`: command names, group names or `all`, with a comma
-between them. An agent uses `enable` and `disable` only when you ask for it in
-the chat. The tool is not read-only and not destructive: it writes the switch
-file on your computer. Each answer of `list-commands` ends with a note that
-says how many commands are on.
-
-`run-write-command` runs 43 commands: the write commands that do not delete. It
-has `readOnlyHint: false` and `destructiveHint: false`.
-`params` are the flags as `get-command-docs` shows them. A key is the flag
-name, with or without the `--` prefix (`body-content`), or its camelCase form
-(`bodyContent`). A value is a string, a number or a boolean. `dryRun: true`
-shows the changes of a command and makes none. A read command gets a pointer to
-the read server (`ask-marcel-office-read mcp`). Register this server only on
-hosts that may write drafts and change the state of your mail.
-
-`run-destructive-command` runs the commands that delete or move an item:
-`delete-mail-draft`, `remove-mail-draft-attachment`, `delete-todo-task`,
-`move-todo-task` (it deletes the original after the copy), `delete-todo-task-step`,
-`remove-todo-task-attachment`, `apply-todo-ops` (an op can move or delete a
-task), `delete-calendar-draft`, `delete-planner-bucket` (an empty bucket only) and
-`delete-planner-task`. It has `destructiveHint: true`, so a host asks you before it runs it.
-Each tool refuses a command of another tool and names the right one.
-
-`undo` has `readOnlyHint: true`. `undo-apply` has `destructiveHint: true`,
-because it can move a draft to Deleted Items or delete a To Do item, an
-attachment of a draft, a calendar draft, or a Planner bucket, task or file: a host asks
-you before it runs it.
 
 ## Library
 
