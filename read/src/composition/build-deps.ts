@@ -9,7 +9,7 @@ import { createNodeProcessRunner } from '@ask-marcel/office-core/infra/process-r
 import type { AtomicFileWrites, FileExistence, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 import type { ProcessRunner } from '@ask-marcel/office-core/use-cases/ports/process-runner.ts';
-import { buildReadTokenSource } from './read-token-source.ts';
+import { buildReadSharePointTokenSource, buildReadTokenSource } from './read-token-source.ts';
 
 export type BuildDepsConfig = {
   readonly logLevel?: string;
@@ -49,6 +49,6 @@ export const buildDeps = (config: BuildDepsConfig = {}): BuiltDeps => {
   const processRunner = config.processRunner ?? defaultProcessRunner();
   const logger = createWinstonLogger({ logLevel });
   const interactive = config.interactive ?? process.stdin.isTTY === true;
-  const tokens = buildReadTokenSource({ env, home, fs, runner: processRunner, interactive });
-  return { logger, graph: createTokenSourceGraphClient(tokens), processRunner, fs };
+  const signing = { env, home, fs, runner: processRunner, interactive };
+  return { logger, graph: createTokenSourceGraphClient(buildReadTokenSource(signing), undefined, buildReadSharePointTokenSource(signing)), processRunner, fs };
 };
