@@ -6,13 +6,14 @@
  */
 import { homedir } from 'node:os';
 import type { EnvThenHelperOptions, TokenSourceOptions } from '@ask-marcel/office-core/composition/token-source.ts';
-import { createEnvThenHelperTokenSource as createCoreTokenSource } from '@ask-marcel/office-core/composition/token-source.ts';
+import { createEnvThenHelperSharePointTokenSource, createEnvThenHelperTokenSource as createCoreTokenSource } from '@ask-marcel/office-core/composition/token-source.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import { createBunProcessRunner } from '@ask-marcel/office-core/infra/process-runner-bun.ts';
 import { createNodeProcessRunner } from '@ask-marcel/office-core/infra/process-runner-node.ts';
 import type { SecondaryTokenCommands } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 import type { CommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
+import type { SharePointTokenSource } from '@ask-marcel/office-core/use-cases/ports/sharepoint-token-source.ts';
 import type { TokenSource } from '@ask-marcel/office-core/use-cases/ports/token-source.ts';
 import { commands } from './read-commands.ts';
 
@@ -37,16 +38,20 @@ export type ReadTokenSourceOptions = Partial<Omit<EnvThenHelperOptions, 'neededB
 
 const onBun = (): boolean => typeof globalThis.Bun !== 'undefined';
 
+// Each option not given takes this process's value.
+const withDefaults = (options: ReadTokenSourceOptions): EnvThenHelperOptions => ({
+  env: options.env ?? process.env,
+  home: options.home ?? homedir(),
+  fs: options.fs ?? (onBun() ? createBunFileSystem() : createNodeFileSystem()),
+  runner: options.runner ?? (onBun() ? createBunProcessRunner() : createNodeProcessRunner()),
+  interactive: options.interactive ?? process.stdin.isTTY === true,
+});
+
 /** The token source of the read package. Each option not given takes this process's value. */
-export const buildReadTokenSource = (options: ReadTokenSourceOptions = {}): TokenSource =>
-  createCoreTokenSource({
-    env: options.env ?? process.env,
-    home: options.home ?? homedir(),
-    fs: options.fs ?? (onBun() ? createBunFileSystem() : createNodeFileSystem()),
-    runner: options.runner ?? (onBun() ? createBunProcessRunner() : createNodeProcessRunner()),
-    interactive: options.interactive ?? process.stdin.isTTY === true,
-    neededBy: READ_NEEDED_BY,
-  });
+export const buildReadTokenSource = (options: ReadTokenSourceOptions = {}): TokenSource => createCoreTokenSource({ ...withDefaults(options), neededBy: READ_NEEDED_BY });
+
+/** The SharePoint token source of the read package, on the same options. */
+export const buildReadSharePointTokenSource = (options: ReadTokenSourceOptions = {}): SharePointTokenSource => createEnvThenHelperSharePointTokenSource(withDefaults(options));
 
 /**
  * The library's token source: the tier variables of this process, else the

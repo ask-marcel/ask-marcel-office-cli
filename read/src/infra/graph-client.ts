@@ -1,3 +1,4 @@
+import type { SharePointTokenSource } from '@ask-marcel/office-core/use-cases/ports/sharepoint-token-source.ts';
 import type { TokenSource } from '@ask-marcel/office-core/use-cases/ports/token-source.ts';
 import type { FetchFn, GraphError } from '@ask-marcel/office-core/infra/graph-request.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/infra/read-graph.ts';
@@ -13,8 +14,10 @@ import { createReadGraph } from '@ask-marcel/office-core/infra/read-graph.ts';
 type GraphClient = ReadGraph;
 
 // Every bearer comes from the token source, which knows the tiers; the read
-// graph only signs requests with them.
-const createTokenSourceGraphClient = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fetch): GraphClient => createReadGraph(tokens, fetchFn);
+// graph only signs requests with them. The SharePoint reader needs a source of
+// its own, one token for each host.
+const createTokenSourceGraphClient = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fetch, sharePointTokens?: SharePointTokenSource): GraphClient =>
+  createReadGraph(tokens, fetchFn, sharePointTokens);
 
 export { createTokenSourceGraphClient };
 export type { FetchFn, GraphClient, GraphError };
