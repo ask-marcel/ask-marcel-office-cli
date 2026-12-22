@@ -146,6 +146,12 @@ describe('a silent sign-in that gives no new session', () => {
     expect(await keepAlive.lastFailedTry()).toMatchObject({ needsPerson: true, doubtful: false });
   });
 
+  it('does not doubt the sign-in page of Microsoft', async () => {
+    const keepAlive = keepAliveOf({ browser: browserThatGives({ ...MISSED_ALL, needsPerson: true }) });
+    await keepAlive.signInSilently(noPause);
+    expect(await keepAlive.lastFailedTry()).toMatchObject({ needsPerson: true, doubtful: false });
+  });
+
   it('tells a browser that did not start in time by its code, and names no other setting', async () => {
     const result = await keepAliveOf({ browser: browserThatGives(noTeamsToken('launch_timeout')) }).signInSilently(noPause);
     expect(result).toMatchObject({ error: { code: 'browser_launch_timeout', message: expect.stringContaining('did not start in time') } });

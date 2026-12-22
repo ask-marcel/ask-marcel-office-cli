@@ -91,17 +91,20 @@ You can run it at any time:
 
 - While the session has more than 2 hours left and its tokens renew, it does
   nothing and opens no window.
-- When Microsoft gives no answer (no network, or a service that is down) and the
-  session is good, it opens no window and fails with `sign_in_not_renewed`.
+- With no network, or when the service of Microsoft is down, it opens no window and
+  fails with `sign_in_not_renewed`. This does not count as a failed try.
 - Else it starts a new session, as `--renew` does. The window closes by itself:
   usually in about one minute, and after 4 minutes at most (then the close can take
-  35 s more). It waits 90 s for the token of Microsoft. Do not type in it.
+  35 s more). It waits 90 s for the token of Microsoft. Do not type in it. The
+  start of the browser gets 2 minutes at most here, also with a higher
+  `ASKMARCEL_LAUNCH_TIMEOUT_MS`.
 - It types no password and no code. When Microsoft or your organization asks for
   one, it fails with `sign_in_needs_person`. Then run
   `ask-marcel-office-auth login --renew` and complete the sign-in.
 - After a failure it opens no new window for 6 hours when a person is needed,
   and for 15 minutes in the other cases. More failures in a row make the
-  15 minutes longer, up to 1 hour. A sign-in by a person ends that pause.
+  15 minutes longer, up to 1 hour. When the page was not of Microsoft, one more try
+  comes before the session ends. A sign-in by a person ends the pause.
 - It does not renew the elevated token each hour: that token comes only with a
   new session or with a plain `login`.
 
