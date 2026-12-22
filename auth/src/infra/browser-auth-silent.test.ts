@@ -31,11 +31,21 @@ type Landing = {
   readonly own?: Partial<PageLike>;
   readonly launchMs?: number;
   readonly neverCloses?: boolean;
+  readonly closeFails?: boolean;
 };
 const signInPage: ResponseLike = { url: () => 'https://login.microsoftonline.com/common/oauth2/authorize', headers: () => ({ 'content-type': 'text/html' }), text: async () => '' };
 type FakeBrowser = { readonly api: BrowserAuthApi; readonly closed: string[] };
 
-const browserThat = ({ landsOn, offline = false, givesToken = false, throughMicrosoft = false, own = {}, launchMs = 0, neverCloses = false }: Landing): FakeBrowser => {
+const browserThat = ({
+  landsOn,
+  offline = false,
+  givesToken = false,
+  throughMicrosoft = false,
+  own = {},
+  launchMs = 0,
+  neverCloses = false,
+  closeFails = false,
+}: Landing): FakeBrowser => {
   const closed: string[] = [];
   const handlers: Array<(r: ResponseLike) => void> = [];
   const page: PageLike = {
@@ -58,6 +68,7 @@ const browserThat = ({ landsOn, offline = false, givesToken = false, throughMicr
     close: async () => {
       closed.push('browser');
       if (neverCloses) await NEVER;
+      if (closeFails) throw new Error('the browser is gone');
     },
   };
   const launchPersistentContext = async (): Promise<typeof context> => {
@@ -144,6 +155,7 @@ describe('the limit of a whole silent sign-in', () => {
     ['a page that never loads', { landsOn: TEAMS, own: { goto: async () => NEVER } }],
     ['a page that does not close', { landsOn: TEAMS, own: { evaluate: async () => NEVER, close: async () => NEVER } }],
     ['a browser that does not answer its close', { landsOn: TEAMS, own: { evaluate: async () => NEVER }, neverCloses: true }],
+    ['a browser that is gone before its close', { landsOn: TEAMS, own: { evaluate: async () => NEVER }, closeFails: true }],
   ] satisfies ReadonlyArray<[string, Landing]>)('ends the try and closes the browser at %s', async (_name, landing) => {
     const browser = browserThat(landing);
     const result = await silentSignInOn(browser, [], limited);
