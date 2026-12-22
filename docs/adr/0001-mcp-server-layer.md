@@ -1,6 +1,6 @@
 # 0001: MCP server layer as a registry gateway
 
-- Status: accepted (implemented 2026-07-17)
+- Status: superseded by [ADR 0007](0007-no-mcp-server.md) (2026-12-22); accepted and implemented 2026-07-17
 - Date: 2026-07-17
 
 ## Context

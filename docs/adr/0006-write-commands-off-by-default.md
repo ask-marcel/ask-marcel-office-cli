@@ -1,6 +1,7 @@
 # 0006: Write commands are off by default
 
-- Status: accepted (2026-11-30)
+- Status: accepted (2026-11-30), changed by [ADR 0007](0007-no-mcp-server.md) (2026-12-22): the gate stays
+  in the CLI and in the library, and the MCP tools that this record names go
 - Date: 2026-11-30
 - Changes: ADR 0003's consequence "write added deliberately". The install of
   `@ask-marcel/office-write` is no longer the only deliberate step: each command that changes the

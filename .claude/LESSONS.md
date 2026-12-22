@@ -6,6 +6,11 @@ Each entry is one of `[mistake]`, `[decision]`, or `[gotcha]`. Newest first.
 
 ---
 
+## [decision] 2026-12-22 | the packages have no MCP server, and the gate of the write commands stays
+
+ADR 0007 supersedes ADR 0001: the `mcp` argument, the three servers, their gateway and the SDK go before the first publish of 1.0.0. The switches of the write commands stay in the CLI and in the library, with their tests. It is only about the server of these packages: a plugin of the skill can still use a connector of the agent harness.
+Rule for next time: write a hint, a refusal or a description for the CLI and the library only, and add no text for an MCP caller.
+
 ## [gotcha] 2026-12-01 | `--help` given to `parseAsync` in a test can end the test process
 
 A test gave `config --help` to `parseAsync` of the write program, and the `bun test` process stopped there with no failure. The 2026-07-17 review found that commander `_exit` calls `process.exit` when `exitOverride` does not throw.

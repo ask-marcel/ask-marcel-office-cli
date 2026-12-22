@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-11-16)
 - Date: 2026-11-16
+- Changed by: [ADR 0007](0007-no-mcp-server.md) (2026-12-22): the packages have no MCP server
 - Changes: ADR 0003's consequence "`ask-marcel-office-cli` is frozen at 2.8.0 and deprecated once
   the three 1.0.0 releases are live", and decision D12 of
   `docs/plans/2026-10-01-package-split.md`, which refused a facade meta-package

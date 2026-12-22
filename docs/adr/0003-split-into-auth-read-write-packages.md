@@ -2,6 +2,7 @@
 
 - Status: proposed (2026-10-01); implementation plan in `docs/plans/2026-10-01-package-split.md`
 - Date: 2026-10-01
+- Changed by: [ADR 0007](0007-no-mcp-server.md) (2026-12-22): the packages have no MCP server
 - Supersedes: ADR 0001's "a subcommand keeps one bin the whole story", and the 2026-04-29 distribution decision "do not split; one package with bin and library exports"
 
 ## Context
