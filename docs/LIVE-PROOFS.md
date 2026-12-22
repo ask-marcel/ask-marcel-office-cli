@@ -86,7 +86,7 @@ program gives the form.
 | W1 | `write plan --collect <file> --workspace <folder>` | It prints a batch id and 2 planned lines, and nothing changed in Outlook | None | |
 | W2 | Read the table `write-batch.md` of the run first: it must have those 2 lines and no mail move, else stop. Then `write apply --batch <id> --workspace <folder>` | The 2 items are there, each with the prefix | W4 | |
 | W3 | The command of W2 a second time | No second copy of an item | None | |
-| W4 | `write undo --batch <id> --workspace <folder>`, read what it shows, then the same with `--apply` | The 2 items are gone | Search for the prefix | |
+| W4 | `write undo --batch <id> --workspace <folder>`, read what it shows, then the same with `--apply --all` | The 2 items are gone | Search for the prefix | |
 
 In this table, `write` is the word of the skill's program, not
 `ask-marcel-office-write`.
