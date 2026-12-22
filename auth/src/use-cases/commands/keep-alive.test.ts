@@ -20,11 +20,14 @@ type Situation = {
   readonly refreshTokenCached?: boolean;
   readonly refreshBasic?: KeepAlive['refreshBasic'];
   readonly lastTry?: SilentTry;
-  readonly silentSignIn?: KeepAlive['signInSilently'];
+  readonly silentSignIn?: () => ReturnType<KeepAlive['signInSilently']>;
+  // What the cache holds when the turn of this process comes, after its wait.
+  readonly tryAtItsTurn?: SilentTry;
+  readonly offline?: boolean;
 };
 type Fake = AuthLadder & { readonly windows: () => number };
 
-const signedIn = ({ endsInSeconds, refreshTokenCached = true, refreshBasic, lastTry, silentSignIn }: Situation): Fake => {
+const signedIn = ({ endsInSeconds, refreshTokenCached = true, refreshBasic, lastTry, silentSignIn, tryAtItsTurn, offline = false }: Situation): Fake => {
   let windows = 0;
   let session: SessionEnd | undefined = endsInSeconds === undefined ? undefined : { endsAt: ENDS_AT, endsInSeconds };
   const usual = fakeAuthManager();
@@ -36,7 +39,10 @@ const signedIn = ({ endsInSeconds, refreshTokenCached = true, refreshBasic, last
     keepAlive: {
       refreshBasic: refreshBasic ?? (async () => ok(accessTokenUnsafe('tok'))),
       lastFailedTry: async () => lastTry,
-      signInSilently: async () => {
+      canReachMicrosoft: async () => !offline,
+      signInSilently: async ({ pauseAfter }) => {
+        const paused = pauseAfter(tryAtItsTurn ?? lastTry);
+        if (paused !== undefined) return paused;
         windows += 1;
         const result = await (silentSignIn ?? (async () => ok(undefined)))();
         if (result.ok) session = NEW_SESSION;
@@ -116,7 +122,10 @@ describe('a silent sign-in that failed', () => {
 });
 
 describe('the pause after a failed try', () => {
-  const lastTry = (secondsAgo: number, needsPerson: boolean, failures = 1): Situation => ({ endsInSeconds: -1, lastTry: { secondsAgo, needsPerson, failures } });
+  const lastTry = (secondsAgo: number, needsPerson: boolean, failures = 1): Situation => ({
+    endsInSeconds: -1,
+    lastTry: { secondsAgo, needsPerson, failures, started: false, doubtful: false },
+  });
 
   it.each([
     ['a person was needed 6 hours ago less a second', lastTry(6 * HOUR - 1, true), 'sign_in_needs_person'],

@@ -5,12 +5,13 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, SilentTryRecord, TokenCacheAccess, TokenLadder } from './auth.ts';
+import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
 import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from './auth.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import type { BothTokensResult, BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
 import { createBrowserAuth, launchTimeoutMs } from './browser-auth.ts';
 import { launchTimeoutMessage, ssoTimeoutMessage } from './browser-capture-texts.ts';
+import type { KeepAlive, SessionEnd, SilentTry } from '../use-cases/ports/auth-session.ts';
 import { BROWSER_LAUNCH_TIMEOUT_CODE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
@@ -43,9 +44,10 @@ const CAPTURE_OPTIONS: Readonly<Record<SignInMode, SignInCaptureOptions>> = {
 const launchTimedOut = (what: string, needed = ''): Result<never, AuthError> =>
   err({ type: 'auth_failed', message: `${launchTimeoutMessage(what, launchTimeoutMs())}${needed}`, code: BROWSER_LAUNCH_TIMEOUT_CODE });
 
-const needsPerson = (): Result<never, AuthError> =>
+const needsPerson = (doubtful: boolean): Result<never, AuthError> =>
   err({
     type: 'auth_failed',
+    ...(doubtful ? { cause: 'doubtful_page' } : {}),
     message:
       'Microsoft asks for your password or your second factor, so the sign-in could not renew itself. Run `{auth-bin} login --renew` in a terminal and complete the sign-in.',
     code: SIGN_IN_NEEDS_PERSON_CODE,
@@ -60,8 +62,8 @@ const notRenewed = (why: string): Result<never, AuthError> =>
 
 // A sign-in that gave no token: the browser did not start, a silent sign-in met
 // a page that waits for a person, or nobody finished it.
-const noSignIn = ({ elevated, needsPerson: personNeeded }: BothTokensResult): Result<never, AuthError> => {
-  if (personNeeded === true) return needsPerson();
+const noSignIn = ({ elevated, needsPerson: personNeeded, doubtfulPage }: BothTokensResult): Result<never, AuthError> => {
+  if (personNeeded === true) return needsPerson(doubtfulPage === true);
   return !elevated.ok && elevated.reason === 'launch_timeout' ? launchTimedOut('sign-in') : err({ type: 'auth_cancelled' });
 };
 
@@ -80,11 +82,17 @@ const browserProblem = (message: string): string => {
   return message.split('\n', 1)[0] ?? 'unknown';
 };
 
+// Its own text: a silent sign-in caps the start of the browser, so a longer
+// `ASKMARCEL_LAUNCH_TIMEOUT_MS` does not always help here.
+const SILENT_LAUNCH_TIMEOUT_MESSAGE =
+  'The browser did not start in time, so the sign-in did not renew itself. The sign-in is kept, and a later run tries again. To sign in now, run `{auth-bin} login --renew`.';
+
 // Why a silent sign-in gave no new session. The codes of the browser start, of
 // the person and of the token cache stay; every other failure is a try that a
 // later run can repeat.
 const silentFailure = (error: AuthError): Result<never, AuthError> => {
   if (error.type === 'auth_cancelled') return notRenewed('Microsoft gave no token in time, or there is no network');
+  if (error.code === BROWSER_LAUNCH_TIMEOUT_CODE) return err({ ...error, message: SILENT_LAUNCH_TIMEOUT_MESSAGE });
   return error.code === undefined ? notRenewed(browserProblem(error.message)) : err(error);
 };
 
@@ -194,35 +202,41 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     return ok(signedIn.value.token);
   };
 
-  // What another process did while this one waited for the lock: it renewed the
-  // session, or its own silent sign-in failed. Undefined when it did neither.
-  const doneMeanwhile = (before: SignInMarks, now: SignInMarks): Result<undefined, AuthError> | undefined => {
-    if (now.signedInAt !== before.signedInAt) return ok(undefined);
-    if (now.silentTry === undefined || now.silentTry.at === before.silentTry?.at) return undefined;
-    return now.silentTry.needs_person ? needsPerson() : notRenewed('another process just tried');
+  // A second page in a row that asks for a person is taken as true.
+  const personIn = (failed: Result<unknown, AuthError>, last: SilentTry | undefined): { readonly needs_person: boolean; readonly doubtful: boolean } => {
+    const { code, cause } = !failed.ok && failed.error.type === 'auth_failed' ? failed.error : {};
+    return { needs_person: code === SIGN_IN_NEEDS_PERSON_CODE, doubtful: cause === 'doubtful_page' && last?.needsPerson !== true };
   };
 
   // The pause is saved before the window opens: a process that is killed there, or
   // a cache that cannot be written, must not give a new window in each run.
-  const captureSilently = async (last: SilentTryRecord | undefined): Promise<Result<SignedIn, AuthError>> => {
+  const captureSilently = async (last: SilentTry | undefined): Promise<Result<SignedIn, AuthError>> => {
     const failures = (last?.failures ?? 0) + 1;
-    const paused = await persistSilentTry(false, failures);
+    const paused = await persistSilentTry({ needs_person: false, failures, started: true });
     if (!paused.ok) return paused;
     const signedIn = await signInViaBrowser('silent');
     if (signedIn.ok && signedIn.value.newSession) return signedIn;
     const failed = signedIn.ok ? notRenewed('Microsoft gave no refresh token') : silentFailure(signedIn.error);
-    const personNeeded = !failed.ok && failed.error.type === 'auth_failed' && failed.error.code === SIGN_IN_NEEDS_PERSON_CODE;
-    const saved = await persistSilentTry(personNeeded, failures);
+    const saved = await persistSilentTry({ ...personIn(failed, last), failures, started: false });
     return saved.ok ? failed : saved;
   };
 
+  // Undefined when the session is still the one that was judged.
+  const changedMeanwhile = (judged: SessionEnd | undefined, now: SessionEnd | undefined): Result<undefined, AuthError> | undefined => {
+    if (now?.endsAt === judged?.endsAt) return undefined;
+    // A logout removed the session, and only a person can start one again.
+    return now === undefined ? needsPerson(false) : ok(undefined);
+  };
+
   // `login --keep-alive`. The person of another sign-in can hold the lock for
-  // minutes, so the marks are read again when the turn comes.
-  const signInSilently = async (): Promise<Result<void, AuthError>> => {
-    const before = await readSignInMarks();
+  // minutes, so the session and the last try are read when the turn comes: another
+  // process can have renewed the session, or its own silent sign-in failed.
+  const signInSilently: KeepAlive['signInSilently'] = async ({ judged, pauseAfter }) => {
     const signedIn = await underLock<SignedIn | undefined>('browser', async () => {
-      const now = await readSignInMarks();
-      return doneMeanwhile(before, now) ?? captureSilently(now.silentTry);
+      const { session, lastTry } = await readSignInMarks();
+      const changed = changedMeanwhile(judged, session);
+      if (changed !== undefined) return changed;
+      return pauseAfter(lastTry) ?? captureSilently(lastTry);
     });
     if (!signedIn.ok) return withoutHomeIn(signedIn);
     const captured = signedIn.value?.substrateCaptured;

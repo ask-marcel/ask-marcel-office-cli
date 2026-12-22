@@ -27,6 +27,7 @@ const sessionThat = (failure?: AuthError): Recorded => {
     keepAlive: {
       refreshBasic: async () => ok(accessTokenUnsafe('tok')),
       lastFailedTry: async () => undefined,
+      canReachMicrosoft: async () => true,
       signInSilently: async () => {
         calls.push('silent sign-in');
         return failure === undefined ? ok(undefined) : err(failure);
