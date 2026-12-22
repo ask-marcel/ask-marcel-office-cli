@@ -11,7 +11,7 @@ const { execute: list, schema } = buildListCommand(() => '/me/planner/tasks', ba
 const execute: ReadCommand['execute'] = async (graph, params) => keepTop(await list(graph, params), params['top']);
 
 const meta: ReadCommandMeta = {
-  summary: `List every Microsoft Planner task assigned to or owned by the signed-in user, across all plans. ${TOP_IGNORED_SUMMARY}`,
+  summary: `List every Microsoft Planner task assigned to or owned by the signed-in user, across all plans. A task with no assignee can be absent: for each task of one plan, with or without an assignee, use \`list-plan-tasks\`. ${TOP_IGNORED_SUMMARY}`,
   category: 'tasks',
   graphMethod: 'GET',
   graphPathTemplate: '/me/planner/tasks',
