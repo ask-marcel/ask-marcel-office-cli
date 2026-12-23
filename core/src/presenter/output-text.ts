@@ -1,6 +1,7 @@
 import type { NameSource } from '../domain/bin-names.ts';
 import { fillNamesOrKeep } from '../domain/bin-names.ts';
 import { canonicalizeGraphCursor } from './graph-cursor.ts';
+import { splitMissing } from './missing-text.ts';
 
 type Cursors = {
   readonly nextLink?: string;
@@ -169,7 +170,10 @@ const renderEnveloped = (data: Record<string, unknown>, follow: Follow): string 
 
 // `names`: the package whose bins the footer names; without it the footer keeps the placeholder.
 const renderTextOutput = (data: unknown, tenantId?: string, names?: NameSource): string => {
-  if (isRecord(data)) return renderEnveloped(data, { nextPage: fillNamesOrKeep('{read-bin} next-page', names), ...(tenantId === undefined ? {} : { tenantId }) });
+  if (isRecord(data)) {
+    const { rest, lines } = splitMissing(data);
+    return `${renderEnveloped(rest, { nextPage: fillNamesOrKeep('{read-bin} next-page', names), ...(tenantId === undefined ? {} : { tenantId }) })}${lines}`;
+  }
   if (Array.isArray(data)) return `${data.map((v) => (isRecord(v) ? renderRecordLines(v, '').join('\n') : encodeScalar(v))).join('\n')}\n`;
   return `${encodeScalar(data)}\n`;
 };
