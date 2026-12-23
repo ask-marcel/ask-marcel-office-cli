@@ -117,14 +117,20 @@ describe.each(CASES)('a second request that fails, in %s', (_label, name, params
     expect(journal.records.size).toBe(0);
   });
 
-  const KEPT =
-    'The draft draft-1 of this call can still be in Drafts, unfinished. A new try would make a second draft, so delete this one first: `delete-mail-draft --message-id draft-1`, or delete it in Outlook.';
+  const DELETE_IT = '`delete-mail-draft --message-id draft-1`, or delete it in Outlook';
+  const CHANGED =
+    'The draft draft-1 of this call changed after it was made: it can be complete, or a person edited or sent it. Read it with `get-mail-message --id draft-1`, and ask before you delete it. A new try would make a second draft.';
+  const MISSING =
+    'The draft draft-1 of this call is not there any more: it can be moved or deleted. This call deleted nothing. Look with `find-mail-drafts` before a new try, which can make a second draft.';
+  const UNCHECKED = `The draft draft-1 of this call could not be checked, so it can still be in Drafts, unfinished or complete. A new try would make a second draft. Read it with \`get-mail-message --id draft-1\`, and delete it only when it is unfinished: ${DELETE_IT}.`;
+  const NOT_DELETED = `The draft draft-1 of this call is unfinished, and it could not be deleted. A new try would make a second draft, so delete this one first: ${DELETE_IT}.`;
   const failing = { ...params, comment: 'Hi', subject: 'Figures' };
 
-  const doubts: ReadonlyArray<readonly [string, (mailbox: MailboxFake) => Partial<WriteGraph>]> = [
+  const doubts: ReadonlyArray<readonly [string, string, (mailbox: MailboxFake) => Partial<WriteGraph>]> = [
     // A timeout after Graph made the change, or a person who has the draft open.
     [
       'has changed since it was made',
+      CHANGED,
       (mailbox) => ({
         patch: async () => {
           mailbox.edit('draft-1', { subject: 'Changed' });
@@ -134,6 +140,7 @@ describe.each(CASES)('a second request that fails, in %s', (_label, name, params
     ],
     [
       'is not a draft any more',
+      CHANGED,
       (mailbox) => ({
         patch: async () => {
           const draft = mailbox.messages.get('draft-1');
@@ -142,10 +149,11 @@ describe.each(CASES)('a second request that fails, in %s', (_label, name, params
         },
       }),
     ],
-    ['cannot be read', () => ({ patch: async () => err(DENIED), get: async () => err({ type: 'network_error', message: 'offline' }) })],
-    ['cannot be deleted', () => ({ patch: async () => err(DENIED), delete: async () => err({ type: 'network_error', message: 'offline' }) })],
+    ['cannot be read', UNCHECKED, () => ({ patch: async () => err(DENIED), get: async () => err({ type: 'network_error', message: 'offline' }) })],
+    ['cannot be deleted', NOT_DELETED, () => ({ patch: async () => err(DENIED), delete: async () => err({ type: 'network_error', message: 'offline' }) })],
     [
       'came with no changeKey',
+      UNCHECKED,
       (mailbox) => ({
         patch: async () => err(DENIED),
         post: async (path, body) => {
@@ -156,11 +164,22 @@ describe.each(CASES)('a second request that fails, in %s', (_label, name, params
     ],
   ];
 
-  it.each(doubts)('leaves the draft and names it with the next step when it %s', async (_why, faults) => {
+  it.each(doubts)('leaves the draft and names it with the right next step when it %s', async (_why, end, faults) => {
     const mailbox = mailboxWith(HTML_BODY);
     const failure = failureOf(await run({ ...mailbox.graph, ...faults(mailbox) }, name, failing, createRunJournalFake()));
-    expect(failure).toEqual({ code: 'TooManyRequests', source: 'graph', retryAfterSeconds: 7, message: `Too many requests. ${KEPT}` });
+    expect(failure).toEqual({ code: 'TooManyRequests', source: 'graph', retryAfterSeconds: 7, message: `Too many requests. ${end}` });
     expect([...mailbox.messages.keys()]).toEqual(['draft-1']);
+    expect(mailbox.calls).not.toContain('DELETE /me/messages/draft-1');
+  });
+
+  it('says that the draft is gone when it was moved or deleted meanwhile', async () => {
+    const mailbox = mailboxWith(HTML_BODY);
+    const patch: WriteGraph['patch'] = async () => {
+      mailbox.messages.clear();
+      return err(DENIED);
+    };
+    const failure = failureOf(await run({ ...mailbox.graph, patch }, name, failing, createRunJournalFake()));
+    expect(failure.message).toBe(`Too many requests. ${MISSING}`);
     expect(mailbox.calls).not.toContain('DELETE /me/messages/draft-1');
   });
 

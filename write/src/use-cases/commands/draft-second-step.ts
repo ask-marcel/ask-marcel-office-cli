@@ -6,6 +6,7 @@ import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.t
 import { insertCommentAboveQuote, plainTextBodyAsHtml } from './draft-comment-splicer.ts';
 import { slimDraftResult } from './draft-response.ts';
 import { takeBackDraft } from './draft-runs.ts';
+import type { TakenBack } from './draft-runs.ts';
 
 /*
  * The second step of create-reply-draft and create-forward-draft. Graph makes
@@ -13,7 +14,8 @@ import { takeBackDraft } from './draft-runs.ts';
  * into it with a second one. A failure of the second step must not leave an
  * unfinished draft behind with no word of it: an agent that tries again would
  * make a second draft. So the command takes its own new draft back when it is
- * sure that nothing changed it, and names the draft and the next step when not.
+ * sure that nothing changed it. When not, the error names the draft, says what is
+ * known of it, and gives the next step.
  */
 
 /** A draft that Graph has just made. */
@@ -50,10 +52,20 @@ const writeHtmlComment = async (graph: WriteGraph, created: NewDraft, comment: s
   return graph.patch(`/me/messages/${created.id}`, { body: { contentType: 'HTML', content: insertCommentAboveQuote(html, comment).html }, ...extra });
 };
 
-const TAKEN_BACK = 'The unfinished draft of this call was moved to Deleted Items, so a new try makes no second draft.';
+const deleteIt = (id: string): string => `\`delete-mail-draft --message-id ${id}\`, or delete it in Outlook.`;
 
-const stillThere = (id: string): string =>
-  `The draft ${id} of this call can still be in Drafts, unfinished. A new try would make a second draft, so delete this one first: \`delete-mail-draft --message-id ${id}\`, or delete it in Outlook.`;
+// The end of the error: what became of the draft, and what to do before a new
+// try. Only a draft that is surely unfinished is one to delete without a question.
+const ENDS: Readonly<Record<TakenBack, (id: string) => string>> = {
+  deleted: () => 'The unfinished draft of this call was moved to Deleted Items, so a new try makes no second draft.',
+  changed: (id) =>
+    `The draft ${id} of this call changed after it was made: it can be complete, or a person edited or sent it. Read it with \`get-mail-message --id ${id}\`, and ask before you delete it. A new try would make a second draft.`,
+  missing: (id) =>
+    `The draft ${id} of this call is not there any more: it can be moved or deleted. This call deleted nothing. Look with \`find-mail-drafts\` before a new try, which can make a second draft.`,
+  unchecked: (id) =>
+    `The draft ${id} of this call could not be checked, so it can still be in Drafts, unfinished or complete. A new try would make a second draft. Read it with \`get-mail-message --id ${id}\`, and delete it only when it is unfinished: ${deleteIt(id)}`,
+  'not-deleted': (id) => `The draft ${id} of this call is unfinished, and it could not be deleted. A new try would make a second draft, so delete this one first: ${deleteIt(id)}`,
+};
 
 const sentence = (text: string): string => (text.endsWith('.') ? text : `${text}.`);
 
@@ -70,6 +82,6 @@ export const finishNewDraft = async (
   // Without an HTML comment the PATCH has no `body`, which holds the text and the quote.
   const finished = htmlComment === undefined ? await graph.patch(`/me/messages/${created.id}`, extra) : await writeHtmlComment(graph, created, htmlComment, extra);
   if (finished.ok) return slimDraftResult(finished);
-  const end = (await takeBackDraft(graph, created)) ? TAKEN_BACK : stillThere(created.id);
+  const end = ENDS[await takeBackDraft(graph, created)](created.id);
   return err({ ...finished.error, message: `${sentence(finished.error.message)} ${end}` });
 };
