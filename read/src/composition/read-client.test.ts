@@ -34,6 +34,7 @@ describe('the read client of a library caller', () => {
       'getBinaryGuest',
       'getElevated',
       'getGuest',
+      'getSharePoint',
       'post',
       'teamsChat',
       'teamsChatIc3',

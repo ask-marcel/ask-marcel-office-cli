@@ -4,6 +4,35 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Added: download-meeting-transcript
+
+- `download-meeting-transcript --url <recording link>` gives the transcript of
+  a Teams meeting as markdown, one paragraph each time the speaker changes,
+  with the name and the time. `--drive-id` with `--item-id` name the recording
+  too. `--format vtt` and `--format json` give the content as SharePoint sends
+  it, and `--output-path` saves it.
+- `--url` takes the `.mp4` link of a chat, a sharing link, the address of the
+  Stream page, or a Teams recap link that names the file.
+- When the recording has more than one transcript, the command takes the
+  earliest one, and the `note` lists the languages. `--language` takes another.
+- It needs the recording: a meeting with a transcript and no recording has no
+  file to read. A recording of another organization is not supported.
+- A transcript whose text holds a SharePoint download link with a secret in it
+  is refused in every format.
+- It is experimental: Microsoft does not document the SharePoint route.
+- It needs a sign-in program that knows the `sharepoint` tier. An older one
+  gives an error that says to update it.
+- In the library, the client of `createReadClient` has `getSharePoint`, and the
+  type `SharePointTokenSource` is exported.
+- Read package now: 206 commands, 209 entries in `help-json`.
+
+### Fixed: a refusal with the body `null` keeps its status
+
+An error answer of Microsoft whose body is the JSON `null` was reported as a
+network error. It now gives its HTTP status.
+
 ## 1.0.0
 
 ### Changed: the help of list-planner-tasks names list-plan-tasks

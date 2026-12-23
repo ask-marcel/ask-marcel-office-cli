@@ -6,9 +6,11 @@ import { spoHostToTenantDomain } from '../domain/utilities/spo-tenant.ts';
 import type { ReadOnlyPostPath } from '../domain/read-only-post.ts';
 import { postIfReadOnly } from '../domain/read-only-post.ts';
 import type { ReadGraph } from '../use-cases/ports/graph.ts';
+import type { SharePointTokenSource } from '../use-cases/ports/sharepoint-token-source.ts';
 import type { TokenSource } from '../use-cases/ports/token-source.ts';
 import type { FetchFn, GraphError } from './graph-request.ts';
 import { createGraphRequestCore, wrapNetworkError } from './graph-request.ts';
+import { createSharePointReader } from './graph-sharepoint.ts';
 import { createSubstrateReader } from './graph-substrate.ts';
 import { REQUEST_TIMEOUT_MS } from './network-error.ts';
 
@@ -57,7 +59,8 @@ const discoverTenantIdWith = async (fetchFn: FetchFn, spoHost: string): Promise<
   }
 };
 
-const createReadGraph = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fetch): ReadGraph => {
+// `sharePointTokens` adds the SharePoint reader; without it the graph has none.
+const createReadGraph = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fetch, sharePointTokens?: SharePointTokenSource): ReadGraph => {
   const core = createGraphRequestCore(tokens, fetchFn);
   return {
     get: (path, extraHeaders) => core.json('basic', 'GET', path, { extraHeaders }),
@@ -70,6 +73,7 @@ const createReadGraph = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fetc
     getBinary: (path) => core.getBinary('basic', path),
     getBinaryElevated: (path) => core.getBinary('elevated', path),
     fetchUrl: core.fetchUrl,
+    ...(sharePointTokens === undefined ? {} : createSharePointReader(sharePointTokens, fetchFn)),
   };
 };
 

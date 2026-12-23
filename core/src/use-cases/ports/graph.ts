@@ -2,6 +2,7 @@ import type { AttachmentFile, AttachmentTarget, UploadedAttachment } from '../..
 import type { GraphError } from '../../domain/graph-error.ts';
 import type { ReadOnlyPost } from '../../domain/read-only-post.ts';
 import type { Result } from '../../domain/result.ts';
+import type { SharePointHost } from '../../domain/sharepoint-host.ts';
 import type { TenantId } from '../../domain/tenant-id.ts';
 
 /*
@@ -11,6 +12,11 @@ import type { TenantId } from '../../domain/tenant-id.ts';
  * session. The POST path is checked by its type and again at run time, so a
  * cast cannot turn a read into a write.
  */
+
+// A path of the SharePoint REST API, and how its answer is read. The fixed
+// start keeps the host of the request the host that was checked.
+type SharePointApiPath = `/_api/${string}`;
+type SharePointBody = 'json' | 'text';
 
 type ReadGraph = {
   /**
@@ -116,6 +122,16 @@ type ReadGraph = {
    * commands sometimes get back from Graph instead of inline bytes.
    */
   fetchUrl: (url: string) => Promise<Result<unknown, GraphError>>;
+  /**
+   * GET on the REST API of one SharePoint host, signed with a token of that
+   * host: for what Graph does not have (the transcripts of a recording). Its
+   * errors quote nothing of the answer, which can hold a download secret.
+   *
+   * Optional: a graph built on a `TokenSource` alone has no SharePoint token,
+   * so it has no such member (`createReadGraph` takes the source as its third
+   * argument).
+   */
+  getSharePoint?: (host: SharePointHost, path: SharePointApiPath, body: SharePointBody) => Promise<Result<unknown, GraphError>>;
 };
 
 /*
@@ -173,4 +189,4 @@ type WriteGraph = {
   uploadAttachment: (target: AttachmentTarget, file: AttachmentFile) => Promise<Result<UploadedAttachment, GraphError>>;
 };
 
-export type { PatchOptions, ReadGraph, WriteGraph, WriteOptions };
+export type { PatchOptions, ReadGraph, SharePointApiPath, SharePointBody, WriteGraph, WriteOptions };

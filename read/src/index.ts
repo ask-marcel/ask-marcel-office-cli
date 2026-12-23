@@ -26,6 +26,7 @@ export type { Result } from '@ask-marcel/office-core/domain/result.ts';
 export { createReadGraph } from '@ask-marcel/office-core/infra/read-graph.ts';
 export type { ReadGraph } from '@ask-marcel/office-core/infra/read-graph.ts';
 export type { TokenSourceOptions } from '@ask-marcel/office-core/composition/token-source.ts';
+export type { SharePointTokenSource } from '@ask-marcel/office-core/use-cases/ports/sharepoint-token-source.ts';
 export type { TokenSource } from '@ask-marcel/office-core/use-cases/ports/token-source.ts';
 
 /** A read command: its meta and its run on the read graph. */
