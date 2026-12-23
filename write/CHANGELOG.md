@@ -14,6 +14,10 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   names it, and gives the right spelling.
 - `tools/list` shows `additionalProperties: false` for each tool.
 
+### Changed: `outputPath` over MCP never replaces a file
+
+- `convert-mail-attachment-to-pdf` over MCP writes only a new file. A path that
+  exists is refused with `file_exists`. The command line does not change.
 
 ## 1.0.0
 

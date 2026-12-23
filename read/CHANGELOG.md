@@ -13,6 +13,18 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   runs, and the error says where an option goes.
 - `tools/list` shows `additionalProperties: false` for each tool.
 
+### Changed: `outputPath` over MCP never replaces a file
+
+- Over MCP, `outputPath` wrote over a file that was there. Now it writes only a
+  new file: a path that exists (a file, a folder or a link) is refused with
+  `file_exists`, and nothing is written. The command line does not change:
+  `--output-path` replaces the file, as before.
+
+### Changed: a text above 1 MB is refused over MCP
+
+- One MCP answer could hold a converted file of any size. A text above 1 MB is
+  now refused with `text_too_large`, and the error says to use `outputPath`. It is
+  the limit that the base64 answers have. Plain JSON answers have no limit.
 
 ## 1.0.0
 
