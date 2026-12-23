@@ -7,6 +7,8 @@ import { buildAuthDeps } from './build-auth-deps.ts';
 
 // The guard of scripts/no-token-preload.ts. Each case asks for the home folder first and stops when it can be a real one:
 // without the guard, this file must not be the one that signs a person out.
+type Os = typeof os;
+type WithDefault = Os & { readonly default: Os };
 const NO_HOME = /[/\\]ask-marcel-no-home-\d+$/;
 
 const awayHome = (): string => {
@@ -17,11 +19,11 @@ const awayHome = (): string => {
 describe('a test never comes to the sign-in folder of a real person', () => {
   it('the home folder is a made-up one under each name of the module, and the rest of the module is there', async () => {
     const home = awayHome();
-    const plain = await import('os');
+    const [node, plain] = (await Promise.all([import('node:os'), import('os')])) as unknown as readonly [WithDefault, WithDefault];
 
-    expect([os.default.homedir(), plain.homedir(), plain.default.homedir()]).toEqual([home, home, home]);
+    expect([node.default.homedir(), plain.homedir(), plain.default.homedir()]).toEqual([home, home, home]);
     expect([process.env['HOME'], process.env['USERPROFILE']]).toEqual([home, home]);
-    expect([os.tmpdir(), plain.tmpdir(), os.default.tmpdir(), plain.EOL]).toEqual([dirname(home), dirname(home), dirname(home), os.EOL]);
+    expect([os.tmpdir(), plain.tmpdir(), node.default.tmpdir(), plain.EOL]).toEqual([dirname(home), dirname(home), dirname(home), os.EOL]);
   });
 
   it('a logout with no home deletes the token cache of the made-up home folder', async () => {
