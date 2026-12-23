@@ -128,17 +128,19 @@ const checkDraft = async (reads: GraphReads, data: Readonly<Record<string, unkno
   return ok(version.success && version.data.isDraft && version.data.changeKey === step.data.changeKey ? 'ready' : 'changed');
 };
 
+// DELETE moves the message to Deleted Items: it is not a permanent delete.
+const deleteDraft = async (graph: WriteGraph, data: Readonly<Record<string, unknown>>): Promise<Result<unknown, GraphError>> => {
+  const step = draftDataSchema.safeParse(data);
+  return step.success ? graph.delete(`/me/messages/${step.data.messageId}`) : err(notADraftId);
+};
+
 const restoreSchema = draftDataSchema.extend({ fields: z.record(z.string(), z.unknown()) });
 
 /** The undo handlers of the draft commands, by kind. */
 export const DRAFT_UNDO_HANDLERS: UndoHandlers = {
-  // DELETE moves the message to Deleted Items: it is not a permanent delete.
   'delete-draft': {
     check: checkDraft,
-    apply: async (graph, data) => {
-      const step = draftDataSchema.safeParse(data);
-      return step.success ? graph.delete(`/me/messages/${step.data.messageId}`) : err(notADraftId);
-    },
+    apply: deleteDraft,
   },
   'restore-draft': {
     check: checkDraft,
@@ -147,4 +149,19 @@ export const DRAFT_UNDO_HANDLERS: UndoHandlers = {
       return step.success ? graph.patch(`/me/messages/${step.data.messageId}`, step.data.fields) : err(notADraftId);
     },
   },
+};
+
+/**
+ * Moves a draft that this call has just made to Deleted Items, as its undo does,
+ * and only when it is sure: the message is still a draft with the changeKey that
+ * it was made with. A second write that failed for us and still changed the
+ * draft, or a person who edits it, gives another changeKey. False when the draft
+ * can still be there.
+ */
+export const takeBackDraft = async (graph: WriteGraph, created: { readonly id: string }): Promise<boolean> => {
+  const version = changeKeySchema.safeParse(created);
+  if (!version.success) return false;
+  const data = { messageId: created.id, changeKey: version.data.changeKey };
+  const check = await checkDraft(graph, data);
+  return check.ok && check.value === 'ready' && (await deleteDraft(graph, data)).ok;
 };
