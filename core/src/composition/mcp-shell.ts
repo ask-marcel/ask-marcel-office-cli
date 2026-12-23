@@ -38,12 +38,13 @@ import { CATEGORY_ORDER } from '../use-cases/commands/docs-render.ts';
 import type { RawParamValue } from '../use-cases/commands/param-keys.ts';
 import { canonicalParams } from '../use-cases/commands/param-keys.ts';
 import { resolveCommand } from '../use-cases/commands/resolve-command.ts';
-import type { AtomicFileWrites, FileSystem } from '../use-cases/ports/filesystem.ts';
+import type { AtomicFileWrites, FileSystem, NewFileClaims } from '../use-cases/ports/filesystem.ts';
 import { newFilesOnly } from '../use-cases/commands/new-files-only.ts';
 import type { LocalFileReader } from '../use-cases/commands/read-local-file.ts';
 import type { RunRecorder } from '../use-cases/commands/record-run.ts';
 import { resolveDateZone } from './date-zone.ts';
 import { unknownCommandMessage } from '../use-cases/commands/unknown-command.ts';
+import { largeAnswerMessage } from './mcp-answer-limit.ts';
 import { toolInput } from './mcp-tool-input.ts';
 import type { RunTool } from './mcp-run-tools.ts';
 import { deleteToolDescription, runToolNames, runToolOf, runToolsPhrase, writesElsewhere, writeToolDescription, wrongToolMessage } from './mcp-run-tools.ts';
@@ -61,7 +62,7 @@ const MCP_REMEDY = 'Call list-commands to see every command.';
 type McpShellDeps<G = ReadGraph & WriteGraph> = {
   readonly commandPackage: CommandPackage<Command<G>>;
   readonly graph: G;
-  readonly fs: FileSystem & AtomicFileWrites;
+  readonly fs: FileSystem & AtomicFileWrites & Partial<NewFileClaims>;
   readonly version?: string;
   /** Registers the package's own tools (`login`, `status`…) after the gateway tools. */
   readonly addTools?: (server: McpServer) => void;
@@ -245,7 +246,11 @@ ${await deps.listNote()}
     const result = await runRegistryCommand(runDeps, request);
     if (!result.ok)
       return failText(`${result.error.message}${signInPointer(result.error.code, commandPackage)}`, result.error.code, result.error.source, result.error.retryAfterSeconds);
-    return okText(renderToString(result.value, 'text', buildRenderContext(resolved.value.name, resolved.value.command, 'mcp', params), commandPackage));
+    const context = buildRenderContext(resolved.value.name, resolved.value.command, 'mcp', params);
+    const answer = renderToString(result.value, 'text', context, commandPackage);
+    // A write is done, and its answer has the run id of the undo: it is never refused for its size.
+    const tooLarge = called === 'run-command' ? largeAnswerMessage(answer, context) : undefined;
+    return tooLarge === undefined ? okText(answer) : failText(tooLarge, 'answer_too_large', 'cli');
   };
 
   if (hasReads)
