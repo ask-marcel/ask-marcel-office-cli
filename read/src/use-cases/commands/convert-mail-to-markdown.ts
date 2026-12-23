@@ -9,6 +9,8 @@ import type { InlineAttachment } from './inline-image-embedder.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 import { markQuotedHtml, markQuotedOption, markQuotedPlainText, markQuotedSchemaField, quotedModeOf, stripQuotedPlainText, stripQuotedReplies } from './mail-quote-stripper.ts';
 import type { QuotedMode } from './mail-quote-stripper.ts';
+import { missingField } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { findPlainTextQuoteBoundary, findQuoteBoundary } from '@ask-marcel/office-core/use-cases/commands/quote-boundary.ts';
 import type { Converters } from '../ports/converters.ts';
 import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
@@ -242,15 +244,20 @@ const listAttachments = async (
   graph: ReadGraph,
   resourcePath: string,
   mayHaveAttachments: boolean
-): Promise<{ readonly attachments: ReadonlyArray<AttachmentMeta>; readonly note: string | undefined }> => {
-  if (!mayHaveAttachments) return { attachments: [], note: undefined };
+): Promise<{ readonly attachments: ReadonlyArray<AttachmentMeta>; readonly note: string | undefined; readonly missing: ReadonlyArray<MissingPart> }> => {
+  if (!mayHaveAttachments) return { attachments: [], note: undefined, missing: [] };
   const listed = await graph.get(`${resourcePath}/attachments?${ATTACHMENT_METADATA_SELECT}`);
   if (!listed.ok) {
-    return { attachments: [], note: `attachments-list fetch failed (${listed.error.type}: ${listed.error.message}) — markdown body returned without attachment metadata` };
+    const note = `attachments-list fetch failed (${listed.error.type}: ${listed.error.message}) — markdown body returned without attachment metadata`;
+    return { attachments: [], note, missing: [{ part: 'attachments', reason: 'refused', error: listed.error }] };
   }
   const parsed = attachmentsListSchema.safeParse(listed.value);
-  if (parsed.success) return { attachments: parsed.data.value ?? [], note: undefined };
-  return { attachments: [], note: `attachments-list returned a malformed shape (${formatZodError(parsed.error)}) — markdown body returned without attachment metadata` };
+  if (parsed.success) return { attachments: parsed.data.value ?? [], note: undefined, missing: [] };
+  return {
+    attachments: [],
+    missing: [{ part: 'attachments', reason: 'refused' }],
+    note: `attachments-list returned a malformed shape (${formatZodError(parsed.error)}) — markdown body returned without attachment metadata`,
+  };
 };
 
 const labelsByContentId = (attachments: ReadonlyArray<AttachmentMeta>): ReadonlyMap<string, string> => {
@@ -328,7 +335,7 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
   const m = fetched.value as MailLikeResource;
 
   const rawHtml = m.body?.content ?? '';
-  const { attachments, note: attachmentsListNote } = await listAttachments(graph, resourcePath, m.hasAttachments === true || referencesCidImage(rawHtml));
+  const { attachments, note: attachmentsListNote, missing } = await listAttachments(graph, resourcePath, m.hasAttachments === true || referencesCidImage(rawHtml));
 
   const embedded = await embedImages(graph, resourcePath, rawHtml, embedInlineImagesEnabled ? attachments : []);
   const headers = options.renderHeaders(m);
@@ -344,10 +351,11 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
   const text = [headers, bodyMd, fileList].filter((s) => s !== '').join('\n\n');
 
   // size = UTF-8 byte count; `text.length` is UTF-16 code units.
-  const envelope: { contentType: string; size: number; text: string; note?: string } = {
+  const envelope = {
     contentType: 'text/markdown',
     size: new TextEncoder().encode(text).byteLength,
     text,
+    ...missingField(missing),
   };
   const note = envelopeNote(attachmentsListNote, quotedStripped ? removedSharePercent(inlined, quotedBoundary) : undefined);
   return ok(note === undefined ? envelope : { ...envelope, note });
@@ -410,7 +418,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-mail-to-markdown --message-id 'AAMkAD...'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text, note? }` — headers + turndown-rendered body + (when present) a file-attachments list. The optional `note` carries a partial-success hint when the attachments-metadata fetch fails after the body succeeded, and/or a flag that a quoted reply chain was stripped, carrying the share of the body\u2019s readable text that went with it (`quoted reply chain stripped (removed 62% of the body text) \u2014 pass --keep-quoted true to include it`). A share near 100% on a message that should have had a real reply above the quote is the signature of a mis-detected boundary: refetch with `--keep-quoted true` to confirm.',
+    '`{ contentType: "text/markdown", size, text, note?, missing? }` — headers + turndown-rendered body + (when present) a file-attachments list. The optional `note` carries a partial-success hint when the attachments-metadata fetch fails after the body succeeded, and/or a flag that a quoted reply chain was stripped, carrying the share of the body\u2019s readable text that went with it (`quoted reply chain stripped (removed 62% of the body text) \u2014 pass --keep-quoted true to include it`). A share near 100% on a message that should have had a real reply above the quote is the signature of a mis-detected boundary: refetch with `--keep-quoted true` to confirm. A refused read of the attachments is also in `missing[]`, as `{ part: "attachments", reason: "refused", error }`.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['Mail.Read'],

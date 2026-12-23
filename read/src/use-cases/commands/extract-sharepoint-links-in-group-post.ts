@@ -6,6 +6,7 @@ import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { extractSharepointUrls, resolveSharepointUrls } from './sharepoint-link-extractor.ts';
 import type { ResolvedLink } from './sharepoint-link-extractor.ts';
+import type { MissingPart } from './missing-part.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 
 type PostLinkExtractionSummary = {
@@ -15,6 +16,7 @@ type PostLinkExtractionSummary = {
   readonly links: ReadonlyArray<ResolvedLink>;
   readonly truncated: boolean;
   readonly skippedCount: number;
+  readonly missing?: ReadonlyArray<MissingPart>;
 };
 
 const schema = z.object({
@@ -35,9 +37,9 @@ const execute = async (graph: ReadGraph, params: Record<string, string>): Promis
   if (!post.ok) return post;
   const body = (post.value as { body?: { content?: string } }).body?.content ?? '';
 
-  const { links, truncated, skippedCount } = await resolveSharepointUrls(graph, extractSharepointUrls(body));
+  const found = await resolveSharepointUrls(graph, extractSharepointUrls(body));
 
-  return ok({ groupId, threadId, postId, links, truncated, skippedCount });
+  return ok({ groupId, threadId, postId, ...found });
 };
 
 const meta: ReadCommandMeta = {
@@ -54,7 +56,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} extract-sharepoint-links-in-group-post --group-id 'a1b2c3d4-...' --thread-id 'AAQkAD...' --post-id 'AAMkAD...'",
   responseShape:
-    '`{ groupId, threadId, postId, links: [{ url, driveId, itemId, name, webUrl } | { url, error, location?, hint? }], truncated, skippedCount }` — one entry per unique SharePoint URL found in the body, ordered by first occurrence. A failed link names where it points in `location` (`{ kind: "onedrive", owner }` or `{ kind: "site", site }`, read from the URL), and a refused one (403) adds a `hint` on asking for access.',
+    '`{ groupId, threadId, postId, links: [{ url, driveId, itemId, name, webUrl } | { url, error, location?, hint? }], truncated, skippedCount, missing? }` — one entry per unique SharePoint URL found in the body, ordered by first occurrence. A failed link names where it points in `location` (`{ kind: "onedrive", owner }` or `{ kind: "site", site }`, read from the URL), and a refused one (403) adds a `hint` on asking for access. `missing[]` gives the same as data, only when a link is missing: `{ part: "link", reason: "refused", name: <url>, error }` with the whole error for each failed link, and `{ part: "link", reason: "limit", count, read }` for the links after the first 25.',
   effect: 'read',
   scopesRequired: ['Group.Read.All', 'Files.Read.All'],
 };
