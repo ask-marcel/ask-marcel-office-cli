@@ -212,7 +212,7 @@ describe('create-reply-draft', () => {
     expect(patches).toEqual([{ path: '/me/messages/draft-9', body: { body: { contentType: 'HTML', content: `${HEAD}${BODY_OPEN}<p>hi</p>${EMPTY_COMMENT_DIV}${QUOTE_TAIL}` } } }]);
   });
 
-  it('passes a failed draft-body read through untouched, never patching a body it could not see', async () => {
+  it('names the draft after a failed draft-body read, never patching a body it could not see', async () => {
     let patchCalls = 0;
     const graph = fakeGraphClient({
       post: async () => ok({ id: 'draft-9', isDraft: true }),
@@ -225,7 +225,7 @@ describe('create-reply-draft', () => {
 
     const result = await execute(graph, { replyToMessageId: 'msg-1', comment: '<p>hi</p>', bodyContentType: 'HTML' });
 
-    expect(result).toEqual(err({ type: 'api_error', status: 404, message: 'ItemNotFound' }));
+    expect(result).toEqual(err({ type: 'api_error', status: 404, message: expect.stringMatching(/^ItemNotFound\. The draft draft-9 /) }));
     expect(patchCalls).toBe(0);
   });
 
@@ -248,7 +248,7 @@ describe('create-reply-draft', () => {
     expect(patchCalls).toBe(0);
   });
 
-  it('refuses to splice HTML into a draft Graph minted as plain text, naming the draft it has already created', async () => {
+  it('makes the draft HTML when Graph minted it as plain text, in one patch', async () => {
     let patchCalls = 0;
     const graph = fakeGraphClient({
       post: async () => ok({ id: 'draft-9', isDraft: true, body: { contentType: 'text', content: 'plain reply\n\nFrom: Robin Chen\nSent: Monday' } }),
@@ -260,11 +260,8 @@ describe('create-reply-draft', () => {
 
     const result = await execute(graph, { replyToMessageId: 'msg-1', comment: '<p>hi</p>', bodyContentType: 'HTML' });
 
-    expect(result.ok).toBe(false);
-    // The draft EXISTS by the time this fails, so the message must name it or the
-    // caller is left with an orphan they cannot find.
-    if (!result.ok) expect(result.error.message).toContain('draft-9');
-    expect(patchCalls).toBe(0);
+    expect(result.ok).toBe(true);
+    expect(patchCalls).toBe(1);
   });
 
   it('places the reply just inside the body tag when Graph mints a draft that quotes nothing, keeping the head', async () => {
