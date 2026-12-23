@@ -47,4 +47,8 @@ describe.each(ADAPTERS)('%s: claimNew', (_name, create) => {
     writeFileSync(join(dir, 'file'), '');
     expect(await create().claimNew(join(dir, 'file/a.md'))).toMatchObject({ ok: false, error: { type: 'io_failed' } });
   });
+
+  it('answers io_failed for a name that the system does not take', async () => {
+    expect(await create().claimNew(join(scratch(), 'a\0b.md'))).toMatchObject({ ok: false, error: { type: 'io_failed' } });
+  });
 });
