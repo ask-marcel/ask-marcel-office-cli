@@ -19,6 +19,8 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   earliest one, and the `note` lists the languages. `--language` takes another.
 - It needs the recording: a meeting with a transcript and no recording has no
   file to read. A recording of another organization is not supported.
+- A transcript whose text holds a SharePoint download link with a secret in it
+  is refused in every format.
 - It is experimental: Microsoft does not document the SharePoint route.
 - It needs a sign-in program that knows the `sharepoint` tier. An older one
   gives an error that says to update it.
