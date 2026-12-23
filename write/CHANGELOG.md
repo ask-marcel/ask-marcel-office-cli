@@ -19,8 +19,9 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 - When the answer to a request that creates something is lost, the item can
   be there. The error said "retry once". It now names the read command to look with
-  first, for example `find-mail-drafts`. The same is true for a 504 and for an
-  error with no text.
+  first, for example `find-mail-drafts`. The same is true for each
+  server error (5xx) whose outcome is not known, also an empty 502. The advice is in
+  the field `hint`, and `error` keeps the words of Microsoft.
 
 ## 1.1.0
 

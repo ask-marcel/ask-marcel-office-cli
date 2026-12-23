@@ -6,6 +6,9 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { WriteCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import { fakeWriteGraph } from '@ask-marcel/office-core/test-helpers/write-graph-fake.ts';
+import { createLocalFilesFake } from '@ask-marcel/office-core/test-helpers/local-files-fake.ts';
+import { runWrite } from '../../test-helpers/run-write.ts';
+import { createSeededTodoStore } from '../../test-helpers/todo-store-fake.ts';
 import { createMailboxFake } from '../../test-helpers/mailbox-fake.ts';
 import { meta, schema } from './create-mail-draft.ts';
 import { LOOK_FIRST, withLookFirst } from './lost-answer.ts';
@@ -22,6 +25,7 @@ const advice = (look: string): string =>
   `It is not known if Microsoft made the change. Look with \`${look}\` before you try again: a new try can make the same thing a second time.`;
 
 const textOf = (result: Result<unknown, GraphError>): string => (result.ok ? 'no failure' : result.error.message);
+const hintOf = (result: Result<unknown, GraphError>): string | undefined => (result.ok ? undefined : result.error.hint);
 const run = async (name: string, graph: WriteGraph, params: Record<string, string>): Promise<Result<unknown, GraphError>> => {
   const command = commands[name];
   if (command === undefined) throw new Error(name);
@@ -37,19 +41,28 @@ const DRAFTS = [
 describe('the first request of a draft command whose answer is lost', () => {
   it.each(DRAFTS)('says to look for the draft before a new try, in %s', async (name, params) => {
     const graph = fakeWriteGraph({ post: async () => err(lost('POST /me/messages')) });
-    expect(textOf(await run(name, graph, params))).toBe(`request timed out after 60s (POST /me/messages). ${advice('find-mail-drafts')}`);
+    const failure = await run(name, graph, params);
+    expect(textOf(failure)).toBe('request timed out after 60s (POST /me/messages)');
+    expect(hintOf(failure)).toBe(advice('find-mail-drafts'));
   });
 
   it.each(DRAFTS)('says the same in the recorded run of %s', async (name, params) => {
     const graph = fakeWriteGraph({ post: async () => err(lost('POST /me/messages')) });
     const planned = await commands[name]?.plan?.(graph, params);
     if (planned === undefined || !planned.ok) throw new Error('no plan');
-    expect(textOf(await planned.value.apply())).toContain(advice('find-mail-drafts'));
+    expect(hintOf(await planned.value.apply())).toBe(advice('find-mail-drafts'));
   });
 
-  it('says the same for a gateway that waited too long', async () => {
-    const graph = fakeWriteGraph({ post: async () => err({ type: 'api_error', status: 504, message: 'Gateway Timeout' }) });
-    expect(textOf(await run('create-mail-draft', graph, DRAFTS[0][1]))).toBe(`Gateway Timeout. ${advice('find-mail-drafts')}`);
+  // The last one is an empty 502 of a gateway: no code, and the words of the status.
+  it.each([
+    [500, 'ErrorInternalServerError', 'ErrorInternalServerError: An internal server error occurred.'],
+    [503, 'ServiceUnavailable', 'ServiceUnavailable: Try again later.'],
+    [504, undefined, 'Gateway Timeout'],
+    [502, undefined, 'Bad Gateway'],
+  ])('says the same for an answer %d (%s), and keeps the words of Microsoft', async (status, code, message) => {
+    const failed: GraphError = { type: 'api_error', status, message, ...(code === undefined ? {} : { code }) };
+    const answer = await run('create-mail-draft', fakeWriteGraph({ post: async () => err(failed) }), DRAFTS[0][1]);
+    expect(answer).toEqual(err({ ...failed, hint: advice('find-mail-drafts') }));
   });
 
   it('says the same for an error with no text', async () => {
@@ -57,13 +70,35 @@ describe('the first request of a draft command whose answer is lost', () => {
       'UnknownError: (Graph returned an empty error body — likely a transient backend glitch; retry once. If persistent, capture the failing request URL + body and report.)';
     const graph = fakeWriteGraph({ post: async () => err({ type: 'api_error', status: 500, code: 'UnknownError', message }) });
     const failure = await run('create-mail-draft', graph, DRAFTS[0][1]);
-    expect(textOf(failure)).toBe(`${message.replace('; retry once.', '.')}. ${advice('find-mail-drafts')}`);
+    expect(textOf(failure)).toBe(message.replace('; retry once.', '.'));
+    expect(hintOf(failure)).toBe(advice('find-mail-drafts'));
     expect(failure.ok ? undefined : failure.error).toMatchObject({ status: 500, code: 'UnknownError' });
   });
 
-  it.each([403, 503])('leaves an answer %d of Graph as it is', async (status) => {
-    const refused: GraphError = { type: 'api_error', status, code: 'Refused', message: 'Access is denied.' };
+  it.each([
+    [403, 'ErrorAccessDenied'],
+    [499, undefined],
+    [507, 'quotaLimitReached'],
+    [507, 'ErrorQuotaExceeded'],
+    [500, 'nameAlreadyExists'],
+    [501, 'notSupported'],
+    [504, 'long_action_still_running'],
+  ])('gives no such advice for an answer %d (%s) whose outcome is known', async (status, code) => {
+    const refused: GraphError = { type: 'api_error', status, message: 'No.', ...(code === undefined ? {} : { code }) };
     expect(await run('create-mail-draft', fakeWriteGraph({ post: async () => err(refused) }), DRAFTS[0][1])).toEqual(err(refused));
+  });
+
+  it('says the same beside each failed item of a batch, and in the error of a run with no change', async () => {
+    const todo = createSeededTodoStore();
+    todo.failures.set('POST /me/todo/lists/list-a/tasks', { type: 'api_error', status: 503, message: 'Busy.' });
+    const add = { op: 'add', list: 'Tasks', title: 'A' };
+    const change = { op: 'update', list: 'Tasks', id: 'task-a', set: { importance: 'high' } };
+    const runOps = async (ops: ReadonlyArray<unknown>): Promise<Record<string, unknown>> =>
+      runWrite(todo.graph, 'apply-todo-ops', { file: 'ops.json' }, { files: createLocalFilesFake({ 'ops.json': JSON.stringify({ ops }) }) });
+    expect((await runOps([add, change]))['failed']).toEqual([
+      { target: '/me/todo/lists/list-a/tasks', before: { listId: 'list-a', list: 'Tasks' }, reason: 'Busy.', hint: advice('list-todo-tasks') },
+    ]);
+    expect(await runOps([add])).toEqual({ error: { message: 'Busy.', source: 'graph', hint: advice('list-todo-tasks') } });
   });
 });
 
@@ -96,7 +131,8 @@ describe('the commands that create something', () => {
 
   it.each(['post', 'postAndWait', 'uploadAttachment'] as const)('each say what to look with when the answer of %s is lost', async (member) => {
     for (const [name, look] of Object.entries(LOOK_FIRST)) {
-      expect(textOf(await withLookFirst(name, calling(member)).execute(failing, {}))).toBe(`request timed out after 60s (POST /x). ${advice(look)}`);
+      const failure = await withLookFirst(name, calling(member)).execute(failing, {});
+      expect([textOf(failure), hintOf(failure)]).toEqual(['request timed out after 60s (POST /x)', advice(look)]);
     }
   });
 
@@ -125,7 +161,6 @@ describe('the commands that create something', () => {
     ['add-calendar-draft-attachment', 'list-calendar-event-attachments'],
     ['create-planner-bucket', 'list-plan-buckets'],
     ['create-planner-task', 'list-plan-tasks'],
-    ['create-drive-folder', 'list-folder-files'],
     ['copy-drive-item', 'list-folder-files'],
   ])('say after %s to look with %s', (name, look) => {
     expect(LOOK_FIRST[name]).toBe(look);
@@ -139,9 +174,10 @@ describe('the commands that create something', () => {
 
   it('are all named: each command that creates, adds or copies, and the To Do ones that copy a task', () => {
     const creating = Object.keys(commands).filter((name) => /^(?:create|add|copy)-/.test(name));
-    // A second try of these three makes nothing twice: a file or a link has its
-    // address as its key, and a second checklist item of the same title is refused.
-    const safe = new Set(['add-planner-task-file', 'add-planner-task-link', 'add-planner-checklist-item']);
+    // A second try of these four makes nothing twice: a file or a link has its
+    // address as its key, and a second folder of the same name or checklist item of
+    // the same title is refused.
+    const safe = new Set(['create-drive-folder', 'add-planner-task-file', 'add-planner-task-link', 'add-planner-checklist-item']);
     expect(Object.keys(LOOK_FIRST).toSorted((a, b) => a.localeCompare(b))).toEqual(
       [...creating.filter((name) => !safe.has(name)), 'move-todo-task', 'apply-todo-ops'].toSorted((a, b) => a.localeCompare(b))
     );

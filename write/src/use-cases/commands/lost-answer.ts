@@ -8,8 +8,8 @@ import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.t
 /*
  * The commands that create something, and what to do when the answer of
  * Microsoft to the request that creates it is lost. The item can be there, so
- * the error must not say "retry once": a new try can make a second one. It names
- * the command that shows if the item is there.
+ * the error must not say "retry once": a new try can make a second one. Its hint
+ * names the command that shows if the item is there.
  */
 
 /** For each command that creates something, the read command that shows it. */
@@ -30,21 +30,27 @@ export const LOOK_FIRST: Readonly<Record<string, string>> = {
   'add-calendar-draft-attachment': 'list-calendar-event-attachments',
   'create-planner-bucket': 'list-plan-buckets',
   'create-planner-task': 'list-plan-tasks',
-  'create-drive-folder': 'list-folder-files',
   'copy-drive-item': 'list-folder-files',
 };
 
-// No answer came: a network failure, a gateway that waited too long (504), or an
-// error with no text (`UnknownError`). Any other error is an answer: Graph says
-// what it refused.
-const canBeDone = (error: GraphError): boolean => error.type === 'network_error' || (error.type === 'api_error' && (error.status === 504 || error.code === 'UnknownError'));
+// The codes of a server error (5xx) whose outcome is known. Nothing was made: no
+// room left, the name is there already, or an action that Microsoft does not have.
+// Or the copy goes on, and copy-drive-item says itself where to look for it.
+const OUTCOME_KNOWN: ReadonlySet<string> = new Set(['quotaLimitReached', 'ErrorQuotaExceeded', 'nameAlreadyExists', 'notSupported', 'long_action_still_running']);
 
-const lookFirst = (error: GraphError, look: string): GraphError => {
-  if (!canBeDone(error)) return error;
-  const message = withoutRetryAdvice(error.message);
-  const end = `It is not known if Microsoft made the change. Look with \`${look}\` before you try again: a new try can make the same thing a second time.`;
-  return { ...error, message: `${message}${message.endsWith('.') ? '' : '.'} ${end}` };
-};
+// No answer came, or the server failed (each 5xx, also an empty 502 of a gateway):
+// Microsoft can have made the item before that. A 4xx is a refusal.
+const canBeDone = (error: GraphError): boolean =>
+  error.type === 'network_error' || (error.type === 'api_error' && error.status >= 500 && (error.code === undefined || !OUTCOME_KNOWN.has(error.code)));
+
+const lookFirst = (error: GraphError, look: string): GraphError =>
+  canBeDone(error)
+    ? {
+        ...error,
+        message: withoutRetryAdvice(error.message),
+        hint: `It is not known if Microsoft made the change. Look with \`${look}\` before you try again: a new try can make the same thing a second time.`,
+      }
+    : error;
 
 // The three requests that create something. A PATCH or a DELETE can run twice.
 const lookingGraph = (graph: WriteGraph, look: string): WriteGraph => {
