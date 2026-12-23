@@ -75,10 +75,11 @@ commands that 2.8.0 did not have: its [README](write/README.md) lists them.
 For the daily plan and for work with an AI agent, see the skill repository
 [`ask-marcel`](https://github.com/ask-marcel/ask-marcel).
 
-Up to 3.0.0, this repository had a small skill of its own, with the same name. If
-you copied it, delete `~/.claude/skills/ask-marcel/`, or the copy in the skill
-folder of your agent. You recognise it by the title in its `SKILL.md`, which
-starts with "Answer a question". With another title, keep the folder.
+This repository used to have a small skill with the same name. If you copied it,
+open `SKILL.md` in `~/.claude/skills/ask-marcel/`, or in the skill folder of your
+agent. Only if its title starts with "Answer a question", delete that folder.
+With another title it is the new skill: keep it. If you also copied
+`ms365-document-reader.md` into the agents folder of your agent, delete that file.
 
 ## Roadmap
 
