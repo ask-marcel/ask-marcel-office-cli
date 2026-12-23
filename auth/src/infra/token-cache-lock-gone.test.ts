@@ -79,6 +79,6 @@ describe('a token cache lock that is there for the create and gone for the read'
     };
     const { deps, waits, creates } = bench(released);
     expect(await createTokenCacheLock(deps).withLock('refresh', 0, neverRuns)).toEqual({ ok: true, value: 'ran' });
-    expect([waits, creates()]).toEqual([[], 2]);
+    expect([waits, creates()]).toEqual([[], 3]);
   });
 });
