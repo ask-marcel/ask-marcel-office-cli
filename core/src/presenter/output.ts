@@ -23,8 +23,16 @@ const render = (data: unknown, logger: RenderLog, format: OutputFormat, context?
   process.stdout.write(renderToString(data, format, context, names));
 };
 
-const renderError = (message: string, format: OutputFormat, errorCode?: string, explicitSource?: ErrorSource, retryAfterSeconds?: number, names?: NameSource): void => {
-  process.stdout.write(renderErrorToString(message, format, errorCode, explicitSource, retryAfterSeconds, names));
+const renderError = (
+  message: string,
+  format: OutputFormat,
+  errorCode?: string,
+  explicitSource?: ErrorSource,
+  retryAfterSeconds?: number,
+  names?: NameSource,
+  ownHint?: string
+): void => {
+  process.stdout.write(renderErrorToString(message, format, errorCode, explicitSource, retryAfterSeconds, names, ownHint));
 };
 
 export { render, renderError };

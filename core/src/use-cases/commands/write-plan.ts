@@ -42,7 +42,7 @@ export type GraphReads = Pick<WriteGraph, 'get' | 'getBinary' | 'fetchUrl'>;
  * An item of a batch that the plan passes over: it needs no change, or it is
  * no longer there. The dry-run shows it with the reason.
  */
-export type SkippedItem = { readonly target: string; readonly before: ItemIds; readonly reason: string };
+export type SkippedItem = { readonly target: string; readonly before: ItemIds; readonly reason: string; readonly hint?: string };
 
 /** The changes a command will make, and the writes that make them. */
 export type WritePlan = {

@@ -254,7 +254,15 @@ const renderErrorText = ({ error, errorCode, hint, source, retryAfterSeconds }: 
   return `${lines.join('\n')}\n`;
 };
 
-const renderErrorToString = (message: string, format: OutputFormat, errorCode?: string, explicitSource?: ErrorSource, retryAfterSeconds?: number, names?: NameSource): string => {
+const renderErrorToString = (
+  message: string,
+  format: OutputFormat,
+  errorCode?: string,
+  explicitSource?: ErrorSource,
+  retryAfterSeconds?: number,
+  names?: NameSource,
+  ownHint?: string
+): string => {
   // `errorCode` is an additive field — old consumers
   // keying on `error: string` continue to work; new consumers can branch on
   // the structured code (`itemNotFound`, `InvalidIdMalformed`, `MissingScope`,
@@ -281,8 +289,15 @@ const renderErrorToString = (message: string, format: OutputFormat, errorCode?: 
   // The hint is looked up on the message as it was built, placeholders and all
   // (the actionable-advice check reads them); both are filled after.
   const found = findErrorHint(message, errorCode);
-  const hint = found === undefined ? undefined : { ...found, hint: fillNamesOrKeep(found.hint, names) };
-  const fields: ErrorFields = { error: fillNamesOrKeep(message, names), errorCode, hint: hint?.hint, source: hint?.source ?? explicitSource, retryAfterSeconds };
+  // A hint of the command itself knows more than the table, so it goes first.
+  const hint = ownHint ?? found?.hint;
+  const fields: ErrorFields = {
+    error: fillNamesOrKeep(message, names),
+    errorCode,
+    hint: hint === undefined ? undefined : fillNamesOrKeep(hint, names),
+    source: found?.source ?? explicitSource,
+    retryAfterSeconds,
+  };
   return format === 'text' ? renderErrorText(fields) : renderErrorJson(fields);
 };
 

@@ -87,8 +87,15 @@ const okText = (text: string): CallToolResult => ({ content: [{ type: 'text', te
 // to the client as a protocol fault. The body is the same text envelope the
 // CLI prints, so `error-hints.ts` remedies reach MCP callers unchanged; `names`
 // fills their bin placeholders.
-const errText = (message: string, code?: string, source?: Parameters<typeof renderErrorToString>[3], retryAfterSeconds?: number, names?: NameSource): CallToolResult => ({
-  content: [{ type: 'text', text: renderErrorToString(message, 'text', code, source, retryAfterSeconds, names) }],
+const errText = (
+  message: string,
+  code?: string,
+  source?: Parameters<typeof renderErrorToString>[3],
+  retryAfterSeconds?: number,
+  names?: NameSource,
+  hint?: string
+): CallToolResult => ({
+  content: [{ type: 'text', text: renderErrorToString(message, 'text', code, source, retryAfterSeconds, names, hint) }],
   isError: true,
 });
 
@@ -115,8 +122,8 @@ const buildMcpShell = <G>(deps: McpShellDeps<G>): McpServer => {
   // The gateway's own text (manifest, docs pages, hints) names commands through
   // the bin placeholders; this package's names fill them (bin-names.ts).
   const fill = (text: string): string => fillNames(text, commandPackage);
-  const failText = (message: string, code?: string, source?: Parameters<typeof renderErrorToString>[3], retryAfterSeconds?: number): CallToolResult =>
-    errText(message, code, source, retryAfterSeconds, commandPackage);
+  const failText = (message: string, code?: string, source?: Parameters<typeof renderErrorToString>[3], retryAfterSeconds?: number, hint?: string): CallToolResult =>
+    errText(message, code, source, retryAfterSeconds, commandPackage, hint);
   const unknownCommand = (name: string, available: ReadonlyArray<string>): CallToolResult =>
     failText(unknownCommandMessage(name, available, MCP_REMEDY, commandPackage, 'mcp'), 'cli_unknown_command');
 
@@ -254,7 +261,8 @@ ${await deps.listNote()}
         `${mcpText(result.error.message)}${signInPointer(result.error.code, commandPackage)}`,
         result.error.code,
         result.error.source,
-        result.error.retryAfterSeconds
+        result.error.retryAfterSeconds,
+        result.error.hint
       );
     const context = buildRenderContext(resolved.value.name, resolved.value.command, 'mcp', params);
     const answer = mcpAnswer(renderToString(mcpNotes(result.value), 'text', context, commandPackage));
