@@ -11,7 +11,8 @@
  *      no package of the @ask-marcel scope: these names on npm belong to
  *      somebody else;
  *   3. THIRD-PARTY-NOTICES has the license text of each library that is inside
- *      a bundle, and the bundler names the same libraries;
+ *      a bundle, and the bundler names the same libraries; each copyright line
+ *      of their sources names a holder that these texts name too;
  *   4. no file of the tarball and no user doc of the repository holds a command
  *      or a sentence that installs or updates a package of that scope;
  *   5. `npm i -g` and `bun add -g` install it in an empty folder with an empty
@@ -32,7 +33,7 @@ import type { Manifest } from './facade-bundle.ts';
 import { FACADE, PACKAGES, ROOT, readManifest } from './facade-bundle.ts';
 import { sourceOf } from './package-targets.ts';
 import { INSIDE, buildReleaseTarball, bundleFiles, dirtyFiles, isRegistryRange, releaseFiles, releaseManifest } from './release-tarball.ts';
-import { NOTICES, bundledFolders, bundlerFolders, libraryFolders, noticeProblems, readLibraries, unknownPrebuilt } from './third-party-notices.ts';
+import { NOTICES, bundledFolders, bundlerFolders, copiedProblems, libraryFolders, noticeProblems, readLibraries, unknownPrebuilt } from './third-party-notices.ts';
 
 const TOOLS: Readonly<Record<string, ReadonlyArray<string>>> = {
   auth: ['login', 'status'],
@@ -230,6 +231,7 @@ const licenseProblems = async (tarball: string, files: ReadonlyArray<string>): P
   return [
     ...listed.filter((folder) => !folders.includes(folder)).map((folder) => `the bundler puts ${folder} in a bundle, and the bundle does not name it`),
     ...unknownPrebuilt(texts).map((folder) => `${folder} has a pre-built file: look which libraries are inside it, and add them to PREBUILT (scripts/third-party-notices.ts)`),
+    ...(await copiedProblems(texts)),
     ...noticeProblems(files.includes(NOTICES) ? read(NOTICES) : undefined, await readLibraries(libraryFolders(texts))),
   ];
 };

@@ -16,11 +16,16 @@
  * libraries in it. No line names these, so PREBUILT lists them by hand, and a
  * file of that kind that PREBUILT does not know is a problem of the check.
  *
+ * An author can also copy a file by hand. A copyright line in it whose holder no
+ * license text of that library names stops the build (scripts/copyright-lines.ts).
+ * COPIED then says from which library the code is.
+ *
  * A library that npm installs next to the package brings its own license.
  */
 
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { missingHolders } from './copyright-lines.ts';
 import { ROOT } from './facade-bundle.ts';
 
 export const NOTICES = 'THIRD-PARTY-NOTICES';
@@ -28,6 +33,11 @@ export const NOTICES = 'THIRD-PARTY-NOTICES';
 // What a pre-built file of a library holds: each entry is the way through the dependencies to one library.
 export const PREBUILT: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string>>>> = {
   'node_modules/@so-ric/colorspace': [['color'], ['color', 'color-string'], ['color', 'color-convert'], ['color', 'color-string', 'color-name'], ['text-hex']],
+};
+
+// A library with code that its author copied by hand, and the way to each library that the code is from.
+const COPIED: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string>>>> = {
+  'node_modules/triple-beam': [['winston']],
 };
 
 // A helper that rollup or webpack writes in a file.
@@ -55,11 +65,12 @@ const resolveFrom = (from: string, name: string): string => {
   return resolveFrom(dirname(from), name);
 };
 
-const prebuiltFolders = (folder: string): ReadonlyArray<string> => (PREBUILT[folder] ?? []).map((names) => names.reduce(resolveFrom, folder));
+// The libraries inside a file of this one, pre-built or copied.
+const insideFolders = (folder: string, copied = COPIED): ReadonlyArray<string> => [...(PREBUILT[folder] ?? []), ...(copied[folder] ?? [])].map((names) => names.reduce(resolveFrom, folder));
 
-// Every library whose code is in the bundles: the ones they name, and the ones inside a pre-built file.
+// Every library whose code is in the bundles: the ones they name, and the ones inside a file of these.
 export const libraryFolders = (bundles: ReadonlyArray<string>): ReadonlyArray<string> =>
-  sorted(bundledFolders(bundles).flatMap((folder) => [folder, ...prebuiltFolders(folder)]));
+  sorted(bundledFolders(bundles).flatMap((folder) => [folder, ...insideFolders(folder)]));
 
 // The libraries with a pre-built file that PREBUILT does not know.
 export const unknownPrebuilt = (bundles: ReadonlyArray<string>): ReadonlyArray<string> =>
@@ -124,6 +135,24 @@ export const noticeProblems = (notices: string | undefined, libraries: ReadonlyA
   });
 };
 
+// The source files of libraries that the text of the bundles names. A bundle keeps no copyright line, so the check reads the sources.
+const bundledFiles = (bundles: ReadonlyArray<string>): ReadonlyArray<string> =>
+  sorted(bundles.flatMap((bundle) => [...bundle.matchAll(MODULE_LINE)].map((line) => (line[1] ?? '').replace(/^(?:\.\.\/)+/, ''))));
+
+// Each library with a copyright line whose holder no license text of that library, or of the ones inside it, names.
+export const copiedProblems = async (bundles: ReadonlyArray<string>, copied = COPIED): Promise<ReadonlyArray<string>> => {
+  const byFolder = Map.groupBy(bundledFiles(bundles), (file) => folderOf(file)[0] ?? '');
+  const problems = await Promise.all(
+    [...byFolder].map(async ([folder, files]) => {
+      const code = await Promise.all(files.map((file) => Bun.file(join(ROOT, file)).text()));
+      const texts = await Promise.all([folder, ...insideFolders(folder, copied)].map((each) => readText(join(ROOT, each))));
+      const missing = missingHolders(code.join('\n'), texts.join('\n'));
+      return missing.length === 0 ? [] : [`${folder} holds code of ${missing.join(', ')}, and no license text of it names them: add the library that the code is from to COPIED (scripts/third-party-notices.ts)`];
+    })
+  );
+  return problems.flat();
+};
+
 const selftest = async (): Promise<number> => {
   const one: Library = { name: 'one', version: '1.0.0', license: 'MIT', text: 'Copyright one' };
   const two: Library = { name: '@x/two', version: '2.0.0', license: 'ISC', text: 'Copyright two' };
@@ -152,6 +181,9 @@ const selftest = async (): Promise<number> => {
     ),
     ['a pre-built file that is not known is a problem', unknownPrebuilt([`${prebuilt('one')}// ../node_modules/two/a.js\n`]).join(' ') === 'node_modules/one'],
     ['a pre-built file that is known is no problem', unknownPrebuilt([prebuilt('@so-ric/colorspace')]).length === 0],
+    ['a copied file whose library is in COPIED is no problem', (await copiedProblems(['// ../node_modules/triple-beam/config/npm.js\n'])).length === 0],
+    ['a library that names all its holders is no problem', (await copiedProblems(['// ../../node_modules/winston/lib/winston.js\n', '// src/main.ts\n'], {})).length === 0],
+    ['a copied file that names somebody else is a problem', (await copiedProblems(['// ../node_modules/triple-beam/config/npm.js\n'], {}))[0]?.startsWith('node_modules/triple-beam holds code of ') === true],
     ['the build stops at a library with no license text', throws([one, { ...two, text: '' }])],
   ];
   const failed = cases.filter(([, ok]) => !ok);
