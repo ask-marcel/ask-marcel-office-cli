@@ -53,7 +53,7 @@ const COVERAGE_RULES: ReadonlyArray<Tier> = [
   { name: 'presenter', prefix: 'src/presenter/', threshold: 100 },
 ];
 
-const TEST_PRELOADS: ReadonlyArray<string> = ['../scripts/no-network-preload.ts', '../scripts/coverage-preload-tiers.ts'];
+const TEST_PRELOADS: ReadonlyArray<string> = ['../scripts/no-network-preload.ts', '../scripts/no-token-preload.ts', '../scripts/coverage-preload-tiers.ts'];
 
 const SKIPPED: ReadonlyArray<SkipRule> = [
   { name: 'test-helpers', match: (p) => p.startsWith('src/test-helpers/') },
@@ -65,7 +65,7 @@ const SKIPPED: ReadonlyArray<SkipRule> = [
   { name: 'production-wiring', match: (p) => p === 'src/infra/playwright-loader.ts' },
   // public library barrel: re-exports only — no executable logic to cover.
   { name: 'library barrel', match: (p) => p === 'src/index.ts' },
-  // the coverage and no-network preloads: test plumbing that loads with the suite.
+  // the coverage, no-network and no-token preloads: test plumbing that loads with the suite.
   // Named exactly, so any other non-src row still surfaces as a file with no tier.
   // Each workspace folder loads the shared preloads, one level up.
   { name: 'test preloads', match: (p) => TEST_PRELOADS.includes(p) },
