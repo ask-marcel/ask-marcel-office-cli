@@ -36,21 +36,26 @@ export const LOOK_FIRST: Readonly<Record<string, string>> = {
 // The codes of a server error (5xx) whose outcome is known. Nothing was made: no
 // room left, the name is there already, or an action that Microsoft does not have.
 // Or the copy goes on, and copy-drive-item says itself where to look for it.
-const OUTCOME_KNOWN: ReadonlySet<string> = new Set(['quotaLimitReached', 'ErrorQuotaExceeded', 'nameAlreadyExists', 'notSupported', 'long_action_still_running']);
+const STILL_RUNNING = 'long_action_still_running';
+const OUTCOME_KNOWN: ReadonlySet<string> = new Set(['quotaLimitReached', 'ErrorQuotaExceeded', 'nameAlreadyExists', 'notSupported', STILL_RUNNING]);
 
 // No answer came, or the server failed (each 5xx, also an empty 502 of a gateway):
 // Microsoft can have made the item before that. A 4xx is a refusal.
 const canBeDone = (error: GraphError): boolean =>
   error.type === 'network_error' || (error.type === 'api_error' && error.status >= 500 && (error.code === undefined || !OUTCOME_KNOWN.has(error.code)));
 
-const lookFirst = (error: GraphError, look: string): GraphError =>
-  canBeDone(error)
-    ? {
-        ...error,
-        message: withoutRetryAdvice(error.message),
-        hint: `It is not known if Microsoft made the change. Look with \`${look}\` before you try again: a new try can make the same thing a second time.`,
-      }
-    : error;
+const advised = (error: GraphError, known: string, look: string): GraphError => ({
+  ...error,
+  message: withoutRetryAdvice(error.message),
+  hint: `${known} Look with \`${look}\` before you try again: a new try can make the same thing a second time.`,
+});
+
+const lookFirst = (error: GraphError, look: string): GraphError => (canBeDone(error) ? advised(error, 'It is not known if Microsoft made the change.', look) : error);
+
+// Microsoft accepted a long action (a copy) and then something failed: the action
+// itself, or the question how far it is, also with a 4xx. All or a part can be there.
+const lookAfterAccepted = (error: GraphError, look: string): GraphError =>
+  error.code === STILL_RUNNING ? error : advised(error, 'Microsoft accepted the request before this error, so all or a part of it can be there.', look);
 
 // The three requests that create something. A PATCH or a DELETE can run twice.
 const lookingGraph = (graph: WriteGraph, look: string): WriteGraph => {
@@ -61,7 +66,15 @@ const lookingGraph = (graph: WriteGraph, look: string): WriteGraph => {
   return {
     ...graph,
     post: async (path, body) => told(graph.post(path, body)),
-    postAndWait: async (path, body) => told(graph.postAndWait(path, body)),
+    postAndWait: async (path, body) => {
+      let accepted = false;
+      const onAccepted = (): void => {
+        accepted = true;
+      };
+      const answer = await graph.postAndWait(path, body, { onAccepted });
+      if (answer.ok) return answer;
+      return err(accepted ? lookAfterAccepted(answer.error, look) : lookFirst(answer.error, look));
+    },
     uploadAttachment: async (target, file) => told(graph.uploadAttachment(target, file)),
   };
 };

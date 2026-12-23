@@ -22,6 +22,8 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   first, for example `find-mail-drafts`. The same is true for each
   server error (5xx) whose outcome is not known, also an empty 502. The advice is in
   the field `hint`, and `error` keeps the words of Microsoft.
+- `copy-drive-item` gives this `hint` for each error after Microsoft accepted the
+  copy, also when the copy itself failed: a part of a large folder can be there.
 
 ## 1.1.0
 
