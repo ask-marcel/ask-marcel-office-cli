@@ -1,6 +1,6 @@
 {
   "name": "ask-marcel-office-cli",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "All the ask-marcel-office commands in one install: the auth, read and write packages, with their three bins.",
   "license": "MIT",
   "repository": {
