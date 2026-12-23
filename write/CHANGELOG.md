@@ -4,6 +4,17 @@ All notable changes to `@ask-marcel/office-write` are documented here. The histo
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: a reply or a forward left an empty draft after an error
+
+- An HTML comment on a plain-text mail was refused after the draft was made. The
+  draft is now HTML, with the comment above the quoted text.
+- When the second request to Microsoft fails, `create-reply-draft` and
+  `create-forward-draft` move their own new draft to Deleted Items, also when
+  `delete-mail-draft` is off. They do this only when nothing changed the draft. If
+  not, the error names the draft, says what is known of it, and gives the next step.
+
 ## 1.1.0
 
 ### Fixed: a misspelled dry-run on the MCP server made the real write

@@ -15,6 +15,8 @@ The history of 2.8.0 and before is in the
 - Fixed: after a program was killed during a sign-in, two others could use the same
   sign-in data at once, which could end your sign-in. After the update, restart all
   programs that use Ask Marcel, also your AI app: an old one still has the fault.
+- Fixed: a formatted reply to a plain-text mail now works. An error while a reply or
+  a forward is made no longer leaves an empty draft in your mailbox without a word.
 
 ## 3.1.0 (2026-12-23)
 
