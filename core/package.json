@@ -18,6 +18,7 @@
     "coverage": "bun run ../scripts/check-coverage.ts --preload ../scripts/coverage-preload-tiers.ts",
     "mutate": "stryker run",
     "mutate:changed": "bash ../scripts/mutate-changed.sh",
+    "mutate:sweep": "bash ../scripts/mutate-sweep.sh",
     "mutate:staged": "bash ../scripts/mutate-staged.sh"
   },
   "devDependencies": {
