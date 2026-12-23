@@ -155,6 +155,10 @@ const copiedProblem = (folder: string, code: string, own: string, inside: Readon
   ];
 };
 
+// An entry with no reason says nothing to the next reader: it is a problem, also for a library that is not in a bundle.
+const silentSpellings = (spellings: typeof SPELLINGS): ReadonlyArray<string> =>
+  Object.entries(spellings).flatMap(([folder, list]) => list.filter(({ reason }) => reason.trim() === '').map(({ holder }) => `SPELLINGS (scripts/third-party-notices.ts) gives no reason for ${holder} of ${folder}`));
+
 type Lists = { readonly copied?: typeof COPIED; readonly spellings?: typeof SPELLINGS };
 
 export const copiedProblems = async (bundles: ReadonlyArray<string>, { copied = COPIED, spellings = SPELLINGS }: Lists = {}): Promise<ReadonlyArray<string>> => {
@@ -166,7 +170,7 @@ export const copiedProblems = async (bundles: ReadonlyArray<string>, { copied = 
       return copiedProblem(folder, code.join('\n'), await readText(join(ROOT, folder)), inside, spellings[folder] ?? []);
     })
   );
-  return problems.flat();
+  return [...silentSpellings(spellings), ...problems.flat()];
 };
 
 const selftest = async (): Promise<number> => {
@@ -190,6 +194,9 @@ const selftest = async (): Promise<number> => {
   );
   const spellings: typeof SPELLINGS = { 'node_modules/one': [{ holder: 'contoso inc', reason: 'the license text leaves out the legal form' }] };
   const holderProblem = (folder: string, own: string): ReadonlyArray<string> => copiedProblem(folder, '// Copyright 2020 Contoso, Inc.', own, [], spellings[folder] ?? []);
+  // The holder comes from the installed file: a test names no real person.
+  const [holder = ''] = missingHolders(await Bun.file(join(ROOT, 'node_modules/triple-beam/config/npm.js')).text(), '');
+  const spelledFor = (folder: string, reason = 'a test'): Lists => ({ copied: {}, spellings: { [folder]: [{ holder, reason }] } });
   const cases: ReadonlyArray<readonly [string, boolean]> = [
     ['a bundle names each library folder one time', JSON.stringify(bundledFolders([bundle, bundle])) === JSON.stringify(['node_modules/one', 'node_modules/one/node_modules/@x/two'])],
     ['the notices of the libraries have no problem', noticeProblems(noticesOf([one, two]), [one, two]).length === 0],
@@ -212,6 +219,9 @@ const selftest = async (): Promise<number> => {
     ['each holder is named', copiedProblem('one', '// (c) 2020 Contoso\n// (c) 2021 Fabrikam', 'text', [], []).join('').includes('of contoso and of fabrikam,')],
     ['an accepted spelling is no problem for its library', holderProblem('node_modules/one', 'Contoso').length === 0],
     ['an accepted spelling is a problem for another library', holderProblem('node_modules/two', 'Contoso').length === 1],
+    ['the check takes a spelling of the library itself', (await copiedProblems([copiedFile], spelledFor('node_modules/triple-beam'))).length === 0],
+    ['the check does not take a spelling of another library', (await copiedProblems([copiedFile], spelledFor('node_modules/winston'))).join('').startsWith('node_modules/triple-beam has a copyright line of ')],
+    ['a spelling with no reason is a problem', (await copiedProblems([copiedFile], spelledFor('node_modules/triple-beam', ' '))).join('').includes('gives no reason for')],
     ['another holder is a problem next to an accepted spelling', copiedProblem('one', '// (c) 2020 Fabrikam', 'Contoso', [], spellings['node_modules/one'] ?? []).length === 1],
     ['a text of a library inside it counts', copiedProblem('one', '// (c) 2020 Fabrikam', 'Contoso', ['Fabrikam'], []).length === 0],
     ['a library with no license text is left to the check of the texts', holderProblem('one', '').length === 0],
