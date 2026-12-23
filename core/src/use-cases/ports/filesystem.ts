@@ -75,3 +75,9 @@ export type AtomicFileWrites = {
   /** Creates `path` with `content` and `mode` only when nothing is there; answers `already_exists` otherwise. */
   readonly createExclusive: (path: string, content: string, mode: number) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
 };
+
+/** The claim of a new file for the output of a command. Not for the lock of the token cache: that is `createExclusive`. */
+export type NewFileClaims = {
+  /** Makes `path` as an empty file, and its folder. A file, a folder or a link that is there answers `already_exists`. */
+  readonly claimNew: (path: string) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
+};

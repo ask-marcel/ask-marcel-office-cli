@@ -38,7 +38,7 @@ describe('outputDir over MCP', () => {
     fs.seed('/work/2.png', 'my own picture');
     const { failed, text } = await run(fs, { command: 'get-widget-images', outputDir: '/work' });
     expect(failed).toBe(true);
-    expect(text).toContain('`outputDir`: /work/2.png is there already, and over MCP a command never replaces a file. Nothing was written. Give a new folder.');
+    expect(text).toContain('`outputDir`: /work/2.png is there already, and over MCP a command never replaces a file. No file was written. Give a new folder.');
     expect(text).toContain('code: file_exists');
     expect(fs.snapshot('/work/2.png')).toBe('my own picture');
     expect(fs.has('/work/1.png')).toBe(false);

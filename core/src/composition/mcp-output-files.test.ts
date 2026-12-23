@@ -102,7 +102,7 @@ describe.each(ADAPTERS)('outputPath over MCP, on %s', (_name, create) => {
       outputPath: path,
     });
     expect(failed).toBe(true);
-    expect(text).toContain(`\`outputPath\`: ${path} is there already, and over MCP a command never replaces a file. Nothing was written. Give the path of a new file.`);
+    expect(text).toContain(`\`outputPath\`: ${path} is there already, and over MCP a command never replaces a file. No file was written. Give the path of a new file.`);
     expect(text).toContain('code: file_exists');
     expect(readFileSync(path, 'utf8')).toBe('my own notes');
   });
