@@ -65,8 +65,9 @@ const createExecute =
     const root = fetched.value as ChannelMessage;
     const { replies, notes, missing } = await readReplies(graph, messagePath);
     const inline = parsed.data.inlineImages === 'true';
-    const images = inline ? await fetchHostedImages(graph, hostedImageSources([{ ...root, replies }])) : new Map<string, string>();
-    return ok(markdownEnvelope(renderThread(converters, root, replies, images, inline), notes, missing));
+    const missingImages: MissingPart[] = [];
+    const images = inline ? await fetchHostedImages(graph, hostedImageSources([{ ...root, replies }]), missingImages) : new Map<string, string>();
+    return ok(markdownEnvelope(renderThread(converters, root, replies, images, inline), notes, [...missing, ...missingImages]));
   };
 
 const meta: ReadCommandMeta = {
@@ -96,7 +97,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-team-channel-message-to-markdown --team-id 'abc-1234-...' --channel-id '19:def@thread.tacv2' --message-id '1700000000000'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text, note?, missing? }`, the same envelope as `convert-mail-to-markdown`: the post heading, its body, then the replies as quoted blocks. The optional `note` reports a failed or truncated replies read, and `missing[]` gives the same as data: `{ part: "replies", reason: "refused", read, error }` when Graph refused a page of the replies, `{ part: "replies", reason: "limit", read }` when the post has more replies than ten pages. Without `missing` the thread is whole.',
+    '`{ contentType: "text/markdown", size, text, note?, missing? }`, the same envelope as `convert-mail-to-markdown`: the post heading, its body, then the replies as quoted blocks. The optional `note` reports a failed or truncated replies read, and `missing[]` gives the same as data: `{ part: "replies", reason: "refused", read, error }` when Graph refused a page of the replies, `{ part: "replies", reason: "limit", read }` when the post has more replies than ten pages, and `{ part: "picture", reason, name, error? }` for each pasted picture that `--inline-images true` could not embed, `name` being its address and `reason` one of `refused`, `too-large` (over 2 MB), `not-a-picture` or `not-found`. Without `missing` the thread is whole.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['ChannelMessage.Read.All'],

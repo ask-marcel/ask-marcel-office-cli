@@ -4,6 +4,8 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { ChannelMessage } from './channel-message-html.ts';
+import { missingValue } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { fetchHostedImages, hostedImageSources } from './channel-message-images.ts';
 import { renderTranscript } from './channel-message-markdown.ts';
 import { CHANNEL_MESSAGES_TOP_CAP, CHANNEL_MESSAGES_TOP_OPTION, markdownEnvelope, relativeGraphPath, createTopCappedExecute } from './channel-message-page.ts';
@@ -51,9 +53,12 @@ const walkSince = async (graph: ReadGraph, first: string, maxPages: number): Pro
   return ok({ messages, pages, truncated: path !== undefined });
 };
 
-const channelNameOf = async (graph: ReadGraph, channelPath: string): Promise<string | undefined> => {
+const channelNameOf = async (graph: ReadGraph, channelPath: string, missing: MissingPart[]): Promise<string | undefined> => {
   const fetched = await graph.get(`${channelPath}?$select=displayName`);
-  if (!fetched.ok) return undefined;
+  if (!fetched.ok) {
+    missing.push(missingValue('channelName', fetched.error));
+    return undefined;
+  }
   const name = (fetched.value as { readonly displayName?: unknown }).displayName;
   return typeof name === 'string' ? name : undefined;
 };
@@ -83,7 +88,8 @@ const createExecute = (converters: Converters): ReadCommand['execute'] =>
     const top = parsed.data.top ?? String(CHANNEL_MESSAGES_TOP_CAP);
     const maxPages = parsed.data.maxPages === undefined ? DEFAULT_MAX_PAGES : Number(parsed.data.maxPages);
     const channelPath = `/teams/${teamId}/channels/${channelId}`;
-    const channelName = await channelNameOf(graph, channelPath);
+    const missing: MissingPart[] = [];
+    const channelName = await channelNameOf(graph, channelPath, missing);
     const first =
       since === undefined
         ? `${channelPath}/messages?$top=${top}&$expand=replies`
@@ -91,9 +97,9 @@ const createExecute = (converters: Converters): ReadCommand['execute'] =>
     const walked = rewriteChannelScopedError(await walkSince(graph, first, since === undefined ? 1 : maxPages), channelScopeOf(params));
     if (!walked.ok) return walked;
     const inline = parsed.data.inlineImages === 'true';
-    const images = inline ? await fetchHostedImages(graph, hostedImageSources(walked.value.messages)) : new Map<string, string>();
+    const images = inline ? await fetchHostedImages(graph, hostedImageSources(walked.value.messages), missing) : new Map<string, string>();
     const rendered = renderTranscript(converters, walked.value.messages, { channelName, images, inline });
-    return ok(markdownEnvelope(rendered.text, transcriptNotes(rendered, walked.value, since, maxPages)));
+    return ok(markdownEnvelope(rendered.text, transcriptNotes(rendered, walked.value, since, maxPages), missing));
   });
 
 const meta: ReadCommandMeta = {
@@ -135,7 +141,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-team-channel-messages-to-markdown --team-id 'abc-1234-...' --channel-id '19:def@thread.tacv2' --since '7d'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text, note }`: a `# Transcript of <channel>` heading, then every post as `### date time · author` with its body and quoted replies. The `note` counts the posts and pages read, the system events omitted, and says when the walk was cut at `--max-pages`.',
+    '`{ contentType: "text/markdown", size, text, note, missing? }`: a `# Transcript of <channel>` heading, then every post as `### date time · author` with its body and quoted replies. The `note` counts the posts and pages read, the system events omitted, and says when the walk was cut at `--max-pages`. `missing[]` gives `{ part: "picture", reason, name, error? }` for each pasted picture that `--inline-images true` could not embed, `name` being its address and `reason` one of `refused`, `too-large` (over 2 MB), `not-a-picture` or `not-found`, and `{ part: "value", reason: "refused", name: "channelName", error }` when Graph refused the name of the channel for the heading.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['ChannelMessage.Read.All'],
