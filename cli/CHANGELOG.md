@@ -13,6 +13,9 @@ The history of 2.8.0 and before is in the
   `ask-marcel-office-auth login --renew`.
 - Fixed: a rare odd answer of Microsoft no longer ends your sign-in session early.
   The new sign-in data in that answer is now kept.
+- Fixed: over MCP, a misspelled `dryRun` (for example `dry-run`) started the real
+  write. Now nothing runs, and the error gives the right spelling. This is also
+  true for each other unknown argument of an MCP tool.
 
 ## 3.0.0 (2026-12-22)
 

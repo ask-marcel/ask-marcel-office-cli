@@ -4,6 +4,16 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Changed: the MCP tools refuse an unknown argument
+
+- An argument that a tool does not have (for example `top` beside `params`) was
+  dropped, and the command ran without it. It is now refused before the command
+  runs, and the error says where an option goes.
+- `tools/list` shows `additionalProperties: false` for each tool.
+
+
 ## 1.0.0
 
 ### Changed: the help of list-planner-tasks names list-plan-tasks

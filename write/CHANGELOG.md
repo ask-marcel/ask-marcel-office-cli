@@ -4,6 +4,17 @@ All notable changes to `@ask-marcel/office-write` are documented here. The histo
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: a misspelled dry-run on the MCP server made the real write
+
+- The server dropped an argument that a tool does not have. So `dry-run` or
+  `dry_run` beside `params`, in the place of `dryRun`, started the real write of a
+  command that is on. Each tool now refuses an unknown argument before it runs,
+  names it, and gives the right spelling.
+- `tools/list` shows `additionalProperties: false` for each tool.
+
+
 ## 1.0.0
 
 ### Added: the reply text of a draft from a file
