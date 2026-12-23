@@ -72,10 +72,13 @@ commands that 2.8.0 did not have: its [README](write/README.md) lists them.
 
 ## The agent skill
 
-The [`skills/`](skills/SKILL.md) folder holds an agent skill: it tells an agent
-how to answer a question from your Microsoft 365 data, and how to write a reply
-as an unsent draft. No package ships it. To use it, copy `skills/` to
-`~/.claude/skills/ask-marcel/`, or to the skill folder of your agent.
+For the daily plan and for work with an AI agent, see the skill repository
+[`ask-marcel`](https://github.com/ask-marcel/ask-marcel).
+
+Up to 3.0.0, this repository had a small skill of its own, with the same name. If
+you copied it, delete `~/.claude/skills/ask-marcel/`, or the copy in the skill
+folder of your agent. You recognise it by the title in its `SKILL.md`, which
+starts with "Answer a question". With another title, keep the folder.
 
 ## Roadmap
 

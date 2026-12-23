@@ -19,6 +19,12 @@ The history of 2.8.0 and before is in the
   a forward is made no longer leaves an empty draft in your mailbox without a word.
 - Fixed: when the answer to a command that creates something is lost, the error no
   longer says to try again. It says where to look first, so nothing is made twice.
+- Removed: the small agent skill `ask-marcel` in the folder `skills/` of the
+  repository. The package never held it, so the programs do not change. If you
+  copied it to `~/.claude/skills/ask-marcel/`, delete that copy: the skill of the
+  repository [`ask-marcel`](https://github.com/ask-marcel/ask-marcel) takes that
+  name. The [README](https://github.com/ask-marcel/ask-marcel-office-cli#the-agent-skill)
+  tells how to recognise the old one.
 
 ## 3.1.0 (2026-12-23)
 
