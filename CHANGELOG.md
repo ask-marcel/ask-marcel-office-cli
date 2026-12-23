@@ -1,6 +1,8 @@
 # Changelog
 
-All notable changes to `ask-marcel-office-cli` are documented here.
+The changes of `ask-marcel-office-cli` up to 2.8.0, and the work before the split into
+three programs. The changes of each version from 3.0.0 on are in the
+[changelog of the package](cli/CHANGELOG.md).
 
 ## 3.1.0 (2026-12-23)
 

@@ -4,6 +4,32 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Added: find-mail-drafts names a draft whose recipient is not known
+
+- With `--to-recipients`, a draft with the right subject and no recipient, or one with
+  no address, was left out without a word, so a caller could make a second draft. It is
+  now in the new field `recipientUnknown`, and never in `matches`. Look at it, or ask,
+  before you make a new draft. Without `--to-recipients` the field is empty.
+
+### Fixed: one draft with an empty field stopped find-mail-drafts
+
+- Microsoft can give a draft with no subject, no address or no list of recipients. One
+  such draft made the command refuse the whole list, so a draft that was there was not
+  found. A field of a draft in the answer can now be `null`.
+
+### Fixed: images with nearly the same name, and files that stay
+
+- `--output-dir` gives a number to the second of two images whose names differ only in
+  capital letters, or in the way an accent is written. On macOS and Windows the second
+  one replaced the first.
+- Over MCP, a file gets its name only when its content is there, so a program that is
+  killed leaves no empty file under it (a disk with no hard links still can). An answer
+  names each file that the call could not remove.
+- Over MCP, the refusal of large images names `outputDir`, not the flag of the command
+  line.
+
 ## 1.1.0
 
 ### Changed: the MCP tools refuse an unknown argument
