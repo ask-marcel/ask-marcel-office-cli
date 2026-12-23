@@ -6,6 +6,29 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## 1.2.0
 
+### Added: an answer names the parts that it does not hold
+
+- The field `missing` is a list of `{ part, reason, name?, count?, read?, error? }`. `part`
+  is what is not there, `reason` is why (`refused`, `limit`, `too-large`, `not-a-picture`,
+  `not-found`, `not-converted` or `unreadable`), and `error` is the whole error of
+  Microsoft. When nothing is missing, the field is not there, and the answer is as before.
+- These commands have it: `convert-mail-to-markdown`, `convert-group-post-to-markdown`,
+  `get-mail-signature`, `convert-team-channel-message-to-markdown`,
+  `convert-team-channel-messages-to-markdown`, `get-onenote-page-as-markdown`,
+  `extract-sharepoint-links-in-mail`, `extract-sharepoint-links-in-group-post`,
+  `extract-sharepoint-links-in-documents`, `list-sharepoint-site-members`,
+  `list-accessible-drives`, `search-all-accessible-sites`, `my-quick-context`, and each
+  command that converts the files of a zip.
+- In text output, each missing part has a line that starts with `missing:`, after the
+  answer and after its footer.
+
+### Changed: more pages are read
+
+- `list-sharepoint-site-members` gave only the first page of the owners and of the access
+  rights. It now reads each page, up to 100.
+- `convert-team-channel-messages-to-markdown` gave only the replies that Microsoft sends
+  with a post. It now reads the others too, up to ten more pages for each post.
+
 ### Added: find-mail-drafts names a draft whose recipient is not known
 
 - With `--to-recipients`, a draft with the right subject and no recipient, or one with

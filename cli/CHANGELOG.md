@@ -34,6 +34,9 @@ the answers, and other words in some errors.
      draft to Deleted Items when it can, and the error says so.
 5. If a script or an agent of yours calls `find-mail-drafts` with `--to-recipients`, read
    the new field `recipientUnknown` too, before you make a new draft.
+6. If a script of yours reads the text output of the read program, know that lines that
+   start with `missing:` can now stand after the answer and after its `---` footer. Use
+   `--output json` in a script: there it is the field `missing` in `data`.
 
 If you come from 2.8.0, do the steps of
 [3.1.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/cli/CHANGELOG.md#310-2026-12-23),
@@ -54,9 +57,27 @@ gone: delete it as step 3 above tells.
   each system, so on Linux such a file has another name than before.
 - Over MCP, the refusal of large images says "too large for one answer" and names
   `outputDir`. Before, it named the flag of the command line.
+- `list-sharepoint-site-members` reads each page of the owners and of the access rights,
+  up to 100 pages. Before, it gave only the first page, without a word.
+- `convert-team-channel-messages-to-markdown` reads the other replies of a post that has
+  more than Microsoft gives with it, up to ten more pages for each post.
 
 ### Added
 
+- An answer of the read program names the parts that it does not hold, in the field
+  `missing`: what it is, why (`refused`, `limit`, `too-large` and others) and the whole
+  error of Microsoft. In text output, each part has a line at the end. This is so for:
+  - the pictures of a mail, of a signature, of a Teams post and of a OneNote page, and
+    the list of the attachments of a mail
+  - the replies and the posts of a Teams channel
+  - the SharePoint links in a mail, a group post or a document
+  - the files of a zip that did not convert
+  - the owners, the members and the access rights of a site
+  - the file counts of `list-accessible-drives` and `search-all-accessible-sites`
+  - the values of `my-quick-context`
+
+  When nothing of these is missing, the field is not there. Other commands do not have
+  it yet, so no `missing` is not a promise that nothing was cut.
 - `find-mail-drafts` has the field `recipientUnknown`: the drafts with the right subject
   that are no match for `--to-recipients`, but that have no recipient, or one with no
   address. Each one can be the draft that you look for.
