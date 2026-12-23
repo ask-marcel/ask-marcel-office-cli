@@ -17,6 +17,7 @@ import * as login from '../use-cases/commands/login.ts';
 import { buildLoginSummary, SESSION_CANNOT_RENEW_CODE, SESSION_CANNOT_RENEW_MESSAGE } from '../use-cases/commands/login-status.ts';
 import * as status from '../use-cases/commands/status.ts';
 import { errText, okText } from '@ask-marcel/office-core/composition/mcp-shell.ts';
+import { toolInput } from '@ask-marcel/office-core/composition/mcp-tool-input.ts';
 
 type AuthToolsDeps = {
   readonly auth: AuthLadder;
@@ -46,7 +47,7 @@ const addAuthTools = (server: McpServer, deps: AuthToolsDeps): void => {
         "Authenticate via the Teams web client (cached token -> refresh -> browser). Opens a browser window on this machine when it needs one. Run this when a command fails with an auth error: the elevated (M365) token lapses roughly hourly and only a browser can recapture it. SLOW BY NATURE — a browser sign-in measured 37-64 seconds even with no MFA prompt, which straddles the 60s default MCP tool timeout, so this call may time out. If it does, the sign-in often completed anyway: re-run your original command before calling login again. Raise MCP_TOOL_TIMEOUT (or your client's equivalent) to ~300000 to avoid it. First-time setup, where an MFA prompt adds minutes, is better done in a terminal: `{auth-bin} login`.",
         names
       ),
-      inputSchema: {
+      inputSchema: toolInput({
         force: z
           .boolean()
           .optional()
@@ -65,7 +66,7 @@ const addAuthTools = (server: McpServer, deps: AuthToolsDeps): void => {
           .describe(
             'Keep the sign-in alive, for a program or a scheduled job. While the sign-in session has more than 2 hours left and its tokens renew, it does nothing. Else it starts a new session in a browser window that closes by itself (the browser cookies are kept), and it waits for no person. It fails with sign_in_needs_person when Microsoft asks for the password or the second factor: then tell the user, and call login with renew. With force or renew, that option wins.'
           ),
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
     async ({ force, renew, keepAlive: keepsAlive }): Promise<CallToolResult> => {
@@ -92,6 +93,7 @@ const addAuthTools = (server: McpServer, deps: AuthToolsDeps): void => {
       title: 'Show the cached tokens',
       description:
         'Show the four cached tokens (basic, elevated, chatsvcagg and ic3) and the SharePoint token of each host. For each token, it shows if the token is available and the seconds before its expiry. It also shows the scopes, the refresh method, and the data that the token lets you read. It reads only the token cache, and it does not make a Graph call or open a browser. Call it before login. If the token that a command uses is available, a sign-in is not necessary.',
+      inputSchema: toolInput({}),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     async (): Promise<CallToolResult> => {

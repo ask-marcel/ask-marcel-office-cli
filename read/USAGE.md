@@ -293,6 +293,8 @@ value is a string, a number or a boolean:
 - A write command gets a pointer to the write server
   (`ask-marcel-office-write mcp`). `login`, `status` and `logout` get a pointer
   to the auth package. The read server has no sign-in tool.
+- An argument that a tool does not have is refused, and nothing runs. The options
+  of a command go inside `params`.
 - `outputPath` and `outputDir` do the work of `--output-path` and
   `--output-dir`.
 - The results are text, the same text that the CLI prints, with the `hint:` and

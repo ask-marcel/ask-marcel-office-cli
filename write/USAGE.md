@@ -783,7 +783,9 @@ has `readOnlyHint: false` and `destructiveHint: false`.
 `params` are the flags as `get-command-docs` shows them. A key is the flag
 name, with or without the `--` prefix (`body-content`), or its camelCase form
 (`bodyContent`). A value is a string, a number or a boolean. `dryRun: true`
-shows the changes of a command and makes none. A read command gets a pointer to
+(beside `params`, not in it) shows the changes of a command and makes none. An
+argument that a tool does not have, for example `dry-run`, is refused and nothing
+runs. A read command gets a pointer to
 the read server (`ask-marcel-office-read mcp`). Register this server only on
 hosts that may write drafts and change the state of your mail.
 

@@ -33,6 +33,12 @@ or a scheduled job.
   one waits for its end.
 - The message of a failure names no folder of the computer.
 
+### Changed: the MCP tools refuse an unknown argument
+
+- `login` and `status` refuse an argument that they do not have, before a sign-in
+  starts, and name the right spelling. `tools/list` shows
+  `additionalProperties: false`.
+
 ### Fixed: an odd answer of Entra could cost the session
 
 - An answer with a new refresh token and an access token that is null or no text
