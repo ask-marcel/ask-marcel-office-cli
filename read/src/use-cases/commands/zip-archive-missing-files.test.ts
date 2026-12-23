@@ -75,6 +75,15 @@ describe('naming the files of an archive that the answer does not hold', () => {
     ]);
   });
 
+  it('an archive of 100 files is whole', async () => {
+    const paths = Array.from({ length: 100 }, (_, at) => `f${at}.txt`);
+    const whole = await archiveOf(convertersWith(paths), false);
+
+    expect(whole.count).toBe(100);
+    expect(whole).not.toHaveProperty('missing');
+    expect(whole).not.toHaveProperty('truncated');
+  });
+
   it('pictures that could not be read out of a document are named, only when they were asked for', async () => {
     const converters = convertersWith(['report.docx', 'notes.txt'], err(BROKEN));
     const asked = await archiveOf(converters, true);
