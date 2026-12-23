@@ -9,6 +9,7 @@ import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/forma
 import { extractExternalRels } from './ooxml-metadata.ts';
 import { extractSharepointUrls, resolveSharepointUrls } from './sharepoint-link-extractor.ts';
 import type { ResolvedLink } from './sharepoint-link-extractor.ts';
+import type { MissingPart } from './missing-part.ts';
 import { DRIVE_ID_DESCRIPTION } from './option-descriptions.ts';
 import type { Converters } from '../ports/converters.ts';
 import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
@@ -35,6 +36,7 @@ type DocumentLinkSummary = {
   readonly links: ReadonlyArray<ResolvedLink>;
   readonly truncated: boolean;
   readonly skippedCount: number;
+  readonly missing?: ReadonlyArray<MissingPart>;
 };
 
 const createExecute =
@@ -71,9 +73,9 @@ const createExecute =
       : extractExternalRels(zip.value)
           .map((rel) => rel.target)
           .join('\n');
-    const { links, truncated, skippedCount } = await resolveSharepointUrls(graph, extractSharepointUrls(haystack));
+    const found = await resolveSharepointUrls(graph, extractSharepointUrls(haystack));
 
-    return ok({ driveId, itemId, links, truncated, skippedCount });
+    return ok({ driveId, itemId, ...found });
   };
 
 const meta: ReadCommandMeta = {
@@ -99,7 +101,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} extract-sharepoint-links-in-documents --drive-id 'b!1234' --item-id '01ABC'",
   responseShape:
-    '`{ driveId, itemId, links: [{ url, driveId, itemId, name, webUrl } | { url, error, location?, hint? }], truncated, skippedCount }` — one entry per unique SharePoint URL found in the document’s external relationships. A failed link names where it points in `location` (`{ kind: "onedrive", owner }` or `{ kind: "site", site }`, read from the URL), and a refused one (403) adds a `hint` on asking for access.',
+    '`{ driveId, itemId, links: [{ url, driveId, itemId, name, webUrl } | { url, error, location?, hint? }], truncated, skippedCount, missing? }` — one entry per unique SharePoint URL found in the document’s external relationships. A failed link names where it points in `location` (`{ kind: "onedrive", owner }` or `{ kind: "site", site }`, read from the URL), and a refused one (403) adds a `hint` on asking for access. `missing[]` gives the same as data, only when a link is missing: `{ part: "link", reason: "refused", name: <url>, error }` with the whole error for each failed link, and `{ part: "link", reason: "limit", count, read }` for the links after the first 25.',
   effect: 'read',
   scopesRequired: ['Files.Read'],
 };

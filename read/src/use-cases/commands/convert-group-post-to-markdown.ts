@@ -99,7 +99,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-group-post-to-markdown --group-id 'a1b2c3d4-...' --thread-id 'AAQkAD...' --post-id 'AQMkAD...'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text, note? }`, the same envelope as `convert-mail-to-markdown`: headers, the turndown-rendered body and, when present, an attachments list. The optional `note` carries the attachments-list failure hint and/or the quoted-chain notice with the share of the body text it removed.',
+    '`{ contentType: "text/markdown", size, text, note?, missing? }`, the same envelope as `convert-mail-to-markdown`: headers, the turndown-rendered body and, when present, an attachments list. The optional `note` carries the attachments-list failure hint and/or the quoted-chain notice with the share of the body text it removed. A refused read of the attachments is also in `missing[]`, as `{ part: "attachments", reason: "refused", error }`.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['Group.Read.All'],

@@ -1,5 +1,7 @@
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
+import { missingField } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { buildShareToken } from '@ask-marcel/office-core/use-cases/commands/share-token.ts';
 
 /**
@@ -39,6 +41,8 @@ type ResolvedLinks = {
   readonly links: ReadonlyArray<ResolvedLink>;
   readonly truncated: boolean;
   readonly skippedCount: number;
+  // The links that were not resolved, with the whole error of each, and the ones past the cap.
+  readonly missing?: ReadonlyArray<MissingPart>;
 };
 
 const stripFragment = (url: string): string => {
@@ -93,26 +97,24 @@ const failedLink = (url: string, error: GraphError): ResolvedLink => {
   return { url, error: error.message, ...where, ...(error.status === 403 ? { hint: accessHint(location) } : {}) };
 };
 
-const resolveOne = async (graph: ReadGraph, url: string): Promise<ResolvedLink> => {
+type Resolved = { readonly link: ResolvedLink; readonly error?: GraphError };
+
+const resolveOne = async (graph: ReadGraph, url: string): Promise<Resolved> => {
   const token = buildShareToken(url);
   const result = await graph.get(`/shares/${token}/driveItem`);
-  if (!result.ok) return failedLink(url, result.error);
+  if (!result.ok) return { link: failedLink(url, result.error), error: result.error };
   const item = result.value as { id?: string; name?: string; webUrl?: string; parentReference?: { driveId?: string } };
-  return {
-    url,
-    driveId: item.parentReference?.driveId,
-    itemId: item.id,
-    name: item.name,
-    webUrl: item.webUrl,
-  };
+  return { link: { url, driveId: item.parentReference?.driveId, itemId: item.id, name: item.name, webUrl: item.webUrl } };
 };
 
 const resolveSharepointUrls = async (graph: ReadGraph, urls: ReadonlyArray<string>): Promise<ResolvedLinks> => {
   const truncated = urls.length > MAX_LINKS;
   const skippedCount = truncated ? urls.length - MAX_LINKS : 0;
   const kept = truncated ? urls.slice(0, MAX_LINKS) : urls;
-  const links = await Promise.all(kept.map((u) => resolveOne(graph, u)));
-  return { links, truncated, skippedCount };
+  const resolved = await Promise.all(kept.map((u) => resolveOne(graph, u)));
+  const refused = resolved.flatMap(({ link, error }): ReadonlyArray<MissingPart> => (error === undefined ? [] : [{ part: 'link', reason: 'refused', name: link.url, error }]));
+  const cut: ReadonlyArray<MissingPart> = truncated ? [{ part: 'link', reason: 'limit', count: skippedCount, read: MAX_LINKS }] : [];
+  return { links: resolved.map(({ link }) => link), truncated, skippedCount, ...missingField([...refused, ...cut]) };
 };
 
 export { extractSharepointUrls, resolveSharepointUrls };
