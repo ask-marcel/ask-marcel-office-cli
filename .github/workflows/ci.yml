@@ -64,6 +64,7 @@ jobs:
           bun scripts/check-packed-package.ts --selftest
           bun scripts/check-packed-facade.ts --selftest
           bun scripts/check-release-tarball.ts --selftest
+          bun scripts/copyright-lines.ts --selftest
           bun scripts/third-party-notices.ts --selftest
           bun scripts/deploy-local.ts --selftest
           bun scripts/check-ci-matrix.ts --selftest
