@@ -32,6 +32,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - `dryRun`, `outputPath` or `outputDir` inside `params` is refused before the
   command runs, and the error says to give it beside `params`.
 
+### Fixed: `--output-path` on a write that gives no file made the change first
+
+- `create-mail-draft --output-path a.md` made the draft, then answered
+  `no_inlined_bytes` with no `runId`. A second try made a second draft. Now
+  nothing runs, and the error says so. It is the same for `--output-dir`
+  (`no_media`), and over MCP. The PDF conversions still write their file.
+
 ## 1.0.0
 
 ### Added: the reply text of a draft from a file

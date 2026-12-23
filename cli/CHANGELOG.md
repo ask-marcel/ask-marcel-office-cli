@@ -27,6 +27,10 @@ The history of 2.8.0 and before is in the
 - Fixed: over MCP, the help and the errors name the arguments `dryRun`,
   `outputPath` and `outputDir`, and the tool `undo-apply`. They named the flags of
   the command line.
+- Fixed: a write that gives no file (for example `create-mail-draft`) with
+  `--output-path` or `--output-dir` made its change and then answered an error, so
+  a second try made it again. It is now refused before anything runs, on the
+  command line and over MCP.
 
 ## 3.0.0 (2026-12-22)
 

@@ -285,10 +285,27 @@ const runCommand = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegist
 const withOffNote = (value: unknown, offNote: string | undefined): unknown =>
   offNote === undefined || typeof value !== 'object' || value === null ? value : { ...value, commandOff: true, note: offNote };
 
+// A write that gives no file is refused BEFORE it runs when the caller wants a
+// file: after the run, the answer was an error for a change that was made, and a
+// second try made it again. A read runs: it changes nothing, and the zip
+// conversions give a file with no mark in their meta.
+const refuseOutputOfWrite = <G>({ name, command: { meta }, outputPath, outputDir }: RunRegistryCommandRequest<G>): RunRegistryCommandFailure | undefined => {
+  if (meta.effect === 'read') return undefined;
+  const refusal = (flag: string, gives: string, code: string): RunRegistryCommandFailure => ({
+    message: `${flag}: ${name} gives no ${gives}. No file was written, and nothing ran: no change was made. Run it again without ${flag}.`,
+    code,
+  });
+  if (outputPath !== undefined && meta.producesBytes !== true) return refusal('--output-path', 'file', 'no_inlined_bytes');
+  if (outputDir !== undefined && meta.producesMedia !== true) return refusal('--output-dir', 'images', 'no_media');
+  return undefined;
+};
+
 // The command behind the gate of its package, when the package has one.
 const runGated = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>): Promise<Result<unknown, RunRegistryCommandFailure>> => {
   const gated = deps.gate === undefined ? ok<GatePass>({}) : await deps.gate({ name: request.name, surface: request.surface, dryRun: request.dryRun === true });
   if (!gated.ok) return gated;
+  const refused = refuseOutputOfWrite(request);
+  if (refused !== undefined) return err(refused);
   const result = await runCommand(deps, request);
   return result.ok ? ok(withOffNote(result.value, gated.value.offNote)) : err(toFailure(request.command, result.error));
 };
