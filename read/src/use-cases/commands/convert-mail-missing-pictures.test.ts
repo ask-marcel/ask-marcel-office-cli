@@ -147,6 +147,16 @@ describe('naming the pictures that a mail asked for and the answer does not hold
     ).not.toHaveProperty('missing');
   });
 
+  it('an attachment without a kind, in the place of a picture, is not a picture', async () => {
+    const kindless = { ...picture('odd'), contentType: null };
+
+    expect(await missingIn({ body: shown('odd'), attachments: ok({ value: [kindless] }) })).toEqual([{ part: 'picture', reason: 'not-a-picture', name: 'odd.png' }]);
+  });
+
+  it('a list of attachments in an unreadable shape is named as missing, with no error', async () => {
+    expect(await missingIn({ body: shown('chart'), attachments: ok({ value: 'x' }) })).toEqual([{ part: 'attachments', reason: 'refused' }]);
+  });
+
   it('a refused list of attachments stays the one thing named, although its pictures are not there either', async () => {
     expect(await missingIn({ body: shown('chart'), attachments: err(BUSY) })).toEqual([{ part: 'attachments', reason: 'refused', error: BUSY }]);
   });

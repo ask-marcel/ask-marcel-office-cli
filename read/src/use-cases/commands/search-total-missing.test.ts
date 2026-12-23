@@ -71,6 +71,11 @@ describe('naming a number of files that the search did not give', () => {
     }
   });
 
+  it('the estimate counts every file, and not those of one search', async () => {
+    const all = (query: string): Result<unknown, GraphError> => total(query === '*' ? 9 : 1);
+    for (const name of LISTS) expect((await answerFor(name, 1, all, 'true'))['fileEstimate']).toBe(9);
+  });
+
   it('nothing is missing when every number came, zero too', async () => {
     for (const name of LISTS) expect(await answerFor(name, 2, () => total(0), 'true')).not.toHaveProperty('missing');
   });
