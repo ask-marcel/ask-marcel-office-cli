@@ -8,7 +8,8 @@
  * 0, 3 and 5 failures on one unchanged tree (2026-08-31). They were fixed by
  * injection; this stops the next one being written at all.
  *
- * Wired in each `bunfig.toml` under `[test] preload`, unlike
+ * Wired in each `bunfig.toml` under `[test] preload`, and as `--preload` in the
+ * command of each `stryker.conf.json`, whose sandbox has no `bunfig.toml`. This is unlike
  * `scripts/coverage-preload-tiers.ts`, which `scripts/check-coverage.ts` loads
  * only for a coverage run because it drags in heavy SDKs. This file imports
  * nothing and costs nothing, so every `bun test` run can afford it.
