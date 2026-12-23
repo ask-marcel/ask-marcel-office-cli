@@ -19,7 +19,8 @@
  *
  * So `homedir()` itself is replaced, with a module mock. The house rule forbids mocks, because a mock leaks into every
  * other test file. Here that is the aim: no test file may ever see the real home folder. It is the only mock, it is
- * loaded before the first test, and it changes no other export of the module.
+ * loaded before the first test, and it changes no other export of the module. `require('os')`, `os.userInfo()` and a
+ * child process that a test starts without `env` still give the real home folder.
  */
 import { mock } from 'bun:test';
 import * as os from 'node:os';
@@ -33,6 +34,8 @@ process.env['ASKMARCEL_TOKEN_COMMAND'] = path.join(home, 'no-token-helper');
 process.env['ASKMARCEL_BROWSER_PROFILE'] = path.join(home, 'no-browser-profile');
 process.env['HOME'] = home;
 process.env['USERPROFILE'] = home;
+// Bun writes this cache in HOME when a test starts a program, and HOME must stay a folder that does not exist.
+process.env['BUN_RUNTIME_TRANSPILER_CACHE_PATH'] = '0';
 
 const osAway = { ...os, homedir: () => home };
 for (const name of ['node:os', 'os']) await mock.module(name, () => ({ ...osAway, default: osAway }));
