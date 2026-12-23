@@ -31,10 +31,12 @@ export type LockRemovalDeps = {
 
 type Claim = { readonly pid: number; readonly host: string; readonly startedAt: number };
 
-// A removal takes a few milliseconds. The end of a claimant on this host is
-// known from its process; this limit is for a claimant that cannot be asked:
-// one on another host, or one whose process number a new process has.
-const CLAIM_LIMIT_MS = 24 * 60 * 60_000;
+/**
+ * A removal takes a few milliseconds. The end of a claimant on this host is
+ * known from its process; this limit is for a claimant that seems alive: a new
+ * process has its number, the host has a new name, or its deletes fail.
+ */
+export const CLAIM_LIMIT_MS = 10 * 60_000;
 const REREAD_MS = 100;
 
 const isClaim = (value: unknown): value is Claim => {
@@ -46,38 +48,44 @@ const isClaim = (value: unknown): value is Claim => {
 // The owner comes from the content of a file: only letters, digits and `-` go into a path.
 const claimPath = (lockPath: string, owner: string, step: number): string => `${lockPath}.${owner.replaceAll(/[^A-Za-z0-9-]/g, '_').slice(0, 64)}.${step}`;
 
-export const createLockRemoval = (deps: LockRemovalDeps): ((owner: string, isStillThere: () => Promise<boolean>) => Promise<void>) => {
+export const createLockRemoval = (deps: LockRemovalDeps): ((owner: string, isStillThere: () => Promise<boolean>) => Promise<string | undefined>) => {
   const readClaim = async (path: string): Promise<Claim | 'gone' | 'unreadable'> => {
     const read = await deps.fs.readJson<unknown>(path);
     if (!read.ok) return read.error.type === 'not_found' ? 'gone' : 'unreadable';
     return isClaim(read.value) ? read.value : 'unreadable';
   };
 
-  // Whether the process of this claim ended before it finished. A claim that is
+  // `abandoned`: the process of this claim ended before it finished. A claim that is
   // gone was finished. One that is unreadable can be in the middle of its write.
-  const isAbandoned = async (path: string): Promise<boolean> => {
+  const stateOf = async (path: string): Promise<'gone' | 'held' | 'abandoned'> => {
     const first = await readClaim(path);
     if (first === 'unreadable') await deps.wait(REREAD_MS);
     const claim = first === 'unreadable' ? await readClaim(path) : first;
-    if (typeof claim === 'string') return claim === 'unreadable';
-    return (claim.host === deps.host && !deps.isProcessAlive(claim.pid)) || deps.now() - claim.startedAt > CLAIM_LIMIT_MS;
+    if (claim === 'gone') return 'gone';
+    if (claim === 'unreadable') return 'abandoned';
+    const ended = (claim.host === deps.host && !deps.isProcessAlive(claim.pid)) || Math.abs(deps.now() - claim.startedAt) > CLAIM_LIMIT_MS;
+    return ended ? 'abandoned' : 'held';
   };
 
-  const claimRemoval = async (owner: string): Promise<string | undefined> => {
+  const claimRemoval = async (owner: string): Promise<{ readonly mine?: string; readonly blockedBy?: string }> => {
     for (let step = 0; ; step += 1) {
       const path = claimPath(deps.lockPath, owner, step);
       const claim: Claim = { pid: deps.pid, host: deps.host, startedAt: deps.now() };
       const made = await deps.fs.createExclusive(path, JSON.stringify(claim), 0o600);
-      if (made.ok) return path;
-      if (made.error.type !== 'already_exists' || !(await isAbandoned(path))) return undefined;
+      if (made.ok) return { mine: path };
+      if (made.error.type !== 'already_exists') return {};
+      const left = await stateOf(path);
+      if (left !== 'abandoned') return left === 'held' ? { blockedBy: path } : {};
     }
   };
 
-  // Deletes the lock of `owner`, unless another process has its removal.
+  // Deletes the lock of `owner`, unless another process has its removal: then it
+  // answers the path of the claim of that process.
   return async (owner, isStillThere) => {
-    const claim = await claimRemoval(owner);
-    if (claim === undefined) return;
+    const { mine, blockedBy } = await claimRemoval(owner);
+    if (mine === undefined) return blockedBy;
     if (await isStillThere()) await deps.fs.deleteIfExists(deps.lockPath);
-    await deps.fs.deleteIfExists(claim);
+    await deps.fs.deleteIfExists(mine);
+    return undefined;
   };
 };
