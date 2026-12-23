@@ -138,7 +138,7 @@ const formatOutputPathError = (error: PackageFreeOutputPathError, commandName: s
   if (error.type === 'inline_too_large') return describeInlineTooLarge(error, commandName);
   // Only the MCP servers give these two, so they name the argument of the tool and not the flag.
   if (error.type === 'file_exists')
-    return `\`outputPath\`: ${error.path} is there already, and over MCP a command never replaces a file. Nothing was written. Give the path of a new file.`;
+    return `\`outputPath\`: ${error.path} is there already, and over MCP a command never replaces a file. No file was written. Give the path of a new file.`;
   if (error.type === 'text_too_large')
     return `${commandName} returned ${(error.bytes / 1e6).toFixed(1)} MB of text, more than the limit of 1 MB for one answer. Run the command again with \`outputPath\` (the path of a new file): the text goes to the file, and the answer has \`savedTo\` in its place.`;
   // humanise the ENOENT/mkdir shape; preserve EACCES/ENOSPC verbatim — they're already actionable.
@@ -157,7 +157,7 @@ const formatOutputDirError = (error: OutputDirError, commandName: string, regist
   if (error.type === 'no_media')
     return `--output-dir: ${commandName} did not return a media array — this flag works only with the image-extraction commands. Supported: ${mediaProducingCommands(registry).join(', ')}.`;
   if (error.type === 'empty_path') return '--output-dir: directory argument is empty (likely a shell-quoting mistake — pass a real directory path)';
-  if (error.type === 'file_exists') return `\`outputDir\`: ${error.path} is there already, and over MCP a command never replaces a file. Nothing was written. Give a new folder.`;
+  if (error.type === 'file_exists') return `\`outputDir\`: ${error.path} is there already, and over MCP a command never replaces a file. No file was written. Give a new folder.`;
   return `--output-dir: write failed: ${error.message}`;
 };
 

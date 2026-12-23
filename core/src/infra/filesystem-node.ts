@@ -13,12 +13,12 @@
  * either runtime directly.
  */
 
-import { chmod, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { formatError } from '../domain/utilities/format-error.ts';
 import { err, ok } from '../domain/result.ts';
 import type { Stats } from 'node:fs';
-import type { AtomicFileWrites, FileExistence, FileInfo, FileStat, FileSystem, FolderListing } from '../use-cases/ports/filesystem.ts';
+import type { AtomicFileWrites, FileExistence, FileInfo, FileStat, FileSystem, FolderListing, NewFileClaims } from '../use-cases/ports/filesystem.ts';
 import { renameWithRetry } from './rename-with-retry.ts';
 
 const isNodeError = (e: unknown): e is NodeJS.ErrnoException => e instanceof Error && 'code' in e;
@@ -78,6 +78,35 @@ export const createExclusive: AtomicFileWrites['createExclusive'] = async (path,
   }
 };
 
+// On Windows an exclusive open goes through a link whose target is missing and
+// makes that target; on Linux and macOS it answers EEXIST. So a link is looked
+// for first. An error here is for the open to report.
+const isLink = async (path: string): Promise<boolean> => {
+  try {
+    return (await lstat(path)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
+// No flush to disk: some network folders refuse it, and an empty file has no
+// content to lose. Exported for the Bun adapter, which delegates to it.
+export const claimNew: NewFileClaims['claimNew'] = async (path) => {
+  try {
+    await mkdir(dirname(path), { recursive: true });
+  } catch (e) {
+    return err({ type: 'io_failed', message: formatError(e) });
+  }
+  if (await isLink(path)) return err({ type: 'already_exists' });
+  try {
+    await (await open(path, 'wx')).close();
+    return ok(undefined);
+  } catch (e) {
+    if (isNodeError(e) && e.code === 'EEXIST') return err({ type: 'already_exists' });
+    return err({ type: 'io_failed', message: formatError(e) });
+  }
+};
+
 // A stat, never a read. ENOTDIR (a file where a folder of the path should be)
 // means nothing is there. Exported for the Bun adapter, which delegates to it.
 export const exists: FileExistence['exists'] = async (path) => {
@@ -116,7 +145,8 @@ export const listFolder: FolderListing['list'] = async (folder) => {
   }
 };
 
-export const createNodeFileSystem = (): FileSystem & AtomicFileWrites & FileExistence & FileStat & FolderListing => ({
+export const createNodeFileSystem = (): FileSystem & AtomicFileWrites & FileExistence & FileStat & FolderListing & NewFileClaims => ({
+  claimNew,
   writeTextAtomic,
   list: listFolder,
   createExclusive,
