@@ -7,6 +7,8 @@ import type { ReadCommand, ReadCommandMeta } from '@ask-marcel/office-core/use-c
 import { addEstimatedFileCounts } from './file-counts.ts';
 import { filterOutArchivedSites } from './filter-archived-sites.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
+import { missingField } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { searchIndexTotal } from './search-index-total.ts';
 
 /**
@@ -102,10 +104,11 @@ const execute: ReadCommand['execute'] = async (graph, params) => {
   const filtered = await filterOutArchivedSites(graph, value);
 
   // Opt-in (`--count-files true`): one path-scoped driveItem Search query per kept site → `estimatedFileCount`.
-  const sites = parsed.data.countFiles === 'true' ? await addEstimatedFileCounts(graph, filtered.value, siteWebUrl) : filtered.value;
+  const missing: MissingPart[] = [];
+  const sites = parsed.data.countFiles === 'true' ? await addEstimatedFileCounts(graph, filtered.value, siteWebUrl, { missing }) : filtered.value;
 
   // Best-effort: the index's accessible-file (driveItem) count.
-  const fileEstimate = await searchIndexTotal(graph, 'driveItem');
+  const fileEstimate = await searchIndexTotal(graph, 'driveItem', '*', missing);
 
   return ok({
     value: sites,
@@ -113,6 +116,7 @@ const execute: ReadCommand['execute'] = async (graph, params) => {
     ...exclusionCounts(filtered),
     ...(fileEstimate !== undefined ? { fileEstimate } : {}),
     ...(truncated ? { truncated: true } : {}),
+    ...missingField(missing),
   });
 };
 
@@ -143,7 +147,7 @@ const meta: ReadCommandMeta = {
   bodyTemplate:
     "{ requests: [{ entityTypes: ['site'], query: { queryString: '{query}' }, from: <page*25>, size: 25 }] } — `{query}` defaults to `*` (all accessible sites); re-issued per page, advancing `from` by 25 until `moreResultsAvailable` is false",
   responseShape:
-    "`{ value: [<Microsoft Graph site resource: { id, name, displayName?, webUrl, size?, estimatedFileCount?, … }>], count, fileEstimate?, archivedExcluded?, nonNavigableExcluded?, notFoundExcluded?, archiveProbeErrors?, truncated?: true, archiveProbeTruncated?: true }`. `estimatedFileCount` appears only with `--count-files true` — the security-trimmed `driveItem` (files+folders) estimate scoped to each site, omitted past the 200-site count cap or when the per-site query fails. `value[]` is deduped by site `id` across pages; `count` is the number of distinct sites returned (the authoritative figure). `size` (when present) is the site's DEFAULT document library's total bytes used (`drive.quota.used`, recursive) — folded onto the same per-site probe for free, omitted for sites past the probe ceiling or without a default drive; it is a data-volume signal, not a file count. `fileEstimate` (best-effort, omitted if the extra query fails) is the Microsoft Search index's security-trimmed `driveItem` count — roughly how many files+folders the user can access across all of SharePoint/OneDrive. `truncated: true` means paging stopped early (page ceiling hit, or a later page errored) — narrow with `--query` to see the rest; its absence means the sweep ran to completion. `archivedExcluded` (omitted when 0) counts sites dropped as archived/locked by the per-site probe; `nonNavigableExcluded` counts sites dropped by URL shape (add-in app domains, `/contentstorage/` SharePoint Embedded containers, `/_layouts/` system pages); `notFoundExcluded` counts sites whose probe returned 404. `archiveProbeErrors` (omitted when 0) counts sites whose probe failed for an unrelated reason — those are KEPT, so an archived one could slip through. `archiveProbeTruncated: true` means more sites were returned than the probe ceiling (250); the overflow is kept unprobed — narrow with `--query`.",
+    '`{ value: [<Microsoft Graph site resource: { id, name, displayName?, webUrl, size?, estimatedFileCount?, … }>], count, fileEstimate?, archivedExcluded?, nonNavigableExcluded?, notFoundExcluded?, archiveProbeErrors?, truncated?: true, archiveProbeTruncated?: true, missing? }`. `estimatedFileCount` appears only with `--count-files true` — the security-trimmed `driveItem` (files+folders) estimate scoped to each site, omitted past the 200-site count cap or when the per-site query fails. `value[]` is deduped by site `id` across pages; `count` is the number of distinct sites returned (the authoritative figure). `size` (when present) is the site\'s DEFAULT document library\'s total bytes used (`drive.quota.used`, recursive) — folded onto the same per-site probe for free, omitted for sites past the probe ceiling or without a default drive; it is a data-volume signal, not a file count. `fileEstimate` (best-effort, omitted if the extra query fails) is the Microsoft Search index\'s security-trimmed `driveItem` count — roughly how many files+folders the user can access across all of SharePoint/OneDrive. `truncated: true` means paging stopped early (page ceiling hit, or a later page errored) — narrow with `--query` to see the rest; its absence means the sweep ran to completion. `archivedExcluded` (omitted when 0) counts sites dropped as archived/locked by the per-site probe; `nonNavigableExcluded` counts sites dropped by URL shape (add-in app domains, `/contentstorage/` SharePoint Embedded containers, `/_layouts/` system pages); `notFoundExcluded` counts sites whose probe returned 404. `archiveProbeErrors` (omitted when 0) counts sites whose probe failed for an unrelated reason — those are KEPT, so an archived one could slip through. `archiveProbeTruncated: true` means more sites were returned than the probe ceiling (250); the overflow is kept unprobed — narrow with `--query`. `missing[]` names each number that was refused: `{ part: "value", reason: "refused", name: "fileEstimate", error }`, and with `--count-files true` `{ part: "file-count", reason: "refused", name: <webUrl>, error }` for each refused count and `{ part: "file-count", reason: "limit", count, read }` for the rows past the cap.',
   effect: 'read',
   scopesRequired: ['Sites.Read.All'],
 };

@@ -1,4 +1,5 @@
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
+import type { MissingPart } from './missing-part.ts';
 import { searchIndexTotal } from './search-index-total.ts';
 
 /**
@@ -12,24 +13,33 @@ import { searchIndexTotal } from './search-index-total.ts';
 const FILE_COUNT_CHUNK = 10;
 const FILE_COUNT_MAX = 200;
 
-const countForUrl = async (graph: ReadGraph, webUrl: string): Promise<number | undefined> =>
-  webUrl === '' ? undefined : searchIndexTotal(graph, 'driveItem', `path:"${webUrl.replaceAll('"', '')}"`);
+type FileCount = { readonly count: number | undefined; readonly missing: ReadonlyArray<MissingPart> };
 
-const countsForUrls = async (graph: ReadGraph, urls: ReadonlyArray<string>, max: number, chunk: number): Promise<ReadonlyArray<number | undefined>> => {
-  const out: Array<number | undefined> = [];
+const NOT_COUNTED: FileCount = { count: undefined, missing: [] };
+
+const countForUrl = async (graph: ReadGraph, webUrl: string): Promise<FileCount> => {
+  if (webUrl === '') return NOT_COUNTED;
+  const missing: MissingPart[] = [];
+  const count = await searchIndexTotal(graph, 'driveItem', `path:"${webUrl.replaceAll('"', '')}"`, missing);
+  return { count, missing: missing.map((part) => ({ ...part, part: 'file-count', name: webUrl })) };
+};
+
+const countsForUrls = async (graph: ReadGraph, urls: ReadonlyArray<string>, max: number, chunk: number): Promise<ReadonlyArray<FileCount>> => {
+  const out: FileCount[] = [];
   for (let start = 0; start < urls.length; start += chunk) {
     const slice = urls.slice(start, start + chunk);
-    const done = await Promise.all(slice.map((url, j) => (start + j < max ? countForUrl(graph, url) : Promise.resolve<number | undefined>(undefined))));
+    const done = await Promise.all(slice.map((url, j) => (start + j < max ? countForUrl(graph, url) : Promise.resolve(NOT_COUNTED))));
     out.push(...done);
   }
   return out;
 };
 
-type FileCountOptions = { readonly max?: number; readonly chunk?: number };
+type FileCountOptions = { readonly max?: number; readonly chunk?: number; readonly missing?: MissingPart[] };
 
 // Return a copy of `entries` with `estimatedFileCount` merged onto each object
 // entry whose webUrl yields a count; entries past the cap or without a webUrl
-// are returned unchanged.
+// are returned unchanged. Each count that was refused, and the number of entries
+// past the cap, are added to `options.missing`.
 const addEstimatedFileCounts = async (
   graph: ReadGraph,
   entries: ReadonlyArray<unknown>,
@@ -44,8 +54,11 @@ const addEstimatedFileCounts = async (
     max,
     chunk
   );
+  const pastTheCap = Math.max(0, entries.length - max);
+  options?.missing?.push(...counts.flatMap((c) => c.missing));
+  if (pastTheCap > 0) options?.missing?.push({ part: 'file-count', reason: 'limit', count: pastTheCap, read: max });
   return entries.map((entry, i) => {
-    const count = counts[i];
+    const count = counts[i]?.count;
     return count !== undefined && entry !== null && typeof entry === 'object' ? { ...entry, estimatedFileCount: count } : entry;
   });
 };
