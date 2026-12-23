@@ -31,7 +31,7 @@ import type { CommandPackage } from '../use-cases/commands/command-package.ts';
 import { isArchiveResult } from '../use-cases/commands/archive-result.ts';
 import type { Command } from '../use-cases/commands/command-types.ts';
 import type { OutputDirError, OutputPathError } from '../use-cases/commands/output-path.ts';
-import type { OutputWrites } from '../use-cases/commands/new-files-only.ts';
+import type { NewFileWrites, OutputWrites } from '../use-cases/commands/new-files-only.ts';
 import { INLINE_TEXT_LIMIT, persistIfRequested, persistMediaIfRequested } from '../use-cases/commands/output-path.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
@@ -157,14 +157,15 @@ const formatOutputDirError = (error: OutputDirError, commandName: string, regist
   if (error.type === 'no_media')
     return `--output-dir: ${commandName} did not return a media array — this flag works only with the image-extraction commands. Supported: ${mediaProducingCommands(registry).join(', ')}.`;
   if (error.type === 'empty_path') return '--output-dir: directory argument is empty (likely a shell-quoting mistake — pass a real directory path)';
+  if (error.type === 'file_exists') return `\`outputDir\`: ${error.path} is there already, and over MCP a command never replaces a file. Nothing was written. Give a new folder.`;
   return `--output-dir: write failed: ${error.message}`;
 };
 
 export type RunRegistryCommandDeps<G = ReadGraph & WriteGraph> = {
   readonly graph: G;
   readonly fs: FileSystem;
-  /** Where --output-path writes. The MCP shell gives writes that never replace a file; without it, `fs` itself. */
-  readonly outputs?: OutputWrites;
+  /** The writes of --output-path and --output-dir for one call. The MCP shell gives new files only; without it, `fs` itself. */
+  readonly outputs?: () => NewFileWrites;
   /** The package the command belongs to: its errors name the package's commands and bin. */
   readonly commandPackage: ErrorWordingSource;
   /**
@@ -252,8 +253,13 @@ const toFailure = (command: Command<never>, error: GraphError): RunRegistryComma
 };
 
 // --output-path, or with no path the size guard on what goes to stdout.
-const persistToPath = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>, value: unknown): Promise<Result<unknown, RunRegistryCommandFailure>> => {
-  const persisted = await persistIfRequested(deps.outputs ?? deps.fs, request.outputPath, value, {
+const persistToPath = async <G>(
+  deps: RunRegistryCommandDeps<G>,
+  request: RunRegistryCommandRequest<G>,
+  writes: OutputWrites,
+  value: unknown
+): Promise<Result<unknown, RunRegistryCommandFailure>> => {
+  const persisted = await persistIfRequested(writes, request.outputPath, value, {
     sourceText: request.command.meta.returnsSourceText === true,
     ...(request.surface === 'mcp' ? { textLimit: INLINE_TEXT_LIMIT } : {}),
   });
@@ -287,23 +293,33 @@ const runGated = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistry
   return result.ok ? ok(withOffNote(result.value, gated.value.offNote)) : err(toFailure(request.command, result.error));
 };
 
-export const runRegistryCommand = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>): Promise<Result<unknown, RunRegistryCommandFailure>> => {
-  const { name } = request;
-  const result = await runGated(deps, request);
-  if (!result.ok) return result;
-
+const persistOutputs = async <G>(
+  deps: RunRegistryCommandDeps<G>,
+  request: RunRegistryCommandRequest<G>,
+  writes: OutputWrites,
+  value: unknown
+): Promise<Result<unknown, RunRegistryCommandFailure>> => {
   // --output-dir is checked BEFORE --output-path: a media-producing command
   // paired with both should land the media array, not fall into the
   // single-file writer. Order is behaviour, not style.
-  if (request.outputDir === undefined) return persistToPath(deps, request, result.value);
-  const persistedMedia = await persistMediaIfRequested(deps.fs, request.outputDir, result.value);
+  if (request.outputDir === undefined) return persistToPath(deps, request, writes, value);
+  const persistedMedia = await persistMediaIfRequested(writes, request.outputDir, value);
   // The error's discriminant doubles as a machine-readable errorCode (`no_media`, `empty_path`,
   // `write_failed`) so an agent routes on the code instead of substring-matching the message.
-  if (!persistedMedia.ok) return err({ message: formatOutputDirError(persistedMedia.error, name, deps.commandPackage.registry), code: persistedMedia.error.type });
+  if (!persistedMedia.ok) return err({ message: formatOutputDirError(persistedMedia.error, request.name, deps.commandPackage.registry), code: persistedMedia.error.type });
   // An archive result is the one media result that also has text: its images
   // went to the directory, and --output-path, when given, takes its markdown.
   if (!isArchiveResult(persistedMedia.value)) return ok(persistedMedia.value);
-  return persistToPath(deps, request, persistedMedia.value);
+  return persistToPath(deps, request, writes, persistedMedia.value);
+};
+
+export const runRegistryCommand = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>): Promise<Result<unknown, RunRegistryCommandFailure>> => {
+  const result = await runGated(deps, request);
+  if (!result.ok) return result;
+  const newFiles = deps.outputs?.();
+  const saved = await persistOutputs(deps, request, newFiles ?? deps.fs, result.value);
+  if (!saved.ok) await newFiles?.discard();
+  return saved;
 };
 
 export { buildRenderContext, describeOutputPathError, formatOutputDirError };

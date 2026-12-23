@@ -204,11 +204,13 @@ ${await deps.listNote()}
     outputDir: z
       .string()
       .optional()
-      .describe('For commands that return images (the extract-*-images commands, a zip converted with `include-images`): write each image here instead of inlining it.'),
+      .describe(
+        'For commands that return images (the extract-*-images commands, a zip converted with `include-images`): write each image to a new file in this folder instead of inlining it; a file that exists is never replaced.'
+      ),
   };
 
   // What every run needs; the run journal, the file reader and the gate only when the package has one.
-  const runDeps = { graph, fs, outputs: newFilesOnly(fs), commandPackage, ...optionalRunDeps(deps) };
+  const runDeps = { graph, fs, outputs: () => newFilesOnly(fs), commandPackage, ...optionalRunDeps(deps) };
 
   // The write tool also takes `dryRun`: a write with a plan then shows its changes and makes none.
   const writeToolInput = {
