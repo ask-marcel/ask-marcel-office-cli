@@ -38,7 +38,8 @@ import { CATEGORY_ORDER } from '../use-cases/commands/docs-render.ts';
 import type { RawParamValue } from '../use-cases/commands/param-keys.ts';
 import { canonicalParams } from '../use-cases/commands/param-keys.ts';
 import { resolveCommand } from '../use-cases/commands/resolve-command.ts';
-import type { FileSystem } from '../use-cases/ports/filesystem.ts';
+import type { AtomicFileWrites, FileSystem } from '../use-cases/ports/filesystem.ts';
+import { newFilesOnly } from '../use-cases/commands/new-files-only.ts';
 import type { LocalFileReader } from '../use-cases/commands/read-local-file.ts';
 import type { RunRecorder } from '../use-cases/commands/record-run.ts';
 import { resolveDateZone } from './date-zone.ts';
@@ -60,7 +61,7 @@ const MCP_REMEDY = 'Call list-commands to see every command.';
 type McpShellDeps<G = ReadGraph & WriteGraph> = {
   readonly commandPackage: CommandPackage<Command<G>>;
   readonly graph: G;
-  readonly fs: FileSystem;
+  readonly fs: FileSystem & AtomicFileWrites;
   readonly version?: string;
   /** Registers the package's own tools (`login`, `status`…) after the gateway tools. */
   readonly addTools?: (server: McpServer) => void;
@@ -197,7 +198,9 @@ ${await deps.listNote()}
     outputPath: z
       .string()
       .optional()
-      .describe('For commands returning bytes/text: write the body to this file instead of inlining it. Avoids flooding context with a multi-MB base64 blob.'),
+      .describe(
+        'For commands returning bytes/text: write the body to this new file instead of inlining it; a file that exists is never replaced. Avoids flooding context with a multi-MB base64 blob.'
+      ),
     outputDir: z
       .string()
       .optional()
@@ -205,7 +208,7 @@ ${await deps.listNote()}
   };
 
   // What every run needs; the run journal, the file reader and the gate only when the package has one.
-  const runDeps = { graph, fs, commandPackage, ...optionalRunDeps(deps) };
+  const runDeps = { graph, fs, outputs: newFilesOnly(fs), commandPackage, ...optionalRunDeps(deps) };
 
   // The write tool also takes `dryRun`: a write with a plan then shows its changes and makes none.
   const writeToolInput = {
