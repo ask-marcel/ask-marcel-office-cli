@@ -151,17 +151,21 @@ export const DRAFT_UNDO_HANDLERS: UndoHandlers = {
   },
 };
 
+/** What became of a new draft that its call could not finish. */
+export type TakenBack = 'deleted' | 'changed' | 'missing' | 'unchecked' | 'not-deleted';
+
 /**
  * Moves a draft that this call has just made to Deleted Items, as its undo does,
  * and only when it is sure: the message is still a draft with the changeKey that
  * it was made with. A second write that failed for us and still changed the
- * draft, or a person who edits it, gives another changeKey. False when the draft
- * can still be there.
+ * draft, or a person who edits it, gives another changeKey.
  */
-export const takeBackDraft = async (graph: WriteGraph, created: { readonly id: string }): Promise<boolean> => {
+export const takeBackDraft = async (graph: WriteGraph, created: { readonly id: string }): Promise<TakenBack> => {
   const version = changeKeySchema.safeParse(created);
-  if (!version.success) return false;
+  if (!version.success) return 'unchecked';
   const data = { messageId: created.id, changeKey: version.data.changeKey };
   const check = await checkDraft(graph, data);
-  return check.ok && check.value === 'ready' && (await deleteDraft(graph, data)).ok;
+  if (!check.ok) return 'unchecked';
+  if (check.value !== 'ready') return check.value;
+  return (await deleteDraft(graph, data)).ok ? 'deleted' : 'not-deleted';
 };
