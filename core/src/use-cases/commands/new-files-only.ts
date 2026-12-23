@@ -33,7 +33,7 @@ const PLAIN_FILE = 0o666;
  */
 export const newFilesOnly = (files: NewFileTarget): NewFileWrites => {
   const made = new Set<string>();
-  const { tempBeside, linkNew } = files;
+  const { links } = files;
   // The two adapters have the claim. Without it (a fake), an exclusive create does the same.
   const claimNew = files.claimNew ?? (async (path) => files.createExclusive(path, '', PLAIN_FILE));
 
@@ -44,11 +44,11 @@ export const newFilesOnly = (files: NewFileTarget): NewFileWrites => {
   // Whether the path has the new file. If not, the claim runs: it refuses a path
   // that is there, and its error names the path that the caller gave.
   const placeByLink = async (path: string, write: (target: string) => Promise<Result<void, FileSystemError>>): Promise<boolean> => {
-    if (tempBeside === undefined || linkNew === undefined) return false;
-    const temp = tempBeside(path);
+    if (links === undefined) return false;
+    const temp = links.tempBeside(path);
     made.add(temp);
     const written = await write(temp);
-    const linked = written.ok ? await linkNew(temp, path) : written;
+    const linked = written.ok ? await links.linkNew(temp, path) : written;
     if (linked.ok) made.add(path);
     await remove(temp);
     return linked.ok;
