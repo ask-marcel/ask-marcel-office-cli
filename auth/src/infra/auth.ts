@@ -657,7 +657,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       message:
         claim === undefined
           ? `Another {auth-bin} process is ${HOLDER_ACTIVITY[held]}; this call waited ${waited} s for it. Retry once it finishes.`
-          : `The token cache is blocked by the file ${claim}, which a {auth-bin} process left there; this call waited ${waited} s. It stops blocking by itself ${CLAIM_LIMIT_MS / 60_000} minutes after it was made, so retry then. To go on now, stop all {auth-bin} programs and delete that file.`,
+          : `The token cache is blocked by the file ${claim}, which a {auth-bin} process left there; this call waited ${waited} s. It stops blocking by itself ${CLAIM_LIMIT_MS / 60_000} minutes after it was made, so retry then. To go on now, stop all programs that use Ask Marcel and delete that file.`,
       code: SIGN_IN_IN_PROGRESS_CODE,
     });
   };
