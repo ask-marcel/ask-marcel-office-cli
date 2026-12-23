@@ -13,6 +13,7 @@
  * module so TeamsClient (chatsvcagg) and any future client adapter can
  * reuse the same formatting without depending on `graph-client.ts`.
  */
+import { NETWORK_RETRY_ADVICE } from '../domain/retry-advice.ts';
 
 // JSON Graph / chatsvcagg calls return in seconds — 60s is the right budget
 // to catch genuine hangs. Binary CDN body transfers and large chunked uploads
@@ -39,7 +40,7 @@ export const networkErrorMessage = (e: unknown, label: string, timeoutLabel: str
     if (typeof e === 'string') return e;
     return 'network request failed';
   })();
-  return `${base} (${label}) — transient; retry once before treating as permanent`;
+  return `${base} (${label})${NETWORK_RETRY_ADVICE}`;
 };
 
 // A download URL holds a temporary access value in its query (`tempauth`), and

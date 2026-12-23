@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
+import { withoutRetryAdvice } from '@ask-marcel/office-core/domain/retry-advice.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import { insertCommentAboveQuote, plainTextBodyAsHtml } from './draft-comment-splicer.ts';
 import { slimDraftResult } from './draft-response.ts';
@@ -83,5 +84,5 @@ export const finishNewDraft = async (
   const finished = htmlComment === undefined ? await graph.patch(`/me/messages/${created.id}`, extra) : await writeHtmlComment(graph, created, htmlComment, extra);
   if (finished.ok) return slimDraftResult(finished);
   const end = ENDS[await takeBackDraft(graph, created)](created.id);
-  return err({ ...finished.error, message: `${sentence(finished.error.message)} ${end}` });
+  return err({ ...finished.error, message: `${sentence(withoutRetryAdvice(finished.error.message))} ${end}` });
 };

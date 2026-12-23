@@ -49,6 +49,7 @@ import * as renameDriveItem from './rename-drive-item.ts';
 import * as uploadDriveFile from './upload-drive-file.ts';
 import { FILE_UNDO_HANDLERS } from './planner-file.ts';
 import { PLANNER_UNDO_HANDLERS } from './planner-undo.ts';
+import { withLookFirst } from './lost-answer.ts';
 import { TASK_COPY_UNDO_HANDLERS } from './planner-task-copy.ts';
 import * as convertGroupPostAttachmentToPdf from './convert-group-post-attachment-to-pdf.ts';
 import * as convertMailAttachmentToPdf from './convert-mail-attachment-to-pdf.ts';
@@ -136,7 +137,7 @@ const modules: Readonly<Record<string, WriteCommand>> = {
 };
 
 const commands: Readonly<Record<string, Command<WriteGraph>>> = Object.fromEntries(
-  Object.entries(modules).map(([name, command]) => [name, withUnknownParamRejection(writeCommandOf(command))])
+  Object.entries(modules).map(([name, command]) => [name, withUnknownParamRejection(writeCommandOf(withLookFirst(name, command)))])
 );
 
 /**

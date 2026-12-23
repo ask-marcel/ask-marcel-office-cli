@@ -1,3 +1,4 @@
+import { EMPTY_ERROR_RETRY_ADVICE } from '../domain/retry-advice.ts';
 import type { AccessToken } from '../domain/access-token.ts';
 import type { GraphError } from '../domain/graph-error.ts';
 import type { Result } from '../domain/result.ts';
@@ -193,8 +194,7 @@ const apiErrorFrom = async (res: Response, fallbackUrl: string): Promise<GraphEr
     return {
       type: 'api_error',
       status: res.status,
-      message:
-        'UnknownError: (Graph returned an empty error body — likely a transient backend glitch; retry once. If persistent, capture the failing request URL + body and report.)',
+      message: `UnknownError: (Graph returned an empty error body — likely a transient backend glitch${EMPTY_ERROR_RETRY_ADVICE} If persistent, capture the failing request URL + body and report.)`,
       code: 'UnknownError',
       ...retry,
     };
