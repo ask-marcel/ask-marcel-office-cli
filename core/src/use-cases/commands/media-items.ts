@@ -23,8 +23,11 @@ const withoutKey = (data: Record<string, unknown>, key: string): Record<string, 
 // across pages. A name that still repeats (two `image.png` in one forwarded
 // mail) is numbered, `image-2.png`, so no image overwrites another.
 // The path comes from inside a document or an archive, so it is not trusted:
-// `\` is flattened as `/` is, and the name stays one segment below the
+// `` is flattened as `/` is, and the name stays one segment below the
 // directory (`..\..\x` cannot leave it on Windows).
+// The disks of macOS and Windows take `Logo.png` and `logo.png`, or the two ways
+// to write an accent, for one file, so names are compared without the two.
+const sameOnDisk = (name: string): string => name.normalize('NFC').toLowerCase();
 const withDestinations = (outputDir: string, media: ReadonlyArray<MediaItem>): ReadonlyArray<{ readonly item: MediaItem; readonly dest: string }> => {
   const used = new Set<string>();
   return media.map((item) => {
@@ -34,11 +37,11 @@ const withDestinations = (outputDir: string, media: ReadonlyArray<MediaItem>): R
     const ext = dot > 0 ? flat.slice(dot) : '';
     let name = flat;
     let copy = 1;
-    while (used.has(name)) {
+    while (used.has(sameOnDisk(name))) {
       copy += 1;
       name = `${stem}-${copy}${ext}`;
     }
-    used.add(name);
+    used.add(sameOnDisk(name));
     return { item, dest: posix.join(outputDir, name) };
   });
 };
