@@ -8,4 +8,5 @@ linker = "hoisted"
 # auth/, read/, write/) runs its own tests with its own bunfig.toml, and
 # `bun run test` runs them all. A bare `bun test` at the root still refuses the
 # real network. See scripts/no-network-preload.ts.
-preload = ["./scripts/no-network-preload.ts"]
+# No test can come to a real sign-in. See ./scripts/no-token-preload.ts.
+preload = ["./scripts/no-network-preload.ts", "./scripts/no-token-preload.ts"]

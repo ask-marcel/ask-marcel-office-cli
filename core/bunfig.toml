@@ -1,6 +1,7 @@
 [test]
 # Fails any test that reaches the real network. See ../scripts/no-network-preload.ts.
-preload = ["../scripts/no-network-preload.ts"]
+# No test can come to a real sign-in. See ../scripts/no-token-preload.ts.
+preload = ["../scripts/no-network-preload.ts", "../scripts/no-token-preload.ts"]
 coverage = true
 coverageSkipTestFiles = true
 coverageReporter = ["text"]
