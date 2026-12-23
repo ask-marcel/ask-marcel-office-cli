@@ -31,25 +31,33 @@ type DraftMatchCriteria = {
   readonly recipients?: ReadonlyArray<string>;
 };
 
-const draftAddresses = (draft: DraftForMatch): ReadonlyArray<string> =>
-  [...(draft.toRecipients ?? []), ...(draft.ccRecipients ?? [])].flatMap((recipient) => {
-    const address = recipient.emailAddress?.address;
-    return typeof address === 'string' ? [address.toLowerCase()] : [];
-  });
+const draftRecipients = (draft: DraftForMatch): ReadonlyArray<DraftRecipient> => [...(draft.toRecipients ?? []), ...(draft.ccRecipients ?? [])];
+
+// The address of a recipient in small letters, empty when Graph gives none.
+const addressOf = (recipient: DraftRecipient): string => (recipient.emailAddress?.address ?? '').trim().toLowerCase();
 
 const shareRecipient = (draft: DraftForMatch, wanted: ReadonlyArray<string>): boolean => {
-  const present = new Set(draftAddresses(draft));
+  const present = new Set(draftRecipients(draft).map(addressOf));
   return wanted.some((address) => present.has(address.toLowerCase()));
 };
 
-const matchExistingDrafts = <T extends DraftForMatch>(drafts: ReadonlyArray<T>, criteria: DraftMatchCriteria): ReadonlyArray<T> => {
-  const wantedSubject = normalizeThreadSubject(criteria.subject);
-  const wantedRecipients = criteria.recipients ?? [];
-  return drafts.filter((draft) => {
-    if (normalizeThreadSubject(draft.subject ?? '') !== wantedSubject) return false;
-    return wantedRecipients.length === 0 || shareRecipient(draft, wantedRecipients);
-  });
+const sameSubject = <T extends DraftForMatch>(drafts: ReadonlyArray<T>, subject: string): ReadonlyArray<T> => {
+  const wanted = normalizeThreadSubject(subject);
+  return drafts.filter((draft) => normalizeThreadSubject(draft.subject ?? '') === wanted);
 };
 
-export { matchExistingDrafts, normalizeThreadSubject };
+const isMatch = (draft: DraftForMatch, wanted: ReadonlyArray<string>): boolean => wanted.length === 0 || shareRecipient(draft, wanted);
+
+const matchExistingDrafts = <T extends DraftForMatch>(drafts: ReadonlyArray<T>, criteria: DraftMatchCriteria): ReadonlyArray<T> =>
+  sameSubject(drafts, criteria.subject).filter((draft) => isMatch(draft, criteria.recipients ?? []));
+
+// The drafts with the subject of the thread that are no match, and that have no recipient, or one with no address: nobody
+// can say that they are for another person, so the caller must look at them before it makes a second draft.
+const draftsWithUnknownRecipient = <T extends DraftForMatch>(drafts: ReadonlyArray<T>, criteria: DraftMatchCriteria): ReadonlyArray<T> =>
+  sameSubject(drafts, criteria.subject).filter((draft) => {
+    const addresses = draftRecipients(draft).map(addressOf);
+    return !isMatch(draft, criteria.recipients ?? []) && (addresses.length === 0 || addresses.includes(''));
+  });
+
+export { draftsWithUnknownRecipient, matchExistingDrafts, normalizeThreadSubject };
 export type { DraftForMatch, DraftMatchCriteria };
