@@ -24,6 +24,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   the field `hint`, and `error` keeps the words of Microsoft.
 - `copy-drive-item` gives this `hint` for each error after Microsoft accepted the
   copy, also when the copy itself failed: a part of a large folder can be there.
+- `apply-todo-ops` gives the `hint` with each such item in `failed`.
+
+### Fixed: over MCP, a killed program left an empty PDF file
+
+- `convert-mail-attachment-to-pdf` and the two other conversions give the file its name
+  only when its content is there (a disk with no hard links can still have an empty
+  file). An answer names each file that the call could not remove.
 
 ## 1.1.0
 

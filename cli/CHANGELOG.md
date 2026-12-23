@@ -4,27 +4,85 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 3.2.0 (2026-12-23)
 
-- Fixed: two images whose names differ only in capital letters no longer replace
-  each other on macOS and Windows. The second one gets a number.
-- Fixed: over MCP, a program that is killed leaves no empty file under the name
-  you gave, and an answer names each file that the call could not remove.
-- Fixed: over MCP, the refusal of a large answer names `outputDir` or `outputPath`,
-  not the flag of the command line.
-- Fixed: after a program was killed during a sign-in, two others could use the same
-  sign-in data at once, which could end your sign-in. After the update, restart all
-  programs that use Ask Marcel, also your AI app: an old one still has the fault.
-- Fixed: a formatted reply to a plain-text mail now works. An error while a reply or
-  a forward is made no longer leaves an empty draft in your mailbox without a word.
-- Fixed: when the answer to a command that creates something is lost, the error no
-  longer says to try again. It says where to look first, so nothing is made twice.
-- Removed: the small agent skill `ask-marcel` in the folder `skills/` of the
-  repository. The package never held it, so the programs do not change. If you
-  copied it to `~/.claude/skills/ask-marcel/`, check its title first, as the
-  [README](https://github.com/ask-marcel/ask-marcel-office-cli#the-agent-skill)
-  tells, then delete it: the skill of the repository
-  [`ask-marcel`](https://github.com/ask-marcel/ask-marcel) takes that name.
+Each command, each option and each exit code of 3.1.0 stays. New are some fields in
+the answers, and other words in some errors.
+
+### Upgrade from 3.1.0
+
+1. Install the new version: `npm i -g ask-marcel-office-cli@latest`. Your sign-in
+   stays, and so do the write commands that you turned on.
+2. Restart all programs that use Ask Marcel, also your AI app with its MCP servers.
+   An old program that still runs beside a new one can end your sign-in (see
+   "Fixed"). A server that starts with `npx -y -p ask-marcel-office-cli` gets the new
+   version at this restart.
+3. If you copied the folder `skills/` of this repository: it is gone, and its skill
+   gets no more changes. A copy from 3.0.0 or 3.1.0 still works with this version. The
+   repository [`ask-marcel`](https://github.com/ask-marcel/ask-marcel) has a new skill
+   with the same name, for the same folder, so the two cannot be there together. Before
+   you install the new one, open `SKILL.md` in `~/.claude/skills/ask-marcel/`, or in the
+   skill folder of your agent. Only if its title starts with "Answer a question", delete
+   that folder. With another title it is the new skill: keep it. If you also copied
+   `ms365-document-reader.md` into the agents folder of your agent, delete that file.
+4. If a script or an agent of yours reads the errors of the write program:
+   - Read the field `hint` too (the line `hint:` in a text error). When it says to look
+     with a command first, do that before a new try. The words "retry once" are no
+     longer in `error` when a command that creates something fails in this way.
+   - After an error of `create-reply-draft` or `create-forward-draft`, do not write into
+     a draft before you read the whole error. The command now moves its unfinished
+     draft to Deleted Items when it can, and the error says so.
+5. If a script or an agent of yours calls `find-mail-drafts` with `--to-recipients`, read
+   the new field `recipientUnknown` too, before you make a new draft.
+
+If you come from 2.8.0, do the steps of
+[3.1.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/cli/CHANGELOG.md#310-2026-12-23),
+but do not copy the folder `skills/` in step 3. A copy from 2.8.0 calls a program that is
+gone: delete it as step 3 above tells.
+
+### Changed
+
+- When a command that creates something gets no clear answer from Microsoft, its error
+  has a `hint` that names the command to look with first. Before, `error` said to
+  retry once, and a new try could make the same thing twice. `copy-drive-item` gives the
+  hint for each error after Microsoft accepted the copy: a part of it can be there. Only
+  a copy that still runs keeps its own message.
+- `create-reply-draft` and `create-forward-draft` with `--body-content-type HTML` make an
+  HTML draft from a plain-text mail. Before, they refused it and left an empty draft.
+- `--output-dir` gives a number to the second of two images whose names differ only in
+  capital letters, or in the way an accent is written: `logo-2.png`. This is the same on
+  each system, so on Linux such a file has another name than before.
+- Over MCP, the refusal of large images says "too large for one answer" and names
+  `outputDir`. Before, it named the flag of the command line.
+
+### Added
+
+- `find-mail-drafts` has the field `recipientUnknown`: the drafts with the right subject
+  that are no match for `--to-recipients`, but that have no recipient, or one with no
+  address. Each one can be the draft that you look for.
+- The items in `failed` of `apply-todo-ops` can have a `hint`.
+- Over MCP, the answer of a saved file has a `warning` when a temporary file could not be
+  removed, and an error names each file that the call could not remove.
+
+### Fixed
+
+- After a program was killed during a sign-in, two others could use the same sign-in
+  data at once, which could end your sign-in. The error `sign_in_in_progress` now names a
+  file that blocks the sign-in. Such a file blocks for 10 minutes at most.
+- An error while a reply or a forward is made no longer leaves an empty draft in your
+  mailbox without a word. The command takes its own draft back, or the error names it
+  and gives the next step.
+- `find-mail-drafts` refused the whole list when one draft had an empty field, for
+  example no subject, so a draft that was there was not found.
+- Two images whose names differ only in capital letters no longer replace each other on
+  macOS and Windows.
+- Over MCP, a program that is killed while it saves a file leaves no empty file under the
+  name that you gave. A disk with no hard links (for example FAT) can still have one.
+
+The full list of changes of each program:
+[auth 1.1.1](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
+[read 1.2.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/CHANGELOG.md) and
+[write 1.2.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/CHANGELOG.md).
 
 ## 3.1.0 (2026-12-23)
 
