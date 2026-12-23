@@ -10,12 +10,14 @@
  * A waiter takes it over when the holder is plainly gone: its process on this
  * host has exited, or it has held the lock longer than its purpose allows, or
  * the file is unreadable twice in a row (a crash between creating and writing
- * it). Release removes the file only while it is still ours.
+ * it). Release removes the file only while it is still ours. Each removal goes
+ * through token-lock-removal.ts, so no process deletes the lock of another one.
  */
 import { hostname } from 'node:os';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
+import { createLockRemoval } from './token-lock-removal.ts';
 
 export type LockPurpose = 'refresh' | 'browser' | 'logout';
 
@@ -84,11 +86,12 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
 
   // Removes the lock only when it still holds what was last seen there, so a
   // waiter never deletes a lock someone else took in between.
-  const removeIfStill = async (owner: string | 'unreadable'): Promise<void> => {
-    const current = await readHolder();
-    const same = owner === 'unreadable' ? current === 'unreadable' : typeof current === 'object' && current.owner === owner;
-    if (same) await deps.fs.deleteIfExists(deps.lockPath);
-  };
+  const remove = createLockRemoval(deps);
+  const removeIfStill = async (owner: string | 'unreadable'): Promise<void> =>
+    remove(owner, async () => {
+      const current = await readHolder();
+      return owner === 'unreadable' ? current === 'unreadable' : typeof current === 'object' && current.owner === owner;
+    });
 
   // One look at the lock while it is held: take it over when its holder is
   // plainly gone, otherwise report who holds it.
