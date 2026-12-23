@@ -60,7 +60,7 @@ describe('a claim that stays while its process seems alive', () => {
     const answer = await auth.getAccessToken();
     expect(answer.ok ? undefined : answer.error).toMatchObject({
       code: 'sign_in_in_progress',
-      message: `The token cache is blocked by the file ${CLAIM}, which a {auth-bin} process left there; this call waited 20 s. It stops blocking by itself 10 minutes after it was made, so retry then. To go on now, stop all {auth-bin} programs and delete that file.`,
+      message: `The token cache is blocked by the file ${CLAIM}, which a {auth-bin} process left there; this call waited 20 s. It stops blocking by itself 10 minutes after it was made, so retry then. To go on now, stop all programs that use Ask Marcel and delete that file.`,
     });
   });
 });
