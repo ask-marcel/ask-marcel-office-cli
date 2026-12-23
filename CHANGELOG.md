@@ -160,8 +160,8 @@ The error hints and the auth remedies now name `status`.
 ### Breaking: `update` is removed
 
 Upgrade with `npm i -g ask-marcel-office-cli@latest`, or with `bun add -g` and
-the same package name. The passive update notice stays. If you type `update`,
-the CLI and the MCP server give you these two install commands.
+the same package name. The programs show no notice for a new version. If you type
+`update`, the CLI and the MCP server give you these two install commands.
 
 ### Breaking: library API
 

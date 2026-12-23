@@ -24,6 +24,10 @@ since 2.8.0. 3.0.0 has a tag in the repository, but it was not published.
    | `create-mail-draft`, `create-reply-draft`, `create-forward-draft`, `update-mail-draft` and the three `convert-...-to-pdf` commands for attachments | `ask-marcel-office-write` |
    | All the other commands | `ask-marcel-office-read` |
 
+   If you copied the `skills/` folder of the repository, copy it again from
+   [this version](https://github.com/ask-marcel/ask-marcel-office-cli/tree/v3.1.0/skills).
+   The old copy calls `ask-marcel-office`, which is gone.
+
 4. Turn on the mail drafts if you use them. Each command that changes
    Microsoft 365 is now off after the install:
    `ask-marcel-office-write config --enable mail-drafts`.
@@ -56,8 +60,15 @@ and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`. With npm 12, ad
   ([ADR 0005](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/docs/adr/0005-facade-package-ask-marcel-office-cli-3.md)).
   The commands of 2.8.0 keep their names and their options.
 - A text error has a `code:` line under the `error:` line.
+- `help-json` gives `effect` for each command, not `mutates`. To find the commands
+  that write, test that `effect` is not `read`. A script that tests
+  `mutates === true` finds no write any more. An entry with no `effect` is a helper
+  of the program, such as `docs`, `help-json` or `mcp`. Helpers do not change
+  Microsoft 365, with one exception: `undo --apply` of the write program. Treat
+  `undo` as a write. With `--terse`, no entry has an `effect`: leave it out for this
+  test.
 - The MCP servers take only the arguments that a tool has. A wrong one, for example
-  `dry-run` in place of `dryRun`, is refused before anything runs, and the error
+  `output-path` in place of `outputPath`, is refused before anything runs, and the error
   gives the right spelling. Before, it was dropped in silence. An MCP client that
   adds arguments of its own to each call (reported for n8n) is refused too.
 - Over MCP, `dryRun`, `outputPath` and `outputDir` go beside `params`. Inside it,
@@ -102,10 +113,8 @@ and for the MCP server `npx -y ask-marcel-office-cli@2.8.0 mcp`. With npm 12, ad
   `outputPath`, and not the flags of the command line.
 - `npm i -g` works with npm 12, which refuses the way 2.8.0 gets its spreadsheet
   library.
-- The sign-in keeps the new refresh token also when the answer of Microsoft
-  holds no usable access token. Before, the next command needed a new sign-in.
-- A rare odd answer of Microsoft no longer ends your sign-in session early. The new
-  sign-in data in that answer is now kept.
+- A rare odd answer of Microsoft, for example one with no usable access token, no
+  longer ends your sign-in session early. The new refresh token in it is now kept.
 - When a sign-in policy of your organization ends the session early, the error
   says that the session ended, and names the command to sign in again. Before, it
   said only that you are not signed in.
