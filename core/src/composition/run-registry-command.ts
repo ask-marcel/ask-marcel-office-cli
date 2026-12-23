@@ -129,12 +129,20 @@ const describeInlineTooLarge = (error: Extract<OutputPathError, { readonly type:
 const NOTHING_WRITTEN = 'No file was written. ';
 const LEFTOVERS_NAMED = 10;
 
+const namesOf = (paths: ReadonlyArray<string>): string => {
+  const named = paths.slice(0, LEFTOVERS_NAMED).map((path) => `\`${path}\``);
+  const more = paths.length > LEFTOVERS_NAMED ? ` and ${paths.length - LEFTOVERS_NAMED} more` : '';
+  return `${named.join(', ')}${more}`;
+};
+
 const withLeftovers = (failure: RunRegistryCommandFailure, leftovers: ReadonlyArray<string>): RunRegistryCommandFailure => {
   if (leftovers.length === 0) return failure;
-  const named = leftovers.slice(0, LEFTOVERS_NAMED).map((path) => `\`${path}\``);
-  const more = leftovers.length > LEFTOVERS_NAMED ? ` and ${leftovers.length - LEFTOVERS_NAMED} more` : '';
-  return { ...failure, message: `${failure.message.replace(NOTHING_WRITTEN, '')} This call wrote files that it could not remove. Delete them: ${named.join(', ')}${more}.` };
+  return { ...failure, message: `${failure.message.replace(NOTHING_WRITTEN, '')} This call wrote files that it could not remove. Delete them: ${namesOf(leftovers)}.` };
 };
+
+// A good answer with the temporary files that stayed. Each answer of a saved file is an object.
+const withTemporaryLeft = (value: unknown, left: ReadonlyArray<string>): unknown =>
+  left.length === 0 ? value : { ...(value as object), warning: `The files are saved, but this call could not remove its temporary files. Delete them: ${namesOf(left)}.` };
 
 const formatOutputPathError = (error: PackageFreeOutputPathError, commandName: string): string => {
   if (error.type === 'empty_path') return '--output-path: path argument is empty (likely a shell-quoting mistake — pass a real filesystem path)';
@@ -346,7 +354,8 @@ export const runRegistryCommand = async <G>(deps: RunRegistryCommandDeps<G>, req
   if (!result.ok) return result;
   const newFiles = deps.outputs?.();
   const saved = await persistOutputs(deps, request, newFiles ?? deps.fs, result.value);
-  if (saved.ok || newFiles === undefined) return saved;
+  if (newFiles === undefined) return saved;
+  if (saved.ok) return ok(withTemporaryLeft(saved.value, newFiles.temporaryLeft()));
   return err(withLeftovers(saved.error, await newFiles.discard()));
 };
 
