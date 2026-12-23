@@ -75,6 +75,12 @@ describe('a link to a meeting recording', () => {
     }
   });
 
+  it('is refused for a Teams recap link whose drive or item is empty', () => {
+    for (const query of ['?driveId=&driveItemId=', '?driveId=b!AAAA&driveItemId=', '?driveId=&driveItemId=01AAAA']) {
+      expect(refusal(`https://teams.microsoft.com/l/meetingrecap${query}`).code).toBe('recording_link_without_file');
+    }
+  });
+
   it('is refused on any other host, on any other Teams page and with no TLS, and the error does not repeat the link', () => {
     for (const url of [
       'https://example.com/secret-name.mp4',

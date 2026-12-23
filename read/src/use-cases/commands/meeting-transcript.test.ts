@@ -171,6 +171,30 @@ describe('a transcript that cannot be read', () => {
     expect(errorOf(await run({ url: FILE }, { content: ok({}) })).code).toBe('transcript_unreadable');
   });
 
+  it('is refused, in every format, when its text holds a download link with a secret, and the error does not repeat it', async () => {
+    for (const mark of ['tempauth=', 'TempAuth=', 'tempauth%3D']) {
+      const link = `https://contoso-my.sharepoint.com/x?${mark}eyJleaked`;
+      for (const [format, content] of [
+        ['vtt', link],
+        ['json', link],
+        ['markdown', { entries: [{ speakerDisplayName: 'Alex Martin', startOffset: '00:00:01', text: link }] }],
+      ] as const) {
+        const refused = await run({ url: FILE, format }, { content: ok(content) });
+        expect(errorOf(refused)).toMatchObject({ type: 'api_error', status: 502, code: 'transcript_holds_a_secret' });
+        expect(JSON.stringify(refused.result)).not.toContain('eyJleaked');
+      }
+    }
+  });
+
+  it('is refused as well when the secret is written with a JSON escape', async () => {
+    const content = ok(String.raw`{"x":"https://contoso-my.sharepoint.com/x?tempauth\u003deyJleaked"}`);
+    expect(errorOf(await run({ url: FILE, format: 'json' }, { content })).code).toBe('transcript_holds_a_secret');
+  });
+
+  it('is given when a person only says the word TempAuth', async () => {
+    expect((await run({ url: FILE, format: 'vtt' }, { content: ok('WEBVTT\n\nWe spoke of TempAuth.') })).result).toMatchObject({ ok: true });
+  });
+
   it('needs a graph with a SharePoint token source, and says so before any request', async () => {
     const result = await execute(fakeReadGraph({ get: async () => failed(500, 'must not be asked') }), { url: FILE });
     expect(result).toMatchObject({

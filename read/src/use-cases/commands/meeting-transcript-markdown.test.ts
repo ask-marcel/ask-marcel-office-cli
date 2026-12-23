@@ -99,6 +99,13 @@ describe('a transcript as markdown', () => {
     expect(markdown.text).toBe(`${written}\n`);
   });
 
+  it('takes the invisible characters that turn the direction of a text out of a name', () => {
+    for (const mark of ['\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2066', '\u2067', '\u2068', '\u2069']) {
+      expect(rendered(entry(`Al${mark}ex Martin`, '00:00:01', 'Yes.')).text).toBe('**Alex Martin** (00:00:01): Yes.\n');
+      expect(rendered(entry(mark, '00:00:01', 'Yes.')).text).toBe('**Unknown speaker** (00:00:01): Yes.\n');
+    }
+  });
+
   it('keeps words from being a link, an image or HTML', () => {
     const markdown = rendered(entry('Alex Martin', '00:00:01', String.raw`![x](https://evil.example/p.png) <img src=x> \[y](z)`));
     const written = String.raw`**Alex Martin** (00:00:01): !\[x](https://evil.example/p.png) \<img src=x> \\\[y](z)`;

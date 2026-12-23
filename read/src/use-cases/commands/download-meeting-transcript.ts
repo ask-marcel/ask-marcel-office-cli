@@ -45,7 +45,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} download-meeting-transcript --url 'https://contoso-my.sharepoint.com/personal/alex_contoso_com/Documents/Recordings/Weekly%20sync.mp4'",
   responseShape:
-    '`{ contentType, size, text, note? }`: `text/markdown`, `text/vtt` or `application/json`. `size` is in bytes. `note` lists the languages when there is more than one transcript, and says when a time could not be read. `--output-path` saves the text. Error codes: `no_transcript`, `transcript_not_found`, `transcript_access_denied`, `transcript_language_not_found`, `transcript_unreadable`, `not_a_recording`, `not_a_recording_link`, `recording_link_without_file`, `recording_in_partner_tenant`.',
+    '`{ contentType, size, text, note? }`: `text/markdown`, `text/vtt` or `application/json`. `size` is in bytes. `note` lists the languages when there is more than one transcript, and says when a time could not be read. `--output-path` saves the text. Error codes: `no_transcript`, `transcript_not_found`, `transcript_access_denied`, `transcript_language_not_found`, `transcript_unreadable`, `transcript_holds_a_secret`, `not_a_recording`, `not_a_recording_link`, `recording_link_without_file`, `recording_in_partner_tenant`.',
   effect: 'read',
   scopesRequired: ['Files.Read.All'],
   producesBytes: true,
