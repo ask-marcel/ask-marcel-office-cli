@@ -125,6 +125,17 @@ const describeInlineTooLarge = (error: Extract<OutputPathError, { readonly type:
     : `--output-path: ${commandName} returned a ~${megabytes} MB inline payload — too large to print to stdout (it would flood the context). Re-run with \`--output-path <file>\` to write the bytes to disk; the envelope then carries \`savedTo\` instead of \`base64\`.`;
 };
 
+// Only true when each file of the call was taken back: `withLeftovers` removes it when not.
+const NOTHING_WRITTEN = 'No file was written. ';
+const LEFTOVERS_NAMED = 10;
+
+const withLeftovers = (failure: RunRegistryCommandFailure, leftovers: ReadonlyArray<string>): RunRegistryCommandFailure => {
+  if (leftovers.length === 0) return failure;
+  const named = leftovers.slice(0, LEFTOVERS_NAMED).map((path) => `\`${path}\``);
+  const more = leftovers.length > LEFTOVERS_NAMED ? ` and ${leftovers.length - LEFTOVERS_NAMED} more` : '';
+  return { ...failure, message: `${failure.message.replace(NOTHING_WRITTEN, '')} This call wrote files that it could not remove. Delete them: ${named.join(', ')}${more}.` };
+};
+
 const formatOutputPathError = (error: PackageFreeOutputPathError, commandName: string): string => {
   if (error.type === 'empty_path') return '--output-path: path argument is empty (likely a shell-quoting mistake — pass a real filesystem path)';
   // paths ending in `/` or `\` look like a directory; reject upfront instead of Node's `EISDIR`.
@@ -138,7 +149,7 @@ const formatOutputPathError = (error: PackageFreeOutputPathError, commandName: s
   if (error.type === 'inline_too_large') return describeInlineTooLarge(error, commandName);
   // Only the MCP servers give these two, so they name the argument of the tool and not the flag.
   if (error.type === 'file_exists')
-    return `\`outputPath\`: ${error.path} is there already, and over MCP a command never replaces a file. No file was written. Give the path of a new file.`;
+    return `\`outputPath\`: ${error.path} is there already, and over MCP a command never replaces a file. ${NOTHING_WRITTEN}Give the path of a new file.`;
   if (error.type === 'text_too_large')
     return `${commandName} returned ${(error.bytes / 1e6).toFixed(1)} MB of text, more than the limit of 1 MB for one answer. Run the command again with \`outputPath\` (the path of a new file): the text goes to the file, and the answer has \`savedTo\` in its place.`;
   // humanise the ENOENT/mkdir shape; preserve EACCES/ENOSPC verbatim — they're already actionable.
@@ -157,7 +168,7 @@ const formatOutputDirError = (error: OutputDirError, commandName: string, regist
   if (error.type === 'no_media')
     return `--output-dir: ${commandName} did not return a media array — this flag works only with the image-extraction commands. Supported: ${mediaProducingCommands(registry).join(', ')}.`;
   if (error.type === 'empty_path') return '--output-dir: directory argument is empty (likely a shell-quoting mistake — pass a real directory path)';
-  if (error.type === 'file_exists') return `\`outputDir\`: ${error.path} is there already, and over MCP a command never replaces a file. No file was written. Give a new folder.`;
+  if (error.type === 'file_exists') return `\`outputDir\`: ${error.path} is there already, and over MCP a command never replaces a file. ${NOTHING_WRITTEN}Give a new folder.`;
   return `--output-dir: write failed: ${error.message}`;
 };
 
@@ -335,8 +346,8 @@ export const runRegistryCommand = async <G>(deps: RunRegistryCommandDeps<G>, req
   if (!result.ok) return result;
   const newFiles = deps.outputs?.();
   const saved = await persistOutputs(deps, request, newFiles ?? deps.fs, result.value);
-  if (!saved.ok) await newFiles?.discard();
-  return saved;
+  if (saved.ok || newFiles === undefined) return saved;
+  return err(withLeftovers(saved.error, await newFiles.discard()));
 };
 
 export { buildRenderContext, describeOutputPathError, formatOutputDirError };

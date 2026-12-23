@@ -13,7 +13,7 @@
  * either runtime directly.
  */
 
-import { chmod, lstat, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { formatError } from '../domain/utilities/format-error.ts';
 import { err, ok } from '../domain/result.ts';
@@ -107,6 +107,19 @@ export const claimNew: NewFileClaims['claimNew'] = async (path) => {
   }
 };
 
+const tempBeside: NewFileClaims['tempBeside'] = (path) => join(dirname(path), `.${crypto.randomUUID()}.tmp`);
+
+// Exported for the Bun adapter, which delegates to it.
+export const linkNew: NewFileClaims['linkNew'] = async (temp, path) => {
+  try {
+    await link(temp, path);
+    return ok(undefined);
+  } catch (e) {
+    if (isNodeError(e) && e.code === 'EEXIST') return err({ type: 'already_exists' });
+    return err({ type: 'io_failed', message: formatError(e) });
+  }
+};
+
 // A stat, never a read. ENOTDIR (a file where a folder of the path should be)
 // means nothing is there. Exported for the Bun adapter, which delegates to it.
 export const exists: FileExistence['exists'] = async (path) => {
@@ -147,6 +160,8 @@ export const listFolder: FolderListing['list'] = async (folder) => {
 
 export const createNodeFileSystem = (): FileSystem & AtomicFileWrites & FileExistence & FileStat & FolderListing & NewFileClaims => ({
   claimNew,
+  tempBeside,
+  linkNew,
   writeTextAtomic,
   list: listFolder,
   createExclusive,
