@@ -40,6 +40,18 @@ describe('my-quick-context at its edges', () => {
       tenantTimeZone: undefined,
       tenantLocale: undefined,
       tenantWorkingHours: undefined,
+      missing: [
+        'primaryDriveId',
+        'inboxId',
+        'primaryCalendarId',
+        'primaryPlannerPlanId',
+        'defaultNotebookId',
+        'firstJoinedTeamId',
+        'recentDriveItemId',
+        'tenantTimeZone',
+        'tenantLocale',
+        'tenantWorkingHours',
+      ].map((name) => ({ part: 'value', reason: 'refused', name, error: FAILED })),
     });
   });
 
