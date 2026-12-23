@@ -23,6 +23,9 @@ const BROWSER_LAUNCH_TIMEOUT_CODE = 'browser_launch_timeout';
 const SIGN_IN_NEEDS_PERSON_CODE = 'sign_in_needs_person';
 const SIGN_IN_NOT_RENEWED_CODE = 'sign_in_not_renewed';
 
+// Its code is `sign_in_needs_person`: the first sign-in, or the one after a logout.
+const NOBODY_SIGNED_IN_MESSAGE = 'Nobody is signed in on this computer, and the first sign-in needs a person. Run `{auth-bin} login` in a terminal.';
+
 // Decode-only preflight info for one token tier: availability, remaining runway,
 // and the scopes granted to that token (decoded from its `scp` claim; empty when
 // the token or the claim is absent).
@@ -81,5 +84,5 @@ type AuthSession = {
   readonly logout: () => Promise<Result<void, AuthError>>;
 };
 
-export { BROWSER_LAUNCH_TIMEOUT_CODE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE };
+export { BROWSER_LAUNCH_TIMEOUT_CODE, NOBODY_SIGNED_IN_MESSAGE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE };
 export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, KeepAlive, SessionEnd, SilentRequest, SilentTry };

@@ -5,14 +5,14 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
+import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
 import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from './auth.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import type { BothTokensResult, BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
 import { createBrowserAuth, launchTimeoutMs } from './browser-auth.ts';
 import { launchTimeoutMessage, ssoTimeoutMessage } from './browser-capture-texts.ts';
-import type { KeepAlive, SessionEnd, SilentTry } from '../use-cases/ports/auth-session.ts';
-import { BROWSER_LAUNCH_TIMEOUT_CODE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
+import type { KeepAlive, SilentTry } from '../use-cases/ports/auth-session.ts';
+import { BROWSER_LAUNCH_TIMEOUT_CODE, NOBODY_SIGNED_IN_MESSAGE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import type { TokenCacheLock } from './token-cache-lock.ts';
@@ -222,10 +222,11 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
   };
 
   // Undefined when the session is still the one that was judged.
-  const changedMeanwhile = (judged: SessionEnd | undefined, now: SessionEnd | undefined): Result<undefined, AuthError> | undefined => {
-    if (now?.endsAt === judged?.endsAt) return undefined;
+  const changedMeanwhile = (judged: SignInMarks['session'], { signedIn, session }: SignInMarks): Result<undefined, AuthError> | undefined => {
     // A logout removed the session, and only a person can start one again.
-    return now === undefined ? needsPerson(false) : ok(undefined);
+    if (!signedIn) return err({ type: 'auth_failed', message: NOBODY_SIGNED_IN_MESSAGE, code: SIGN_IN_NEEDS_PERSON_CODE });
+    // A session with no known end is not a renewed one.
+    return session === undefined || session.endsAt === judged?.endsAt ? undefined : ok(undefined);
   };
 
   // `login --keep-alive`. The person of another sign-in can hold the lock for
@@ -233,10 +234,10 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
   // process can have renewed the session, or its own silent sign-in failed.
   const signInSilently: KeepAlive['signInSilently'] = async ({ judged, pauseAfter }) => {
     const signedIn = await underLock<SignedIn | undefined>('browser', async () => {
-      const { session, lastTry } = await readSignInMarks();
-      const changed = changedMeanwhile(judged, session);
+      const marks = await readSignInMarks();
+      const changed = changedMeanwhile(judged, marks);
       if (changed !== undefined) return changed;
-      return pauseAfter(lastTry) ?? captureSilently(lastTry);
+      return pauseAfter(marks.lastTry) ?? captureSilently(marks.lastTry);
     });
     if (!signedIn.ok) return withoutHomeIn(signedIn);
     const captured = signedIn.value?.substrateCaptured;

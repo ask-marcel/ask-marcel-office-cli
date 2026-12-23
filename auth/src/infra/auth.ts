@@ -615,7 +615,7 @@ type TokenCacheAccess = {
 
 // What tells a silent sign-in that another process renewed the session, or
 // tried to, while this one waited for the lock.
-type SignInMarks = { readonly session: SessionEnd | undefined; readonly lastTry: SilentTry | undefined };
+type SignInMarks = { readonly signedIn: boolean; readonly session: SessionEnd | undefined; readonly lastTry: SilentTry | undefined };
 type SilentOutcome = Omit<SilentTryRecord, 'at'>;
 
 // What the ladder runs on. `fetchFn` defaults to the global and `lock` to the
@@ -730,9 +730,10 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const readSignInMarks = async (): Promise<SignInMarks> => {
     const record = silentTryOf((await readCache())?.silent_try);
     const session = await getSessionEnd();
-    if (record === undefined) return { session, lastTry: undefined };
+    const signedIn = (await getCachedBasicToken()) !== undefined;
+    if (record === undefined) return { signedIn, session, lastTry: undefined };
     const { at, needs_person, failures, started = false, doubtful = false } = record;
-    return { session, lastTry: { secondsAgo: Math.floor(Date.now() / 1000) - at, needsPerson: needs_person, failures, started, doubtful } };
+    return { signedIn, session, lastTry: { secondsAgo: Math.floor(Date.now() / 1000) - at, needsPerson: needs_person, failures, started, doubtful } };
   };
 
   // Written so that the next runs pause (`login --keep-alive`). With no cache

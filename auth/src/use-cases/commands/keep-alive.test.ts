@@ -115,6 +115,19 @@ describe('a silent sign-in that failed', () => {
     expect(await execute(auth)).toEqual(failure('sign_in_not_renewed', 'No network.'));
   });
 
+  it('says that nobody is signed in, and promises no time, after a logout meanwhile', async () => {
+    let signedOut = false;
+    const silentSignIn = async (): ReturnType<KeepAlive['signInSilently']> => {
+      signedOut = true;
+      return failure('sign_in_needs_person', 'Microsoft asks.');
+    };
+    const usual = signedIn({ endsInSeconds: HOUR, silentSignIn });
+    const auth = Object.assign({ ...usual }, { getTokenInfo: async () => (signedOut ? failure('not_authenticated') : usual.getTokenInfo()) });
+    const result = await execute(auth);
+    expect(result).toMatchObject({ ok: false, error: { code: 'sign_in_needs_person', message: expect.stringMatching(/^Nobody is signed in/) } });
+    expect(result).toMatchObject({ error: { message: expect.not.stringContaining('works until') } });
+  });
+
   it('passes a cancelled sign-in on as it is', async () => {
     const auth = signedIn({ endsInSeconds: HOUR, silentSignIn: async () => err({ type: 'auth_cancelled' }) });
     expect(await execute(auth)).toEqual(err({ type: 'auth_cancelled' }));
