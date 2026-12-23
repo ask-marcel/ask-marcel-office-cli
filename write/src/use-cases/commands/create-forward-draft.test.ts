@@ -105,7 +105,7 @@ describe('create-forward-draft', () => {
     expect(patchCalls).toBe(0);
   });
 
-  it('passes a cc/subject PATCH failure through untouched (no swallow)', async () => {
+  it('names the draft after a cc/subject PATCH failure (no swallow)', async () => {
     const graph = fakeGraphClient({
       post: async () => ok({ id: 'draft-9', isDraft: true }),
       patch: async () => err({ type: 'api_error', status: 400, message: 'ErrorInvalidRecipients' }),
@@ -114,7 +114,7 @@ describe('create-forward-draft', () => {
     // A cc override triggers the body-free PATCH; its failure must propagate.
     const result = await execute(graph, { forwardMessageId: 'msg-1', toRecipients: 'bob@example.com', ccRecipients: 'carol@example.com', comment: 'x' });
 
-    expect(result).toEqual(err({ type: 'api_error', status: 400, message: 'ErrorInvalidRecipients' }));
+    expect(result).toEqual(err({ type: 'api_error', status: 400, message: expect.stringMatching(/^ErrorInvalidRecipients\. The draft draft-9 /) }));
   });
 
   it('returns a validation_error when forward-message-id is missing', async () => {
@@ -212,12 +212,12 @@ describe('create-forward-draft', () => {
     expect(patches).toEqual([{ path: '/me/messages/draft-9', body: { body: { contentType: 'HTML', content: `${HEAD}${BODY_OPEN}<p>hi</p>${EMPTY_COMMENT_DIV}${QUOTE_TAIL}` } } }]);
   });
 
-  it('passes a failed draft-body read through untouched, never patching a body it could not see', async () => {
+  it('names the draft after a failed draft-body read, never patching a body it could not see', async () => {
     const { graph, patches } = recordingGraph({ id: 'draft-9', isDraft: true }, err({ type: 'api_error', status: 404, message: 'ItemNotFound' }));
 
     const result = await execute(graph, forwardAsHtml);
 
-    expect(result).toEqual(err({ type: 'api_error', status: 404, message: 'ItemNotFound' }));
+    expect(result).toEqual(err({ type: 'api_error', status: 404, message: expect.stringMatching(/^ItemNotFound\. The draft draft-9 /) }));
     expect(patches).toEqual([]);
   });
 
@@ -231,14 +231,13 @@ describe('create-forward-draft', () => {
     expect(patches).toEqual([]);
   });
 
-  it('refuses to splice HTML into a draft Graph minted as plain text, naming the draft it has already created', async () => {
+  it('makes the draft HTML when Graph minted it as plain text, in one patch', async () => {
     const { graph, patches } = recordingGraph({ id: 'draft-9', isDraft: true, body: { contentType: 'text', content: 'plain\n\nFrom: Robin Chen\nSent: Monday' } });
 
     const result = await execute(graph, forwardAsHtml);
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toContain('draft-9');
-    expect(patches).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(patches.length).toBe(1);
   });
 
   it('places the comment just inside the body tag when Graph mints a forward that quotes nothing, keeping the head', async () => {
