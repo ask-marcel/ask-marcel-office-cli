@@ -88,10 +88,10 @@ describe('an image command that answers 1.5 MB of base64 with no --output-dir', 
     expect(out).toStartWith(`error: ${REFUSAL}\ncode: inline_too_large\n`);
   });
 
-  it('is refused on the MCP tool with the same words, and no base64 goes to the client', async () => {
+  it('is refused on the MCP tool in the words of MCP, and no base64 goes to the client', async () => {
     const answer = await callMcp(large, {});
     expect(answer.isError).toBe(true);
-    expect(answer.text).toContain(REFUSAL);
+    expect(answer.text).toContain('`outputDir`: get-widget-images returned 3 images with 1.5 MB of inline base64 in total, more than the limit of 1 MB for one answer.');
     expect(answer.text).toContain('inline_too_large');
     expect(answer.text.length).toBeLessThan(2_000);
   });

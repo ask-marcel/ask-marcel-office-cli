@@ -29,12 +29,6 @@ export const mcpText = (text: string): string =>
     .replaceAll('`undo` with --apply', 'the tool `undo-apply`')
     .replaceAll(/with --apply\b/g, 'with the tool `undo-apply`');
 
-/**
- * An error of a command in the words of MCP. The refusal of large images keeps
- * the words of the command line: a test holds that the two are the same.
- */
-export const mcpErrorText = (message: string, code: string | undefined): string => (code === 'inline_too_large' ? message : mcpText(message));
-
 const mcpDryRunAndUndo = (undo: string): string =>
   `\`dryRun: true\`, beside \`params\` and not in it, shows each change (the target and the ids before it) and makes none. A run that is not a dry-run answers a \`runId\` and the ids before and after each change, and the run journal keeps it 30 days. The tool \`undo\` shows the undo of a \`runId\`, and the tool \`undo-apply\` does it: the undo ${undo}.`;
 
