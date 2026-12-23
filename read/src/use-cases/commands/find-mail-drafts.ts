@@ -17,15 +17,17 @@ const SCAN_LIMIT = 50;
 // a caller most likely just created.
 const SCAN_PATH = `/me/mailFolders/drafts/messages?$top=${SCAN_LIMIT}&$orderby=lastModifiedDateTime%20desc&$select=id,subject,toRecipients,ccRecipients,conversationId,lastModifiedDateTime,webLink`;
 
-const recipientSchema = z.object({ emailAddress: z.object({ address: z.string().optional() }).optional() });
+// The schema of Graph lets each of these fields be null, only the id is always there. One draft with an empty
+// field must not make the whole list unreadable: the caller would then miss the draft that is there.
+const recipientSchema = z.object({ emailAddress: z.object({ address: z.string().nullish() }).nullish() });
 const draftSchema = z.object({
   id: z.string(),
-  subject: z.string().optional(),
-  conversationId: z.string().optional(),
-  toRecipients: z.array(recipientSchema).optional(),
-  ccRecipients: z.array(recipientSchema).optional(),
-  lastModifiedDateTime: z.string().optional(),
-  webLink: z.string().optional(),
+  subject: z.string().nullish(),
+  conversationId: z.string().nullish(),
+  toRecipients: z.array(recipientSchema).nullish(),
+  ccRecipients: z.array(recipientSchema).nullish(),
+  lastModifiedDateTime: z.string().nullish(),
+  webLink: z.string().nullish(),
 });
 const draftListSchema = z.object({ value: z.array(draftSchema).optional() });
 
@@ -59,7 +61,7 @@ const execute: ReadCommand['execute'] = async (graph, params): Promise<Result<un
   const scanned = drafts.data.value ?? [];
   const recipients = parseRecipients(toRecipients);
   const matches = matchExistingDrafts(scanned, { subject, ...(recipients === undefined ? {} : { recipients }) });
-  const conversationIds = [...new Set(matches.flatMap((match) => (match.conversationId === undefined ? [] : [match.conversationId])))];
+  const conversationIds = [...new Set(matches.flatMap((match) => (typeof match.conversationId === 'string' ? [match.conversationId] : [])))];
 
   return ok({ matches, conversationIds, scanned: scanned.length, scanLimit: SCAN_LIMIT });
 };
