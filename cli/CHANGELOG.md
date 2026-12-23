@@ -8,6 +8,9 @@ The history of 2.8.0 and before is in the
 
 - Fixed: a rare odd answer of Microsoft no longer ends your sign-in session early.
   The new sign-in data in that answer is now kept.
+- Added, experimental: `ask-marcel-office-read download-meeting-transcript --url
+  <recording link>` gives the transcript of a recorded Teams meeting, with the name
+  of each speaker. `--language` takes another language than the first one.
 
 ## 3.0.0 (2026-12-22)
 
