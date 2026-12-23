@@ -45,6 +45,8 @@ type ChannelMessage = {
   }>;
   readonly eventDetail?: { readonly '@odata.type'?: string };
   readonly replies?: ReadonlyArray<ChannelMessage>;
+  /** Where the other replies are, when `$expand=replies` did not give them all. */
+  readonly 'replies@odata.nextLink'?: string;
 };
 
 const CARD_TEXT_LIMIT = 300;
