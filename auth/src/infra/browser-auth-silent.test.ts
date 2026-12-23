@@ -34,9 +34,10 @@ type Landing = {
   readonly newPageMs?: number;
   readonly neverCloses?: boolean;
   readonly closeFails?: boolean;
+  readonly closeMs?: number;
 };
 const signInPage: ResponseLike = { url: () => 'https://login.microsoftonline.com/common/oauth2/authorize', headers: () => ({ 'content-type': 'text/html' }), text: async () => '' };
-type FakeBrowser = { readonly api: BrowserAuthApi; readonly closed: string[]; readonly launchLimits: Array<number | undefined> };
+type FakeBrowser = { readonly api: BrowserAuthApi; readonly closed: string[]; readonly closeEnded: string[]; readonly launchLimits: Array<number | undefined> };
 
 const browserThat = ({
   landsOn,
@@ -48,8 +49,10 @@ const browserThat = ({
   newPageMs = 0,
   neverCloses = false,
   closeFails = false,
+  closeMs = 0,
 }: Landing): FakeBrowser => {
   const closed: string[] = [];
+  const closeEnded: string[] = [];
   const launchLimits: Array<number | undefined> = [];
   const handlers: Array<(r: ResponseLike) => void> = [];
   const page: PageLike = {
@@ -76,6 +79,8 @@ const browserThat = ({
       closed.push('browser');
       if (neverCloses) await NEVER;
       if (closeFails) throw new Error('the browser is gone');
+      if (closeMs > 0) await new Promise((resolve) => setTimeout(resolve, closeMs));
+      closeEnded.push('browser');
     },
   };
   const launchPersistentContext: BrowserAuthApi['launchPersistentContext'] = async (_profile, options) => {
@@ -83,7 +88,7 @@ const browserThat = ({
     if (launchMs > 0) await new Promise((resolve) => setTimeout(resolve, launchMs));
     return context;
   };
-  return { api: { launchPersistentContext }, closed, launchLimits };
+  return { api: { launchPersistentContext }, closed, closeEnded, launchLimits };
 };
 
 const config = (progress: string[], own: Partial<BrowserAuthConfig> = {}): BrowserAuthConfig => ({
@@ -223,6 +228,25 @@ describe('the limit of a whole silent sign-in', () => {
     await silentSignInOn(browser, [], { elevatedLaunchTimeoutMs: 600_000, silentLimitMs: 240_000 });
     expect(browser.launchLimits[0]).toBeLessThan(120_000);
     expect(browser.launchLimits[0]).toBeGreaterThan(100_000);
+  });
+
+  it('keeps a shorter start that the computer is set to', async () => {
+    const browser = browserThat({ landsOn: TEAMS, offline: true });
+    await silentSignInOn(browser, [], { elevatedLaunchTimeoutMs: 60_000, silentLimitMs: 240_000 });
+    expect(browser.launchLimits[0]).toBeLessThanOrEqual(60_000);
+    expect(browser.launchLimits[0]).toBeGreaterThan(50_000);
+  });
+
+  // The lock is free when the sign-in ends, so no browser may use the profile then.
+  it.each([
+    ['its first page did not open in time', { landsOn: TEAMS, newPageMs: 300, closeMs: 120 }, 100],
+    ['its page did not load', { landsOn: TEAMS, offline: true, closeMs: 120 }, 60],
+    ['it started too late', { landsOn: TEAMS, launchMs: 80, closeMs: 50 }, 100],
+  ] satisfies ReadonlyArray<[string, Landing, number]>)('ends only after the close of a browser when %s', async (_name, landing, silentLimitMs) => {
+    const browser = browserThat(landing);
+    await silentSignInOn(browser, [], { silentLimitMs, silentCloseLimitMs: 2000 });
+    expect(browser.closeEnded).toEqual(['browser']);
+    expect(browser.closed).toEqual(['browser']);
   });
 
   it('keeps the longer start for a sign-in with a person at the window', async () => {

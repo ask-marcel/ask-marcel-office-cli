@@ -611,6 +611,18 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   let context: ContextLike | null = null;
   let page: PageLike | null = null;
 
+  // The closes that still run. A silent sign-in ends only after them: the lock is
+  // free then, and another process may start a browser on the same profile.
+  let closing: Promise<unknown> = Promise.resolve();
+  const noteClose = (close: Promise<unknown>): void => {
+    closing = Promise.allSettled([closing, close]);
+  };
+  const closeBrowser = async (open: ContextLike): Promise<void> => {
+    const close = open.close();
+    noteClose(close);
+    await Promise.allSettled([close]);
+  };
+
   const cleanup = async (): Promise<void> => {
     if (page) {
       try {
@@ -621,12 +633,9 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
       page = null;
     }
     if (context) {
-      try {
-        await context.close();
-      } catch {
-        // ignore
-      }
+      const open = context;
       context = null;
+      await closeBrowser(open);
     }
   };
 
@@ -715,7 +724,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   // the same: one that still opens after the capture gave up is closed, so it
   // does not keep the profile or the process. Its own failure changes nothing.
   const closeLateBrowser = (launch: Promise<ContextLike>): void => {
-    launch.then((late) => late.close()).catch(() => undefined);
+    noteClose(launch.then((late) => late.close()));
   };
 
   type Session = { readonly ctx: ContextLike; readonly page: PageLike };
@@ -736,11 +745,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     try {
       return { ctx, page: await withLaunchTimeout(ctx.newPage(), limitMs) };
     } catch (e) {
-      try {
-        await ctx.close();
-      } catch {
-        // ignore
-      }
+      await closeBrowser(ctx);
       if (!isLaunchTimeout(e)) throw e;
       onTimeout('newPage');
       return undefined;
@@ -1227,17 +1232,14 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   };
 
   // Closes the whole browser, not its page first: a page that hangs can keep its
-  // own close waiting for ever.
-  const closeAtTheLimit = async (): Promise<void> => {
+  // own close waiting for ever. Then waits for each close that still runs, also one
+  // that began before the limit, or that of a browser that started too late.
+  const closeBeforeTheEnd = async (): Promise<void> => {
     const open = context;
     context = null;
     page = null;
-    if (open === null) return;
-    const closed = await endedWithin(
-      open.close().catch(() => undefined),
-      silentCloseLimitMs
-    );
-    if (closed === NOT_ENDED) logger.warn('silent_sign_in_browser_not_closed', { ms: silentCloseLimitMs });
+    if (open !== null) noteClose(open.close());
+    if ((await endedWithin(closing, silentCloseLimitMs)) === NOT_ENDED) logger.warn('silent_sign_in_browser_not_closed', { ms: silentCloseLimitMs });
   };
 
   // A silent sign-in has one limit around all its steps, and nobody is there to
@@ -1250,13 +1252,16 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
     let soFar: (() => BothTokensResult) | undefined;
     const capture = captureAll(teamsUrl, options, { launchLimitMs, isStopped: () => stopped, holds: (held) => (soFar = held) });
     const done = await endedWithin(capture, silentLimitMs);
-    if (done !== NOT_ENDED) return done;
+    if (done !== NOT_ENDED) {
+      await closeBeforeTheEnd();
+      return done;
+    }
     stopped = true;
     capture.catch(() => undefined);
     logger.warn('silent_sign_in_stopped', { ms: silentLimitMs });
     // Undefined before the browser runs.
     const held = soFar?.() ?? nothingCaptured('launch_timeout');
-    await closeAtTheLimit();
+    await closeBeforeTheEnd();
     return held;
   };
 
