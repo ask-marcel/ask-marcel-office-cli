@@ -141,9 +141,10 @@ export const buildReleaseTarball = async (outDir: string): Promise<string> => {
     }
     for (const name of vendoredNames(packages)) copyInto(join(ROOT, 'node_modules', name), join(target, INSIDE, name), vendoredFiles(name));
     const bundles = await Promise.all(bundleFiles(releaseFiles(packages)).map((file) => Bun.file(join(target, file)).text()));
+    const notices = noticesOf(await readLibraries(libraryFolders(bundles)));
     const copied = await copiedProblems(bundles);
     if (copied.length > 0) throw new Error(`release-tarball: ${copied.join('; ')}`);
-    await Bun.write(join(target, NOTICES), noticesOf(await readLibraries(libraryFolders(bundles))));
+    await Bun.write(join(target, NOTICES), notices);
     const facade = await readManifest(FACADE);
     await Bun.write(join(target, 'package.json'), `${JSON.stringify(releaseManifest(facade, packages), null, 2)}\n`);
     const name = tarballName(facade);
