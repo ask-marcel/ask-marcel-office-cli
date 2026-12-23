@@ -30,4 +30,8 @@ describe('a file on a OneNote page', () => {
   it('is named also with a line break before its end tag', async () => {
     expect(await embedded(`<object data="${RESOURCE}" data-attachment="Plan.xlsx">\n  </object>`, {})).toBe('<p>[OneNote attachment: Plan.xlsx]</p>');
   });
+
+  it('is named also when its element has no end tag, and the text after it stays', async () => {
+    expect(await embedded(`<object data="${RESOURCE}" data-attachment="Plan.xlsx"><p>end</p>`, {})).toBe('<p>[OneNote attachment: Plan.xlsx]</p><p>end</p>');
+  });
 });
