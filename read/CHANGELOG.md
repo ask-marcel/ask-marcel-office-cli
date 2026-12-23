@@ -31,6 +31,14 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   closes the connection on a larger message. The error names `select` and `top`
   when the command has them.
 
+### Fixed: a param of a command that has none
+
+- `get-mailbox-settings` ignored a param (for example `select`, over MCP or in the
+  library) and gave the full answer. It is now refused with `unknown_parameter`,
+  and so is a param of each other command that has no option.
+- `docs constructor` and the same call of `get-command-docs` crashed. They now
+  answer that the command is unknown.
+
 ## 1.0.0
 
 ### Changed: the help of list-planner-tasks names list-plan-tasks
