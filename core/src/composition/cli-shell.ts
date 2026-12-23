@@ -77,7 +77,7 @@ type ShellParts = {
   readonly program: Command;
   readonly fill: (text: string) => string;
   readonly renderOut: (data: unknown, sizeHintContext?: RenderContext) => void;
-  readonly fail: (message: string, code?: string, source?: ErrorSource, retryAfterSeconds?: number) => void;
+  readonly fail: (message: string, code?: string, source?: ErrorSource, retryAfterSeconds?: number, hint?: string) => void;
   readonly onCommanderError: (err: CommanderError, optionFlags: ReadonlyArray<string>, typed?: ReadonlyArray<string>) => void;
   readonly globalFlags: () => ReadonlyArray<string>;
 };
@@ -100,8 +100,8 @@ const buildShell = <C extends RegistryCommand<never>>(deps: LifecycleCliDeps<C>,
   // bin placeholders; this package's names fill them (bin-names.ts).
   const fill = (text: string): string => fillNames(text, commandPackage);
   const renderOut = (data: unknown, sizeHintContext?: RenderContext): void => render(data, logger, getFormat(), sizeHintContext, commandPackage);
-  const fail = (message: string, code?: string, source?: ErrorSource, retryAfterSeconds?: number): void => {
-    renderError(message, getFormat(), code, source, retryAfterSeconds, commandPackage);
+  const fail = (message: string, code?: string, source?: ErrorSource, retryAfterSeconds?: number, hint?: string): void => {
+    renderError(message, getFormat(), code, source, retryAfterSeconds, commandPackage, hint);
     deps.onCommandError?.();
   };
 
@@ -527,7 +527,7 @@ const addRegistryCommands = <G>(parts: ShellParts, deps: CliShellDeps<G>): void 
           renderOut(result.value, buildRenderContext(name, cmd, 'cli', params));
           return;
         }
-        fail(result.error.message, result.error.code, result.error.source, result.error.retryAfterSeconds);
+        fail(result.error.message, result.error.code, result.error.source, result.error.retryAfterSeconds, result.error.hint);
       });
     }
   }

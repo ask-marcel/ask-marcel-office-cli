@@ -239,6 +239,8 @@ export type RunRegistryCommandFailure = {
   readonly code?: string;
   readonly source?: ErrorSource;
   readonly retryAfterSeconds?: number;
+  /** The next step that the command itself gives. It goes before the hint of the table (error-hints.ts). */
+  readonly hint?: string;
 };
 
 /** What a gate is asked: the canonical command name, the front end, and whether the run is a dry-run. */
@@ -268,6 +270,7 @@ const toFailure = (command: Command<never>, error: GraphError): RunRegistryComma
     ...(error.code === undefined ? {} : { code: error.code }),
     source: isLocalCommand && error.type !== 'validation_error' ? 'cli' : sourceFromGraphError(error),
     ...(error.type === 'api_error' && error.retryAfterSeconds !== undefined ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
+    ...(error.hint === undefined ? {} : { hint: error.hint }),
   };
 };
 
