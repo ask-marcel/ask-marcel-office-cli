@@ -1,11 +1,12 @@
 import type { Result } from '../../domain/result.ts';
 import { err, ok } from '../../domain/result.ts';
-import type { FileSystem, FileSystemError } from '../ports/filesystem.ts';
+import type { FileSystem } from '../ports/filesystem.ts';
 import type { Archive } from './archive-result.ts';
 import { archiveMarkdown, archiveMedia, inlineImageLength, readArchive, withoutTexts, withSavedImages } from './archive-result.ts';
 import { base64ToBytes } from './fetch-raw-bytes.ts';
 import type { MediaItem } from './media-items.ts';
 import { isMediaItem, isPlainRecord, withDestinations, withoutKey } from './media-items.ts';
+import type { NewFileError, OutputWrites } from './new-files-only.ts';
 import { DOCX_FAMILY, ODF_FAMILY, PPTX_FAMILY, XLSX_FAMILY } from './office-extensions.ts';
 import { extensionOf } from './text-passthrough.ts';
 
@@ -36,6 +37,8 @@ import { extensionOf } from './text-passthrough.ts';
 export type OutputPathError =
   | { readonly type: 'no_inlined_bytes' }
   | { readonly type: 'write_failed'; readonly message: string }
+  | { readonly type: 'file_exists'; readonly path: string }
+  | { readonly type: 'text_too_large'; readonly bytes: number }
   | { readonly type: 'empty_path' }
   | { readonly type: 'is_directory' }
   | { readonly type: 'passthrough_extension_mismatch'; readonly contentType: string; readonly requestedExtension: string }
@@ -93,25 +96,43 @@ const refuseLargeImages = (archive: Archive): OutputPathError | undefined => {
   return base64Length > INLINE_BASE64_LIMIT ? { type: 'inline_too_large', base64Length, inImages: true } : undefined;
 };
 
-// No --output-path: the value goes to stdout, unless its base64 would flood the context.
-const checkInlineSize = (data: unknown): Result<unknown, OutputPathError> => {
+/** The UTF-8 bytes of text that one MCP answer can hold, the same number as for base64. */
+export const INLINE_TEXT_LIMIT = 1_000_000;
+
+// The text that --output-path would take: the body, or the entries of an archive.
+const inlineTextBytes = (data: unknown): number => {
+  const archive = readArchive(data);
+  const text = isPlainRecord(data) ? data['text'] : undefined;
+  const texts = archive === undefined ? [text] : archive.entries.map((entry) => entry.body);
+  return texts.reduce<number>((total, item) => total + (typeof item === 'string' ? new TextEncoder().encode(item).length : 0), 0);
+};
+
+const refuseLongText = (data: unknown, textLimit: number | undefined): OutputPathError | undefined => {
+  if (textLimit === undefined) return undefined;
+  const bytes = inlineTextBytes(data);
+  return bytes > textLimit ? { type: 'text_too_large', bytes } : undefined;
+};
+
+// No --output-path: the value goes to stdout, unless its base64 (or, over MCP, its text) would flood the context.
+const checkInlineSize = (data: unknown, textLimit: number | undefined): Result<unknown, OutputPathError> => {
   const inline = isPlainRecord(data) ? data['base64'] : undefined;
   if (typeof inline === 'string' && inline.length > INLINE_BASE64_LIMIT) return err({ type: 'inline_too_large', base64Length: inline.length });
   const archive = readArchive(data);
-  const refusal = archive === undefined ? refuseLargeMedia(data) : refuseLargeImages(archive);
+  const refusal = (archive === undefined ? refuseLargeMedia(data) : refuseLargeImages(archive)) ?? refuseLongText(data, textLimit);
   return refusal === undefined ? ok(data) : err(refusal);
 };
 
-const writeFailed = (error: FileSystemError): OutputPathError => ({ type: 'write_failed', message: error.type === 'io_failed' ? error.message : error.type });
+const writeFailed = (error: NewFileError, path: string): OutputPathError =>
+  error.type === 'already_exists' ? { type: 'file_exists', path } : { type: 'write_failed', message: error.type === 'io_failed' ? error.message : error.type };
 
-const saveBytes = async (fs: FileSystem, outputPath: string, data: Record<string, unknown>, base64: string): Promise<Result<unknown, OutputPathError>> => {
+const saveBytes = async (fs: OutputWrites, outputPath: string, data: Record<string, unknown>, base64: string): Promise<Result<unknown, OutputPathError>> => {
   const passthrough = data['passthrough'];
   const contentType = data['contentType'];
   if (passthrough === true && typeof contentType === 'string' && isPdfExtension(outputPath) && !isPdfContentType(contentType)) {
     return err({ type: 'passthrough_extension_mismatch', contentType, requestedExtension: '.pdf' });
   }
   const written = await fs.writeBytes(outputPath, base64ToBytes(base64));
-  if (!written.ok) return err(writeFailed(written.error));
+  if (!written.ok) return err(writeFailed(written.error, outputPath));
   // Audit 2026-06 §P1: get-mail-attachment surfaces Graph's raw `contentBytes`
   // AND a `base64` mirror of it. Stripping only `base64` left the multi-MB
   // `contentBytes` in stdout (13 MB observed for two PDFs already on disk).
@@ -125,14 +146,14 @@ const refuseBinaryName = (outputPath: string, contentType: string): OutputPathEr
   return BINARY_SAVE_EXTENSIONS.has(extension) ? { type: 'text_under_binary_extension', contentType, requestedExtension: `.${extension}` } : undefined;
 };
 
-const writeTextTo = async (fs: FileSystem, outputPath: string, text: string, rest: Record<string, unknown>): Promise<Result<unknown, OutputPathError>> => {
+const writeTextTo = async (fs: OutputWrites, outputPath: string, text: string, rest: Record<string, unknown>): Promise<Result<unknown, OutputPathError>> => {
   const written = await fs.writeText(outputPath, text);
-  if (!written.ok) return err(writeFailed(written.error));
+  if (!written.ok) return err(writeFailed(written.error, outputPath));
   return ok({ ...rest, savedTo: outputPath });
 };
 
 const saveText = async (
-  fs: FileSystem,
+  fs: OutputWrites,
   outputPath: string,
   data: Record<string, unknown>,
   text: string,
@@ -146,19 +167,19 @@ const saveText = async (
 
 // The text of all the entries as one markdown file. The entry images that
 // --output-dir did not take stay inline, so the size guard comes first.
-const saveArchive = async (fs: FileSystem, outputPath: string, archive: Archive): Promise<Result<unknown, OutputPathError>> => {
+const saveArchive = async (fs: OutputWrites, outputPath: string, archive: Archive): Promise<Result<unknown, OutputPathError>> => {
   const refusal = refuseLargeImages(archive) ?? refuseBinaryName(outputPath, 'text/markdown');
   if (refusal !== undefined) return err(refusal);
   return writeTextTo(fs, outputPath, archiveMarkdown(archive), withoutTexts(archive));
 };
 
 export const persistIfRequested = async (
-  fs: FileSystem,
+  fs: OutputWrites,
   outputPath: string | undefined,
   data: unknown,
-  opts: { readonly sourceText?: boolean } = {}
+  opts: { readonly sourceText?: boolean; readonly textLimit?: number } = {}
 ): Promise<Result<unknown, OutputPathError>> => {
-  if (outputPath === undefined) return checkInlineSize(data);
+  if (outputPath === undefined) return checkInlineSize(data, opts.textLimit);
   // -5: `--output-path ""` was silently treated as
   // "no flag", which masked shell-quoting mistakes (`--output-path "$VAR"`
   // where VAR is empty). Reject with a clear error instead.

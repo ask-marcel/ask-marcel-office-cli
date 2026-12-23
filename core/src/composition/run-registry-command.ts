@@ -31,7 +31,8 @@ import type { CommandPackage } from '../use-cases/commands/command-package.ts';
 import { isArchiveResult } from '../use-cases/commands/archive-result.ts';
 import type { Command } from '../use-cases/commands/command-types.ts';
 import type { OutputDirError, OutputPathError } from '../use-cases/commands/output-path.ts';
-import { persistIfRequested, persistMediaIfRequested } from '../use-cases/commands/output-path.ts';
+import type { OutputWrites } from '../use-cases/commands/new-files-only.ts';
+import { INLINE_TEXT_LIMIT, persistIfRequested, persistMediaIfRequested } from '../use-cases/commands/output-path.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
 import type { FileSystem } from '../use-cases/ports/filesystem.ts';
@@ -135,6 +136,11 @@ const formatOutputPathError = (error: PackageFreeOutputPathError, commandName: s
   if (error.type === 'passthrough_extension_mismatch')
     return `--output-path: response is passthrough source bytes (contentType: \`${error.contentType}\`), NOT a converted PDF. Save with the source extension matching that contentType, not \`${error.requestedExtension}\` — see the response's \`note\` field.`;
   if (error.type === 'inline_too_large') return describeInlineTooLarge(error, commandName);
+  // Only the MCP servers give these two, so they name the argument of the tool and not the flag.
+  if (error.type === 'file_exists')
+    return `\`outputPath\`: ${error.path} is there already, and over MCP a command never replaces a file. Nothing was written. Give the path of a new file.`;
+  if (error.type === 'text_too_large')
+    return `${commandName} returned ${(error.bytes / 1e6).toFixed(1)} MB of text, more than the limit of 1 MB for one answer. Run the command again with \`outputPath\` (the path of a new file): the text goes to the file, and the answer has \`savedTo\` in its place.`;
   // humanise the ENOENT/mkdir shape; preserve EACCES/ENOSPC verbatim — they're already actionable.
   const enoent = /^ENOENT:.*'([^']+)'/.exec(error.message);
   if (enoent !== null) return `--output-path: parent directory missing or not writable: ${enoent[1]}`;
@@ -157,6 +163,8 @@ const formatOutputDirError = (error: OutputDirError, commandName: string, regist
 export type RunRegistryCommandDeps<G = ReadGraph & WriteGraph> = {
   readonly graph: G;
   readonly fs: FileSystem;
+  /** Where --output-path writes. The MCP shell gives writes that never replace a file; without it, `fs` itself. */
+  readonly outputs?: OutputWrites;
   /** The package the command belongs to: its errors name the package's commands and bin. */
   readonly commandPackage: ErrorWordingSource;
   /**
@@ -245,10 +253,14 @@ const toFailure = (command: Command<never>, error: GraphError): RunRegistryComma
 
 // --output-path, or with no path the size guard on what goes to stdout.
 const persistToPath = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>, value: unknown): Promise<Result<unknown, RunRegistryCommandFailure>> => {
-  const persisted = await persistIfRequested(deps.fs, request.outputPath, value, { sourceText: request.command.meta.returnsSourceText === true });
+  const persisted = await persistIfRequested(deps.outputs ?? deps.fs, request.outputPath, value, {
+    sourceText: request.command.meta.returnsSourceText === true,
+    ...(request.surface === 'mcp' ? { textLimit: INLINE_TEXT_LIMIT } : {}),
+  });
   if (persisted.ok) return ok(persisted.value);
   // Discriminant as errorCode: `no_inlined_bytes` (this flag on a plain-JSON command), `is_directory`,
-  // `passthrough_extension_mismatch`, `text_under_binary_extension`, `inline_too_large`, `empty_path`, `write_failed`.
+  // `passthrough_extension_mismatch`, `text_under_binary_extension`, `inline_too_large`, `empty_path`, `write_failed`;
+  // over MCP also `file_exists` and `text_too_large`.
   return err({ message: describeOutputPathError(persisted.error, request.name, request.surface, deps.commandPackage), code: persisted.error.type });
 };
 
@@ -290,7 +302,7 @@ export const runRegistryCommand = async <G>(deps: RunRegistryCommandDeps<G>, req
   if (!persistedMedia.ok) return err({ message: formatOutputDirError(persistedMedia.error, name, deps.commandPackage.registry), code: persistedMedia.error.type });
   // An archive result is the one media result that also has text: its images
   // went to the directory, and --output-path, when given, takes its markdown.
-  if (request.outputPath === undefined || !isArchiveResult(persistedMedia.value)) return ok(persistedMedia.value);
+  if (!isArchiveResult(persistedMedia.value)) return ok(persistedMedia.value);
   return persistToPath(deps, request, persistedMedia.value);
 };
 
