@@ -18,8 +18,8 @@
 #      pushes mutate the WHOLE PUSHED RANGE instead (BASE=github.event.before),
 #      not BASE=HEAD~1: a push of several commits mutated only the last one's
 #      files, so on 2026-08-30 two of three commits were never mutated at all
-#      and the survivors they added surfaced a push later. Run the full
-#      `bun run mutate` as a periodic manual audit, not per push. The pushed
+#      and the survivors they added surfaced a push later. The full sweep runs
+#      once a week, in shards (mutation.yml). The pushed
 #      range can still be large (241 commits on 2026-10-15 ran past the job
 #      limit), so read's mutation runs in its own `mutation` job, in 8
 #      parallel shards.
@@ -167,6 +167,11 @@ jobs:
         run: bash scripts/mutation-scope-selftest.sh
       - name: per-file mutation gate selftest (a file below the break score and a file the run did not mutate are rejected)
         run: bun scripts/check-mutation-score.ts --selftest
+      - name: weekly mutation sweep (the shards cover each file of each folder one time, a weak file is named, a crash fails)
+        run: |
+          bash scripts/mutate-sweep-selftest.sh
+          bun scripts/check-mutation-workflow.ts --selftest
+          bun scripts/check-mutation-workflow.ts
       - name: dependency CVEs (fails on high)
         run: bun audit --audit-level=high
   mutation:

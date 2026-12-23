@@ -1,0 +1,70 @@
+# .github/workflows/mutation.yml - the weekly full mutation sweep (atelier references/workflow.md,
+# Mutation testing). Not a merge gate: ci.yml mutates only the files that a pull request changes,
+# so a file that was weak before, or that a changed test of another file left weak, shows up in no
+# pull request. The first full sweep (2026-12-23) found 20 such files.
+#
+# Red means: the page of the run names each file below the break score, with its score, as an error
+# and in the summary. Write the missing tests; never lower the score.
+#
+# It takes about 28,500 mutants, some 9 hours of machine time. So it runs one time a week, at night
+# between Saturday and Sunday in most of Europe and Asia, in shards. `max-parallel` leaves more than
+# half of the 20 machines that GitHub gives at a time to the checks of pull requests.
+# scripts/check-mutation-workflow.ts holds this shape: each workspace folder, all its shards.
+# Actions are pinned at a full commit SHA, as in ci.yml (scripts/check-action-pins.ts).
+name: mutation
+on:
+  schedule:
+    - cron: '23 19 * * 6' # Saturday, not at a full hour: GitHub starts late then
+  workflow_dispatch: # by hand, for example after new tests
+permissions:
+  contents: read
+concurrency:
+  group: mutation-sweep # a second start waits: two sweeps never run beside each other
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # the longest shard took 50 minutes
+    strategy:
+      fail-fast: false # each shard names its own files, whichever fails first
+      max-parallel: 8
+      matrix:
+        include:
+          - { folder: read, shard: 0, count: 13 }
+          - { folder: read, shard: 1, count: 13 }
+          - { folder: read, shard: 2, count: 13 }
+          - { folder: read, shard: 3, count: 13 }
+          - { folder: read, shard: 4, count: 13 }
+          - { folder: read, shard: 5, count: 13 }
+          - { folder: read, shard: 6, count: 13 }
+          - { folder: read, shard: 7, count: 13 }
+          - { folder: read, shard: 8, count: 13 }
+          - { folder: read, shard: 9, count: 13 }
+          - { folder: read, shard: 10, count: 13 }
+          - { folder: read, shard: 11, count: 13 }
+          - { folder: read, shard: 12, count: 13 }
+          - { folder: write, shard: 0, count: 5 }
+          - { folder: write, shard: 1, count: 5 }
+          - { folder: write, shard: 2, count: 5 }
+          - { folder: write, shard: 3, count: 5 }
+          - { folder: write, shard: 4, count: 5 }
+          - { folder: core, shard: 0, count: 2 }
+          - { folder: core, shard: 1, count: 2 }
+          - { folder: auth, shard: 0, count: 1 }
+          - { folder: cli, shard: 0, count: 1 }
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144 # Stryker keeps all its results until the end
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - name: mutation (all files of this shard, each at the break score or more)
+        run: bun run mutate:sweep
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ matrix.count }}

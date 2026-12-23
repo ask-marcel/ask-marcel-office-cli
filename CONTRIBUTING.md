@@ -64,6 +64,7 @@ Run these commands in the folder that you change:
 | `bun run typecheck` | `tsc --noEmit` | all |
 | `bun run coverage` | 100% on every tier of `src/` | all |
 | `bun run mutate:changed` | Stryker on the changed domain and use-case files (90% or more for each file) | all |
+| `bun run mutate:sweep` | Stryker on all the domain and use-case files, 90% or more for each file. Long in `read/`: the weekly run does it in shards | all |
 | `bun run build` | `dist/`: the bundles with core inlined, and the declarations (in `cli/`: the three bins, no declarations) | auth, read, write, cli |
 | `bun run check:packed` | Packs the package, and installs the tarball in a clean consumer. In `cli/` it installs the local bundle and runs each bin, after a build of the four folders. | auth, read, write, cli |
 | `bun run docs:gen` | Makes the generated tables of `COMMANDS.md` (and, in `build`, `dist/commands.json`) | auth, read, write |
@@ -176,6 +177,11 @@ Run them in the folder before you commit. CI runs them all.
 not pinned at a full commit SHA (`scripts/check-action-pins.ts`): a tag can
 move, a SHA cannot. Write the release in a comment after the SHA
 (`# v4.4.0`), and keep the same major when you raise a pin.
+
+`.github/workflows/mutation.yml` runs once a week and by hand: the mutation of
+all the files, because `ci.yml` mutates only the changed ones. When it is red,
+the page of the run names each file under 90% with its score. Write the missing
+tests for it.
 
 `.github/workflows/audit.yml` runs each day, and `.github/workflows/branches.yml`
 runs when you start it by hand. They are not merge gates. `audit.yml` runs
