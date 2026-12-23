@@ -4,6 +4,9 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
+import { relativeGraphPath } from './channel-message-page.ts';
+import { missingField } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 
 const schema = z.object({ siteId: z.string().min(1) });
@@ -23,6 +26,28 @@ const LOWER_BOUND =
   "These are the owners and members of the Microsoft 365 group that owns the site. Its SharePoint groups (listed with their roles) can hold more people, or everyone in the organisation, and Graph does not list who is in them: read the group as the fewest people who can open the site; the site's owners see the full list in its settings.";
 const TRUNCATED = ' The group has more than 999 members; the first 999 are listed.';
 
+// Far above any real list: it only stops a chain of pages that never ends.
+const MAX_PAGES = 100;
+
+type WholeList = { readonly entries: ReadonlyArray<unknown>; readonly missing: ReadonlyArray<MissingPart> };
+
+// The entries of a list whose first page is `first`, with every page after it. What came stays when a later page is refused.
+const allPages = async (graph: ReadGraph, part: 'owners' | 'grants', first: Listing): Promise<WholeList> => {
+  const entries = [...(first.value ?? [])];
+  let path = relativeGraphPath(first['@odata.nextLink']);
+  let pages = 1;
+  while (path !== undefined) {
+    if (pages === MAX_PAGES) return { entries, missing: [{ part, reason: 'limit', read: entries.length }] };
+    const page = await graph.get(path);
+    if (!page.ok) return { entries, missing: [{ part, reason: 'refused', read: entries.length, error: page.error }] };
+    pages += 1;
+    const listing = page.value as Listing;
+    entries.push(...(listing.value ?? []));
+    path = relativeGraphPath(listing['@odata.nextLink']);
+  }
+  return { entries, missing: [] };
+};
+
 // The library root's permissions name who holds the site beyond its group: the
 // SharePoint groups (Owners, Members, Visitors) and any sharing link.
 const accessOf = (grants: ReadonlyArray<Grant>): Record<string, unknown> => ({
@@ -37,18 +62,24 @@ const accessOf = (grants: ReadonlyArray<Grant>): Record<string, unknown> => ({
 const groupPeople = async (
   graph: ReadGraph,
   group: { readonly id: string; readonly displayName: string | undefined; readonly mail: string | undefined },
-  access: Record<string, unknown>
+  access: Record<string, unknown>,
+  missingGrants: ReadonlyArray<MissingPart>
 ): Promise<Result<unknown, GraphError>> => {
   const [owners, members] = await Promise.all([graph.get(`/groups/${group.id}/owners?${PEOPLE}`), graph.get(`/groups/${group.id}/members?${PEOPLE}`)]);
   if (!owners.ok) return owners;
   if (!members.ok) return members;
-  const more = (members.value as Listing)['@odata.nextLink'] === undefined ? '' : TRUNCATED;
+  const allOwners = await allPages(graph, 'owners', owners.value as Listing);
+  const firstMembers = members.value as Listing;
+  const listed = firstMembers.value ?? [];
+  const more = firstMembers['@odata.nextLink'] !== undefined;
+  const missingMembers: ReadonlyArray<MissingPart> = more ? [{ part: 'members', reason: 'limit', read: listed.length }] : [];
   return ok({
     group,
-    owners: (owners.value as Listing).value ?? [],
-    members: (members.value as Listing).value ?? [],
+    owners: allOwners.entries,
+    members: listed,
     ...access,
-    note: `${LOWER_BOUND}${more}`,
+    note: more ? `${LOWER_BOUND}${TRUNCATED}` : LOWER_BOUND,
+    ...missingField([...missingGrants, ...allOwners.missing, ...missingMembers]),
   });
 };
 
@@ -63,10 +94,11 @@ const execute = async (graph: ReadGraph, params: Record<string, string>): Promis
   };
   const permissions = await graph.get(`/drives/${String(driveId)}/root/permissions`);
   if (!permissions.ok) return permissions;
-  const access = accessOf(((permissions.value as Listing).value ?? []) as ReadonlyArray<Grant>);
+  const grants = await allPages(graph, 'grants', permissions.value as Listing);
+  const access = accessOf(grants.entries as ReadonlyArray<Grant>);
   const group = owner?.group;
-  if (group?.id === undefined) return ok({ group: null, owners: [], members: [], ...access, note: NO_GROUP });
-  return groupPeople(graph, { id: group.id, displayName: group.displayName, mail: group.email }, access);
+  if (group?.id === undefined) return ok({ group: null, owners: [], members: [], ...access, note: NO_GROUP, ...missingField(grants.missing) });
+  return groupPeople(graph, { id: group.id, displayName: group.displayName, mail: group.email }, access, grants.missing);
 };
 
 const meta: ReadCommandMeta = {
@@ -87,7 +119,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} list-sharepoint-site-members --site-id 'contoso.sharepoint.com,11111111-2222-3333-4444-555555555555,66666666-7777-8888-9999-000000000000'",
   responseShape:
-    '`{ group: { id, displayName, mail } | null, owners: [user], members: [user], sharePointGroups: [{ name, roles }], sharingLinks: [{ scope, roles }], note }` — each user carries `id`, `displayName`, `mail`, `userPrincipalName`, `userType` (`Member` or `Guest`).',
+    '`{ group: { id, displayName, mail } | null, owners: [user], members: [user], sharePointGroups: [{ name, roles }], sharingLinks: [{ scope, roles }], note, missing? }` — each user carries `id`, `displayName`, `mail`, `userPrincipalName`, `userType` (`Member` or `Guest`). Owners and grants come from every page. `missing[]` is there only when a list is not whole: `{ part: "owners" | "grants", reason: "refused", read, error }` when a later page was refused, `read` being how many came, the same with `reason: "limit"` after 100 pages, and `{ part: "members", reason: "limit", read }` when the group has more members than the first 999.',
   effect: 'read',
   scopesRequired: ['Sites.Read.All', 'GroupMember.Read.All'],
 };
