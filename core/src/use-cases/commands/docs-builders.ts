@@ -143,7 +143,8 @@ export const filterManifestByCategory = <M extends { readonly commands: Readonly
 };
 
 export const renderSingleCommand = ({ registry, lifecycle }: DocsSource, name: string): Result<string, DocsError> => {
-  const cmd = registry[name];
+  // Own names only: `constructor` is on each object, and it is no command.
+  const cmd = Object.hasOwn(registry, name) ? registry[name] : undefined;
   if (cmd) return ok(renderCommandMarkdown(toEntry(name, cmd)));
   const entry = lifecycle.find((candidate) => candidate.name === name);
   if (entry) return ok(renderCommandMarkdown(entry));

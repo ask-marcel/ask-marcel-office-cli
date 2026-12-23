@@ -28,24 +28,24 @@ import type { LocalFileReader } from './read-local-file.ts';
 
 const camelToKebab = (value: string): string => value.replaceAll(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-const allowedKeys = (schema: Command['schema']): ReadonlyArray<string> => {
-  // Every registry command is built on a z.object; anything else declares no
-  // keys, which would reject every param, so treat a non-object shape as
+const allowedKeys = (schema: Command['schema']): ReadonlyArray<string> | undefined => {
+  // Every registry command is built on a z.object, and an empty one means that
+  // the command takes no param. Any other shape names no keys, so treat it as
   // "cannot check" and allow it through to the command's own validation.
-  if (!(schema instanceof z.ZodObject)) return [];
+  if (!(schema instanceof z.ZodObject)) return undefined;
   return Object.keys(schema.shape);
 };
 
 const unknownParamError = (unknown: ReadonlyArray<string>, allowed: ReadonlyArray<string>): GraphError => {
   const unknownFlags = unknown.map((k) => `--${camelToKebab(k)}`);
   const allowedFlags = allowed.map((k) => `--${camelToKebab(k)}`);
-  const supported = allowedFlags.toSorted((a, b) => a.localeCompare(b)).join(', ');
+  const supported = allowed.length === 0 ? 'This command has no parameters.' : `Supported: ${allowedFlags.toSorted((a, b) => a.localeCompare(b)).join(', ')}.`;
   // One unknown flag reads "Did you mean"; several name the flag each suggestion is for.
   const suggestions = unknownFlags.map((flag) => didYouMean(flag, allowedFlags, unknownFlags.length === 1 ? undefined : `For \`${flag}\`, did you mean`)).join('');
   return {
     type: 'validation_error',
     code: 'unknown_parameter',
-    message: `${unknownFlags.join(', ')} ${unknown.length === 1 ? 'is not a parameter' : 'are not parameters'} of this command, so it would have been ignored rather than applied.${suggestions} Supported: ${supported}.`,
+    message: `${unknownFlags.join(', ')} ${unknown.length === 1 ? 'is not a parameter' : 'are not parameters'} of this command, so it would have been ignored rather than applied.${suggestions} ${supported}`,
   };
 };
 
@@ -55,7 +55,7 @@ const unknownParamError = (unknown: ReadonlyArray<string>, allowed: ReadonlyArra
  */
 const rejectUnknownParams = (schema: Command['schema'], params: Record<string, string>): Result<never, GraphError> | undefined => {
   const allowed = allowedKeys(schema);
-  if (allowed.length === 0) return undefined;
+  if (allowed === undefined) return undefined;
   const unknown = Object.keys(params).filter((key) => !allowed.includes(key));
   if (unknown.length === 0) return undefined;
   return err(unknownParamError(unknown, allowed));
