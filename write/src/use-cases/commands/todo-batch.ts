@@ -43,7 +43,7 @@ const passOver = async (graph: WriteGraph, op: TodoOp): Promise<Result<string | 
 
 const fail = (outcome: Outcome, op: TodoOp, error: GraphError): void => {
   outcome.firstError ??= error;
-  outcome.failed.push(itemOf(op.change, error.message));
+  outcome.failed.push({ ...itemOf(op.change, error.message), ...(error.hint === undefined ? {} : { hint: error.hint }) });
 };
 
 const applyOne = async (graph: WriteGraph, op: TodoOp, outcome: Outcome): Promise<void> => {
