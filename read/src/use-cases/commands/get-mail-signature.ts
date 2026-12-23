@@ -4,9 +4,11 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { ReadCommand, ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
-import { ATTACHMENT_METADATA_SELECT, attachmentsListSchema, fetchInlineImageBytes, formatBytes, isInlineImage } from './convert-mail-to-markdown.ts';
+import { ATTACHMENT_METADATA_SELECT, attachmentsListSchema, fetchInlineImageBytes, formatBytes, isInlineImage, missingPictures } from './convert-mail-to-markdown.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 import { embedInlineImages } from './inline-image-embedder.ts';
+import { missingField } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { extractSignatureBlock } from './signature-extractor.ts';
 import type { Converters } from '../ports/converters.ts';
 
@@ -26,7 +28,7 @@ const messageSchema = z.object({
   hasAttachments: z.boolean().optional(),
 });
 
-type InlineResult = { readonly html: string; readonly count: number; readonly note?: string };
+type InlineResult = { readonly html: string; readonly count: number; readonly note?: string; readonly missing: ReadonlyArray<MissingPart> };
 
 /**
  * Embeds the inline images the signature actually references. Deliberately does
@@ -37,19 +39,27 @@ type InlineResult = { readonly html: string; readonly count: number; readonly no
  */
 const inlineSignatureImages = async (graph: ReadGraph, messageId: string, block: string): Promise<InlineResult> => {
   const listed = await graph.get(`/me/messages/${messageId}/attachments?${ATTACHMENT_METADATA_SELECT}`);
-  if (!listed.ok) return { html: block, count: 0, note: 'inline images could not be listed, so any cid: references are unresolved' };
+  if (!listed.ok) {
+    const note = 'inline images could not be listed, so any cid: references are unresolved';
+    return { html: block, count: 0, note, missing: [{ part: 'attachments', reason: 'refused', error: listed.error }] };
+  }
   const parsed = attachmentsListSchema.safeParse(listed.value);
-  if (!parsed.success) return { html: block, count: 0, note: 'the inline-image list came back in an unreadable shape, so any cid: references are unresolved' };
+  if (!parsed.success) {
+    const note = 'the inline-image list came back in an unreadable shape, so any cid: references are unresolved';
+    return { html: block, count: 0, note, missing: [{ part: 'attachments', reason: 'refused' }] };
+  }
 
-  const referenced = (parsed.data.value ?? []).filter(isInlineImage).filter((a) => block.includes(`cid:${a.contentId}`));
+  const attachments = parsed.data.value ?? [];
+  const referenced = attachments.filter(isInlineImage).filter((a) => block.includes(`cid:${a.contentId}`));
   const fetched = await Promise.all(referenced.map((meta) => fetchInlineImageBytes(graph, `/me/messages/${messageId}`, meta)));
   const embeddable = fetched.flatMap((f) => (f.inline === undefined ? [] : [f.inline]));
   const skipped = fetched.filter((f) => f.inline === undefined);
 
   const html = embeddable.length > 0 ? embedInlineImages(block, embeddable) : block;
-  if (skipped.length === 0) return { html, count: embeddable.length };
+  const missing = missingPictures(block, attachments, fetched);
+  if (skipped.length === 0) return { html, count: embeddable.length, missing };
   const named = skipped.map((f) => `${f.meta.name ?? 'image'} (${formatBytes(f.meta.size ?? 0)})`).join(', ');
-  return { html, count: embeddable.length, note: `${skipped.length} inline image${skipped.length === 1 ? '' : 's'} left as a cid: reference: ${named}` };
+  return { html, count: embeddable.length, missing, note: `${skipped.length} inline image${skipped.length === 1 ? '' : 's'} left as a cid: reference: ${named}` };
 };
 
 // A signature references its logo as `<img src="cid:...">`. The single attachments
@@ -76,6 +86,7 @@ const buildEnvelope = (messageId: string, block: string, sentDateTime: string | 
   ...(sentDateTime === undefined ? {} : { sentDateTime }),
   inlinedImages: inlined.count,
   ...(inlined.note === undefined ? {} : { note: inlined.note }),
+  ...missingField(inlined.missing),
 });
 
 const readCandidates = async (graph: ReadGraph, messageId: string | undefined): Promise<Result<ReadonlyArray<string>, GraphError>> => {
@@ -113,7 +124,7 @@ const createExecute =
       if (!message.success || message.data.body === undefined) continue;
       const block = extractSignatureBlock(message.data.body.content);
       if (block === undefined) continue;
-      const inlined = referencesCidImage(block) ? await inlineSignatureImages(graph, id, block) : { html: block, count: 0 };
+      const inlined = referencesCidImage(block) ? await inlineSignatureImages(graph, id, block) : { html: block, count: 0, missing: [] };
       return ok(buildEnvelope(id, block, message.data.sentDateTime, inlined));
     }
     return err(noSignatureFound(messageId, candidates.value.length));
@@ -140,7 +151,7 @@ const meta: ReadCommandMeta = {
   example: '{read-bin} get-mail-signature',
   producesBytes: true,
   responseShape:
-    '`{ contentType: "text/html", size, text, sourceMessageId, sentDateTime?, inlinedImages, note? }`. `text` is the signature block itself (the `<div id="Signature">` element, not the whole body), ready to append to a reply. `inlinedImages` counts the logos embedded as data: URIs; any image too large (> 2 MB) or unfetchable keeps its raw `cid:` reference and is named in `note` — no placeholder is substituted, so the reference stays resolvable via get-mail-attachment. `--output-path` writes the HTML to a file.',
+    '`{ contentType: "text/html", size, text, sourceMessageId, sentDateTime?, inlinedImages, note?, missing? }`. `text` is the signature block itself (the `<div id="Signature">` element, not the whole body), ready to append to a reply. `inlinedImages` counts the logos embedded as data: URIs; any image too large (> 2 MB) or unfetchable keeps its raw `cid:` reference and is named in `note` — no placeholder is substituted, so the reference stays resolvable via get-mail-attachment. `missing[]` gives the same as data: `{ part: "picture", reason, name, error? }` for each such image, `reason` being `too-large`, `refused`, `not-a-picture` or `not-found`, and `{ part: "attachments", reason: "refused", error? }` when the images could not be listed. `--output-path` writes the HTML to a file.',
   effect: 'read',
   scopesRequired: ['Mail.Read'],
 };
