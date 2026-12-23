@@ -60,6 +60,35 @@ const removeTemp = async (temp: string): Promise<void> => {
   }
 };
 
+// An exclusive open makes the file empty, and its content comes after. Another
+// process could read it in between, take it for the lock of a crash, and remove
+// it. So the file is written under another name first, and a hard link gives it
+// its name with the content in it, only when nothing is there. A disk with no
+// hard links (FAT) answers `failed`, and the exclusive open is the way there.
+const createByLink = async (path: string, content: string, mode: number): Promise<'created' | 'exists' | 'failed'> => {
+  const temp = join(dirname(path), `.${basename(path)}.${crypto.randomUUID()}.tmp`);
+  try {
+    // A waiter asks many times, so a file that is there costs no write.
+    if (await isThere(path)) return 'exists';
+    await writeNewFile(temp, content, mode);
+    await link(temp, path);
+    return 'created';
+  } catch (e) {
+    return isNodeError(e) && e.code === 'EEXIST' ? 'exists' : 'failed';
+  } finally {
+    await removeTemp(temp);
+  }
+};
+
+const isThere = async (path: string): Promise<boolean> => {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // Only the exclusive open's EEXIST means "already there": `mkdir -p` also
 // answers EEXIST when a regular file sits where the folder should be, and
 // reading that as a held lock would make a caller wait on a lock nobody holds.
@@ -69,6 +98,9 @@ export const createExclusive: AtomicFileWrites['createExclusive'] = async (path,
   } catch (e) {
     return err({ type: 'io_failed', message: formatError(e) });
   }
+  const linked = await createByLink(path, content, mode);
+  if (linked === 'exists') return err({ type: 'already_exists' });
+  if (linked === 'created') return ok(undefined);
   try {
     await writeNewFile(path, content, mode);
     return ok(undefined);
