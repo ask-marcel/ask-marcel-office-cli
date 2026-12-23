@@ -46,6 +46,7 @@ import { resolveDateZone } from './date-zone.ts';
 import { unknownCommandMessage } from '../use-cases/commands/unknown-command.ts';
 import { largeAnswerMessage } from './mcp-answer-limit.ts';
 import { toolInput } from './mcp-tool-input.ts';
+import { mcpAnswer, mcpDocsPage, mcpNotes, mcpText, mcpUndoPage, misplacedArgument } from './mcp-wording.ts';
 import type { RunTool } from './mcp-run-tools.ts';
 import { deleteToolDescription, runToolNames, runToolOf, runToolsPhrase, writesElsewhere, writeToolDescription, wrongToolMessage } from './mcp-run-tools.ts';
 import { buildRenderContext, optionalRunDeps, runRegistryCommand } from './run-registry-command.ts';
@@ -157,10 +158,10 @@ ${await deps.listNote()}
     async ({ category }): Promise<CallToolResult> => {
       // The manifest is the gateway's own text only, so its render is filled whole.
       const manifest = buildTerseManifest(commandPackage, version);
-      if (category === undefined) return listed(fill(renderToString(manifest, 'text')));
+      if (category === undefined) return listed(mcpText(fill(renderToString(manifest, 'text'))));
       const filtered = filterManifestByCategory(manifest, category);
       if (!filtered.ok) return failText(`Unknown category "${filtered.error.category}". Available categories: ${filtered.error.available.join(', ')}.`);
-      return listed(fill(renderToString(filtered.value, 'text')));
+      return listed(mcpText(fill(renderToString(filtered.value, 'text'))));
     }
   );
 
@@ -181,7 +182,9 @@ ${await deps.listNote()}
       const resolved = resolveCommand(registry, command);
       const result = renderSingleCommand(commandPackage, resolved.ok ? resolved.value.name : command);
       if (!result.ok) return unknownCommand(result.error.name, result.error.available);
-      return okText(fill(result.value));
+      if (!resolved.ok) return okText(fill(command === 'undo' ? mcpUndoPage(result.value) : mcpText(result.value)));
+      const { meta } = resolved.value.command;
+      return okText(fill(mcpDocsPage(result.value, { name: resolved.value.name, tool: runToolOf(meta.effect), example: meta.example, undo: meta.undo })));
     }
   );
 
@@ -242,12 +245,19 @@ ${await deps.listNote()}
     if (!canonical.ok)
       return failText(`\`${canonical.error.first}\` and \`${canonical.error.second}\` are the same parameter. Give it one time.`, canonical.error.type, 'validation');
     const params = canonical.value;
+    const misplaced = misplacedArgument(params, resolved.value.command.meta.options);
+    if (misplaced !== undefined) return failText(misplaced, 'unknown_parameter', 'validation');
     const request = { name: resolved.value.name, command: resolved.value.command, params, outputPath, outputDir, surface: 'mcp' as const, dryRun };
     const result = await runRegistryCommand(runDeps, request);
     if (!result.ok)
-      return failText(`${result.error.message}${signInPointer(result.error.code, commandPackage)}`, result.error.code, result.error.source, result.error.retryAfterSeconds);
+      return failText(
+        `${mcpText(result.error.message)}${signInPointer(result.error.code, commandPackage)}`,
+        result.error.code,
+        result.error.source,
+        result.error.retryAfterSeconds
+      );
     const context = buildRenderContext(resolved.value.name, resolved.value.command, 'mcp', params);
-    const answer = renderToString(result.value, 'text', context, commandPackage);
+    const answer = mcpAnswer(renderToString(mcpNotes(result.value), 'text', context, commandPackage));
     // A write is done, and its answer has the run id of the undo: it is never refused for its size.
     const tooLarge = called === 'run-command' ? largeAnswerMessage(answer, context) : undefined;
     return tooLarge === undefined ? okText(answer) : failText(tooLarge, 'answer_too_large', 'cli');
