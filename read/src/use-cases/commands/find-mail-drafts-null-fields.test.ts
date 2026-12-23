@@ -77,6 +77,12 @@ describe('a draft with the right subject whose recipients nobody can read', () =
     expect(await search([other, elsewhere, both], TO_KIM)).toEqual(answer([both], ['conv-9'], 3));
   });
 
+  it('is no match for the empty place that a comma too many leaves in the search', async () => {
+    const draft = of({ toRecipients: [{ emailAddress: { address: null } }] });
+
+    expect(await search([draft], { subject: 'Contoso', toRecipients: 'kim@example.com, ,' })).toEqual(answer([], [], 1, [draft]));
+  });
+
   it('is a match when the search names no recipient', async () => {
     const draft = of({ toRecipients: [] });
 
