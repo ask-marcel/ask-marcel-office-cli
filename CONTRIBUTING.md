@@ -15,7 +15,7 @@ package and no `src/`. It keeps the shared configs, `scripts/` and the docs.
 | `auth/` | `@ask-marcel/office-auth` | In the facade | The sign-in, the token cache and the token helper |
 | `read/` | `@ask-marcel/office-read` | In the facade | The read commands and the converters |
 | `write/` | `@ask-marcel/office-write` | In the facade | The write commands: mail and calendar drafts, the state of mail, To Do, Planner and the PDF conversions |
-| `cli/` | `ask-marcel-office-cli` | Yes (3.0.0) | The facade: it holds the three packages and installs their three bins. It holds no command. |
+| `cli/` | `ask-marcel-office-cli` | Yes | The facade: it holds the three packages and installs their three bins. It holds no command. |
 
 The names `@ask-marcel/office-auth`, `-read` and `-write` are names of this
 workspace only. On npm they belong to somebody else, so never publish them and
