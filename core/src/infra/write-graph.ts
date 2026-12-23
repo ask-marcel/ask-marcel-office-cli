@@ -120,7 +120,7 @@ const createWriteGraph = (tokens: TokenSource, fetchFn: FetchFn = globalThis.fet
     getBinary: (path) => core.getBinary('basic', path),
     fetchUrl: core.fetchUrl,
     post: (path, body) => unlessSendsMail('POST', path, () => core.json('basic', 'POST', path, { body, readBody: readWriteAnswer })),
-    postAndWait: (path, body) => unlessSendsMail('POST', path, () => runLongAction({ core, fetchFn, clock }, path, body)),
+    postAndWait: (path, body, options) => unlessSendsMail('POST', path, () => runLongAction({ core, fetchFn, clock }, path, body, options)),
     patch: (path, body, options) =>
       unlessSendsMail('PATCH', path, () =>
         patchOnAllowedRoot(path, options?.api, () =>

@@ -1,6 +1,7 @@
 import type { GraphError } from '../domain/graph-error.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
+import type { LongActionOptions } from '../use-cases/ports/graph.ts';
 import type { FetchFn, GraphRequestCore } from './graph-request.ts';
 import { apiErrorFrom, isAllowedFetchUrlHost, wrapNetworkError } from './graph-request.ts';
 import { REQUEST_TIMEOUT_MS, requestTarget } from './network-error.ts';
@@ -91,12 +92,13 @@ export type LongActionDeps = {
 };
 
 /** POST the action, then poll its monitor: the answer of the monitor when the action completes. */
-export const runLongAction = async (deps: LongActionDeps, path: string, body: unknown): Promise<Result<unknown, GraphError>> => {
+export const runLongAction = async (deps: LongActionDeps, path: string, body: unknown, options?: LongActionOptions): Promise<Result<unknown, GraphError>> => {
   const accepted = await deps.core.json('basic', 'POST', path, {
     body,
     readBody: locationOf,
   });
   if (!accepted.ok) return accepted;
+  options?.onAccepted?.();
   const monitor = accepted.value;
   if (typeof monitor !== 'string')
     return err({
