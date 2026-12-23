@@ -4,7 +4,7 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
-import { embedInlineImages, replaceUnresolvedCidImages } from './inline-image-embedder.ts';
+import { cidImageReferences, embedInlineImages, replaceUnresolvedCidImages } from './inline-image-embedder.ts';
 import type { InlineAttachment } from './inline-image-embedder.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 import { markQuotedHtml, markQuotedOption, markQuotedPlainText, markQuotedSchemaField, quotedModeOf, stripQuotedPlainText, stripQuotedReplies } from './mail-quote-stripper.ts';
@@ -157,7 +157,7 @@ type InlineImageCandidate = AttachmentMeta & { readonly contentType: string; rea
 const isInlineImage = (a: AttachmentMeta): a is InlineImageCandidate =>
   a.isInline === true && nonEmpty(a.contentType) && a.contentType.toLowerCase().startsWith('image/') && nonEmpty(a.contentId);
 
-type EmbedFetchResult = { readonly meta: InlineImageCandidate; readonly inline?: InlineAttachment; readonly oversize: boolean };
+type EmbedFetchResult = { readonly meta: InlineImageCandidate; readonly inline?: InlineAttachment; readonly oversize: boolean; readonly error?: GraphError };
 
 // `resourcePath` is the message or post the image hangs off (`/me/messages/{id}`,
 // `/groups/{g}/threads/{t}/posts/{p}`); its attachments live one segment below.
@@ -165,7 +165,7 @@ const fetchInlineImageBytes = async (graph: ReadGraph, resourcePath: string, met
   if ((meta.size ?? 0) > INLINE_IMAGE_SIZE_LIMIT_BYTES) return { meta, oversize: true };
   if (!nonEmpty(meta.id)) return { meta, oversize: false };
   const fetched = await graph.get(`${resourcePath}/attachments/${meta.id}`);
-  if (!fetched.ok) return { meta, oversize: false };
+  if (!fetched.ok) return { meta, oversize: false, error: fetched.error };
   const body = fetched.value as { readonly contentBytes?: string };
   if (!nonEmpty(body.contentBytes)) return { meta, oversize: false };
   return {
@@ -174,6 +174,26 @@ const fetchInlineImageBytes = async (graph: ReadGraph, resourcePath: string, met
     inline: { contentId: meta.contentId, contentType: meta.contentType, contentBytes: body.contentBytes },
   };
 };
+
+const missingFetched = (name: string, fetched: EmbedFetchResult): MissingPart => {
+  if (fetched.oversize) return { part: 'picture', reason: 'too-large', name };
+  return { part: 'picture', reason: 'refused', name, ...(fetched.error === undefined ? {} : { error: fetched.error }) };
+};
+
+/**
+ * The pictures that this HTML shows and that were not embedded, with the reason of each. A reference that no
+ * attachment answers to, or a picture that is not marked inline, is `not-found`: there was nothing to fetch.
+ */
+const missingPictures = (html: string, attachments: ReadonlyArray<AttachmentMeta>, embeds: ReadonlyArray<EmbedFetchResult>): ReadonlyArray<MissingPart> =>
+  cidImageReferences(html).flatMap((contentId): ReadonlyArray<MissingPart> => {
+    const fetched = embeds.filter((e) => e.meta.contentId === contentId);
+    if (fetched.some((e) => e.inline !== undefined)) return [];
+    const attachment = attachments.find((a) => a.contentId === contentId);
+    const name = nonEmpty(attachment?.name) ? attachment.name : contentId;
+    if (fetched[0] !== undefined) return [missingFetched(name, fetched[0])];
+    const isPicture = attachment === undefined || attachment.contentType?.toLowerCase().startsWith('image/') === true;
+    return [{ part: 'picture', reason: isPicture ? 'not-found' : 'not-a-picture', name }];
+  });
 
 const renderOversizePlaceholders = (html: string, embeds: ReadonlyArray<EmbedFetchResult>): string => {
   let out = html;
@@ -238,13 +258,11 @@ type MarkdownRenderOptions = {
   readonly renderHeaders: (m: MailLikeResource) => string;
 };
 
+type AttachmentsRead = { readonly attachments: ReadonlyArray<AttachmentMeta>; readonly note: string | undefined; readonly missing: ReadonlyArray<MissingPart> };
+
 // The attachments of the message, with a note when they could not be listed.
 // None, without a call, when the message has none and its body names no cid: image.
-const listAttachments = async (
-  graph: ReadGraph,
-  resourcePath: string,
-  mayHaveAttachments: boolean
-): Promise<{ readonly attachments: ReadonlyArray<AttachmentMeta>; readonly note: string | undefined; readonly missing: ReadonlyArray<MissingPart> }> => {
+const listAttachments = async (graph: ReadGraph, resourcePath: string, mayHaveAttachments: boolean): Promise<AttachmentsRead> => {
   if (!mayHaveAttachments) return { attachments: [], note: undefined, missing: [] };
   const listed = await graph.get(`${resourcePath}/attachments?${ATTACHMENT_METADATA_SELECT}`);
   if (!listed.ok) {
@@ -306,12 +324,27 @@ const renderBody = (converters: Converters, isHtml: boolean, inlined: string, qu
 // `cid:<contentId>` references, and the file-attachments list (rendered
 // below) still surfaces the inline images by name + id so the caller
 // knows they exist. The caller passes no attachments then.
-const embedImages = async (graph: ReadGraph, resourcePath: string, rawHtml: string, attachments: ReadonlyArray<AttachmentMeta>): Promise<string> => {
+const embedImages = async (
+  graph: ReadGraph,
+  resourcePath: string,
+  rawHtml: string,
+  attachments: ReadonlyArray<AttachmentMeta>
+): Promise<{ readonly html: string; readonly embeds: ReadonlyArray<EmbedFetchResult> }> => {
   const embedResults = await Promise.all(attachments.filter(isInlineImage).map((meta) => fetchInlineImageBytes(graph, resourcePath, meta)));
   const inlineImages = embedResults.flatMap((r) => (r.inline ? [r.inline] : []));
   const withPlaceholders = renderOversizePlaceholders(rawHtml, embedResults);
-  return inlineImages.length > 0 ? embedInlineImages(withPlaceholders, inlineImages) : withPlaceholders;
+  return { html: inlineImages.length > 0 ? embedInlineImages(withPlaceholders, inlineImages) : withPlaceholders, embeds: embedResults };
 };
+
+// The part of the body that the answer shows: without the quoted chain when that was left out.
+const shownPart = (rawHtml: string, isHtml: boolean, quotedStripped: boolean): string => {
+  if (!quotedStripped) return rawHtml;
+  return rawHtml.slice(0, isHtml ? findQuoteBoundary(rawHtml) : findPlainTextQuoteBoundary(rawHtml));
+};
+
+// With no list of the attachments nothing is known about a picture, and the list itself is what is missing.
+const missingParts = (listed: AttachmentsRead, picturesAsked: boolean, shownHtml: string, embeds: ReadonlyArray<EmbedFetchResult>): ReadonlyArray<MissingPart> =>
+  picturesAsked && listed.missing.length === 0 ? missingPictures(shownHtml, listed.attachments, embeds) : listed.missing;
 
 // The envelope's note: the attachments-list failure, and the share of the body a strip removed.
 const envelopeNote = (attachmentsListNote: string | undefined, strippedPercent: number | undefined): string | undefined => {
@@ -335,18 +368,21 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
   const m = fetched.value as MailLikeResource;
 
   const rawHtml = m.body?.content ?? '';
-  const { attachments, note: attachmentsListNote, missing } = await listAttachments(graph, resourcePath, m.hasAttachments === true || referencesCidImage(rawHtml));
+  const listed = await listAttachments(graph, resourcePath, m.hasAttachments === true || referencesCidImage(rawHtml));
+  const { attachments } = listed;
 
-  const embedded = await embedImages(graph, resourcePath, rawHtml, embedInlineImagesEnabled ? attachments : []);
+  const { html: embedded, embeds } = await embedImages(graph, resourcePath, rawHtml, embedInlineImagesEnabled ? attachments : []);
   const headers = options.renderHeaders(m);
   // Whatever the embed pass left as a raw cid: reference (embedding
   // disabled, an individual fetch failure, a non-image inline attachment, a
   // cid with no matching attachment) becomes a readable placeholder so the
   // markdown never carries a broken cid: link.
   const inlined = replaceUnresolvedCidImages(embedded, labelsByContentId(attachments));
-  const body = renderBody(converters, m.body?.contentType === 'html', inlined, quoted);
+  const isHtml = m.body?.contentType === 'html';
+  const body = renderBody(converters, isHtml, inlined, quoted);
   if (!body.ok) return body;
   const { bodyMd, quotedStripped, quotedBoundary } = body.value;
+  const missing = missingParts(listed, embedInlineImagesEnabled, shownPart(rawHtml, isHtml, quotedStripped), embeds);
   const fileList = renderFileAttachmentsList(attachments, !embedInlineImagesEnabled, options.attachmentHint);
   const text = [headers, bodyMd, fileList].filter((s) => s !== '').join('\n\n');
 
@@ -357,7 +393,7 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
     text,
     ...missingField(missing),
   };
-  const note = envelopeNote(attachmentsListNote, quotedStripped ? removedSharePercent(inlined, quotedBoundary) : undefined);
+  const note = envelopeNote(listed.note, quotedStripped ? removedSharePercent(inlined, quotedBoundary) : undefined);
   return ok(note === undefined ? envelope : { ...envelope, note });
 };
 
@@ -418,7 +454,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-mail-to-markdown --message-id 'AAMkAD...'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text, note?, missing? }` — headers + turndown-rendered body + (when present) a file-attachments list. The optional `note` carries a partial-success hint when the attachments-metadata fetch fails after the body succeeded, and/or a flag that a quoted reply chain was stripped, carrying the share of the body\u2019s readable text that went with it (`quoted reply chain stripped (removed 62% of the body text) \u2014 pass --keep-quoted true to include it`). A share near 100% on a message that should have had a real reply above the quote is the signature of a mis-detected boundary: refetch with `--keep-quoted true` to confirm. A refused read of the attachments is also in `missing[]`, as `{ part: "attachments", reason: "refused", error }`.',
+    '`{ contentType: "text/markdown", size, text, note?, missing? }` — headers + turndown-rendered body + (when present) a file-attachments list. The optional `note` carries a partial-success hint when the attachments-metadata fetch fails after the body succeeded, and/or a flag that a quoted reply chain was stripped, carrying the share of the body\u2019s readable text that went with it (`quoted reply chain stripped (removed 62% of the body text) \u2014 pass --keep-quoted true to include it`). A share near 100% on a message that should have had a real reply above the quote is the signature of a mis-detected boundary: refetch with `--keep-quoted true` to confirm. A refused read of the attachments is also in `missing[]`, as `{ part: "attachments", reason: "refused", error }`. With `--inline-images true` each picture that the text shows and the answer does not hold is there too, as `{ part: "picture", reason, name, error? }`: `reason` is `refused`, `too-large` (over 2 MB), `not-a-picture`, or `not-found` when no inline picture of the message answers to the reference.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['Mail.Read'],
@@ -436,6 +472,7 @@ export {
   formatBytes,
   isInlineImage,
   meta,
+  missingPictures,
   nonEmpty,
   renderMessageAsMarkdown,
   schema,

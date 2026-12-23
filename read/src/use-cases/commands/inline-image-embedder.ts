@@ -57,5 +57,11 @@ const replaceUnresolvedCidImages = (html: string, labelByContentId: ReadonlyMap<
     return `[inline image: ${labelByContentId.get(cid) ?? nonEmptyOr(attrValue(ALT_ATTR, tag), undefined) ?? nonEmptyOr(cid.split('@')[0], cid)}]`;
   });
 
-export { embedInlineImages, replaceUnresolvedCidImages };
+/** Each content id that an `<img>` of this HTML shows, once, in the order of the text. */
+const cidImageReferences = (html: string): ReadonlyArray<string> => {
+  const sources = Array.from(html.matchAll(IMG_TAG), ([tag]) => attrValue(SRC_ATTR, tag) ?? '');
+  return [...new Set(sources.filter((src) => src.startsWith('cid:')).map((src) => src.slice('cid:'.length)))];
+};
+
+export { cidImageReferences, embedInlineImages, replaceUnresolvedCidImages };
 export type { InlineAttachment };
