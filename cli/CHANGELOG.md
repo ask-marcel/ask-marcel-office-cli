@@ -16,7 +16,8 @@ The history of 2.8.0 and before is in the
 - Fixed: over MCP, a misspelled `dryRun` (for example `dry-run`) started the real
   write. Now nothing runs, and the error gives the right spelling. This is also
   true for each other unknown argument of an MCP tool.
-- Changed: over MCP, `outputPath` writes only a new file and never replaces one.
+- Changed: over MCP, `outputPath` and `outputDir` write only new files and never
+  replace one.
   A text above 1 MB is refused there, and the error says to use `outputPath`.
 
 ## 3.0.0 (2026-12-22)

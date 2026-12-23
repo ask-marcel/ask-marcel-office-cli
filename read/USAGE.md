@@ -296,8 +296,8 @@ value is a string, a number or a boolean:
 - An argument that a tool does not have is refused, and nothing runs. The options
   of a command go inside `params`.
 - `outputPath` and `outputDir` do the work of `--output-path` and
-  `--output-dir`. One thing is different: `outputPath` writes only a new file. A
-  path that exists is refused with `file_exists`.
+  `--output-dir`. One thing is different: they write only new files. A path that
+  exists is refused with `file_exists`, and nothing is written.
 - A converted text above 1 MB is refused with `text_too_large`. Give `outputPath`
   to write it to a file.
 - The results are text, the same text that the CLI prints, with the `hint:` and

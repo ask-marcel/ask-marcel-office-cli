@@ -1,6 +1,5 @@
 import type { Result } from '../../domain/result.ts';
 import { err, ok } from '../../domain/result.ts';
-import type { FileSystem } from '../ports/filesystem.ts';
 import type { Archive } from './archive-result.ts';
 import { archiveMarkdown, archiveMedia, inlineImageLength, readArchive, withoutTexts, withSavedImages } from './archive-result.ts';
 import { base64ToBytes } from './fetch-raw-bytes.ts';
@@ -45,7 +44,11 @@ export type OutputPathError =
   | { readonly type: 'text_under_binary_extension'; readonly contentType: string; readonly requestedExtension: string }
   | { readonly type: 'inline_too_large'; readonly base64Length: number; readonly inImages?: true; readonly imageCount?: number };
 
-export type OutputDirError = { readonly type: 'no_media' } | { readonly type: 'empty_path' } | { readonly type: 'write_failed'; readonly message: string };
+export type OutputDirError =
+  | { readonly type: 'no_media' }
+  | { readonly type: 'empty_path' }
+  | { readonly type: 'file_exists'; readonly path: string }
+  | { readonly type: 'write_failed'; readonly message: string };
 
 const looksLikeDirectoryPath = (path: string): boolean => path.endsWith('/') || path.endsWith('\\');
 
@@ -122,7 +125,7 @@ const checkInlineSize = (data: unknown, textLimit: number | undefined): Result<u
   return refusal === undefined ? ok(data) : err(refusal);
 };
 
-const writeFailed = (error: NewFileError, path: string): OutputPathError =>
+const writeFailed = (error: NewFileError, path: string): Extract<OutputDirError, { readonly type: 'file_exists' | 'write_failed' }> =>
   error.type === 'already_exists' ? { type: 'file_exists', path } : { type: 'write_failed', message: error.type === 'io_failed' ? error.message : error.type };
 
 const saveBytes = async (fs: OutputWrites, outputPath: string, data: Record<string, unknown>, base64: string): Promise<Result<unknown, OutputPathError>> => {
@@ -209,19 +212,18 @@ const withoutKeys = (data: Record<string, unknown>, keys: ReadonlyArray<string>)
 type PlannedMedia = ReturnType<typeof withDestinations>;
 
 // Writes each image to its flattened name under the directory (see withDestinations).
-const writeMedia = async (fs: FileSystem, outputDir: string, media: ReadonlyArray<MediaItem>): Promise<Result<PlannedMedia, OutputDirError>> => {
+const writeMedia = async (fs: OutputWrites, outputDir: string, media: ReadonlyArray<MediaItem>): Promise<Result<PlannedMedia, OutputDirError>> => {
   const planned = withDestinations(outputDir, media);
-  const writes = await Promise.all(planned.map(({ item, dest }) => fs.writeBytes(dest, base64ToBytes(item.base64))));
-  const failed = writes.find((w) => !w.ok);
-  if (failed !== undefined && !failed.ok) return err({ type: 'write_failed', message: failed.error.type === 'io_failed' ? failed.error.message : failed.error.type });
-  return ok(planned);
+  const writes = await Promise.all(planned.map(async ({ item, dest }) => ({ dest, written: await fs.writeBytes(dest, base64ToBytes(item.base64)) })));
+  const failures = writes.flatMap(({ dest, written }) => (written.ok ? [] : [writeFailed(written.error, dest)]));
+  return failures[0] === undefined ? ok(planned) : err(failures[0]);
 };
 
 const NO_ARCHIVE_IMAGE_NOTE = '--output-dir wrote no image: no entry of the archive has an image. Pass `--include-images true` to extract the images of the entries.';
 
 // The entry images of an archive result: written as `<entry path>_<image path>`,
 // so the same image path in two entries makes two files. The text stays.
-const saveArchiveImages = async (fs: FileSystem, outputDir: string, archive: Archive): Promise<Result<unknown, OutputDirError>> => {
+const saveArchiveImages = async (fs: OutputWrites, outputDir: string, archive: Archive): Promise<Result<unknown, OutputDirError>> => {
   const media = archiveMedia(archive);
   if (media.length === 0) return ok({ ...archive.data, note: NO_ARCHIVE_IMAGE_NOTE });
   const written = await writeMedia(fs, outputDir, media);
@@ -244,7 +246,7 @@ const saveArchiveImages = async (fs: FileSystem, outputDir: string, archive: Arc
  * way (saveArchiveImages). Anything else returns `no_media` so the CLI can
  * surface a clear error.
  */
-export const persistMediaIfRequested = async (fs: FileSystem, outputDir: string | undefined, data: unknown): Promise<Result<unknown, OutputDirError>> => {
+export const persistMediaIfRequested = async (fs: OutputWrites, outputDir: string | undefined, data: unknown): Promise<Result<unknown, OutputDirError>> => {
   if (outputDir === undefined) return ok(data);
   if (outputDir === '') return err({ type: 'empty_path' });
   const archive = readArchive(data);

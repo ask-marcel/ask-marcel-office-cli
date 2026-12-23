@@ -19,6 +19,8 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   new file: a path that exists (a file, a folder or a link) is refused with
   `file_exists`, and nothing is written. The command line does not change:
   `--output-path` replaces the file, as before.
+- `outputDir` over MCP also writes new files only. When one image has the name of
+  a file that is there, no image is written.
 
 ### Changed: a text above 1 MB is refused over MCP
 
