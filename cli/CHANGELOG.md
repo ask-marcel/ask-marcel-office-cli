@@ -4,6 +4,14 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+### Added
+
+- Experimental: `ask-marcel-office-read download-meeting-transcript --url <recording link>`
+  gives the transcript of a recorded Teams meeting, with the name of each speaker.
+  `--language` takes another language than the first one.
+
 ## 3.3.1 (2026-12-30)
 
 Each command and each option of 3.3.0 stays. This version repairs two faults: an automatic
