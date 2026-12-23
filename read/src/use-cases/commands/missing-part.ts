@@ -9,7 +9,7 @@ import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
  * and `read` how many of the same kind did come.
  */
 type MissingPart = {
-  readonly part: 'replies' | 'picture' | 'link' | 'attachments' | 'owners' | 'members' | 'grants' | 'file' | 'value' | 'file-count';
+  readonly part: 'replies' | 'posts' | 'picture' | 'link' | 'attachments' | 'owners' | 'members' | 'grants' | 'file' | 'value' | 'file-count';
   readonly reason: 'refused' | 'limit' | 'too-large' | 'not-a-picture' | 'not-found' | 'not-converted' | 'unreadable';
   readonly name?: string;
   readonly count?: number;

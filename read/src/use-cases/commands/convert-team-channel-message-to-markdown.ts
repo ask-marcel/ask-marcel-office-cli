@@ -6,7 +6,8 @@ import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts
 import type { ChannelMessage } from './channel-message-html.ts';
 import { fetchHostedImages, hostedImageSources } from './channel-message-images.ts';
 import { renderThread } from './channel-message-markdown.ts';
-import { markdownEnvelope, relativeGraphPath } from './channel-message-page.ts';
+import { markdownEnvelope } from './channel-message-page.ts';
+import { MAX_REPLY_PAGES, walkReplies } from './channel-message-replies.ts';
 import type { MissingPart } from './missing-part.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
@@ -22,7 +23,6 @@ const schema = z.object({
 });
 
 const REPLIES_PAGE = 50;
-const MAX_REPLY_PAGES = 10;
 
 type RepliesRead = { readonly replies: ReadonlyArray<ChannelMessage>; readonly notes: ReadonlyArray<string>; readonly missing: ReadonlyArray<MissingPart> };
 
@@ -31,26 +31,13 @@ type RepliesRead = { readonly replies: ReadonlyArray<ChannelMessage>; readonly n
 // rendered on its own, said in the note, the way the mail renderer survives a
 // failed attachments list.
 const readReplies = async (graph: ReadGraph, messagePath: string): Promise<RepliesRead> => {
-  const replies: ChannelMessage[] = [];
-  let path: string | undefined = `${messagePath}/replies?$top=${REPLIES_PAGE}`;
-  let pages = 0;
-  while (path !== undefined) {
-    const rendered = replies.length;
-    if (pages === MAX_REPLY_PAGES) {
-      const notes = [`replies truncated after ${MAX_REPLY_PAGES} pages (${rendered} replies rendered); the thread has more`];
-      return { replies, notes, missing: [{ part: 'replies', reason: 'limit', read: rendered }] };
-    }
-    const page = await graph.get(path);
-    if (!page.ok) {
-      const notes = [`replies fetch failed (${page.error.type}: ${page.error.message}); the post is rendered without its replies`];
-      return { replies, notes, missing: [{ part: 'replies', reason: 'refused', read: rendered, error: page.error }] };
-    }
-    pages += 1;
-    const body = page.value as { readonly value?: ReadonlyArray<ChannelMessage>; readonly '@odata.nextLink'?: string };
-    replies.push(...(body.value ?? []));
-    path = relativeGraphPath(body['@odata.nextLink']);
-  }
-  return { replies, notes: [], missing: [] };
+  const { replies, missing } = await walkReplies(graph, `${messagePath}/replies?$top=${REPLIES_PAGE}`);
+  const notes = missing.map(({ error }) =>
+    error === undefined
+      ? `replies truncated after ${MAX_REPLY_PAGES} pages (${replies.length} replies rendered); the thread has more`
+      : `replies fetch failed (${error.type}: ${error.message}); the post is rendered without its replies`
+  );
+  return { replies, notes, missing };
 };
 
 const createExecute =
