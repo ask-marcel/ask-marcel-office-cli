@@ -15,6 +15,7 @@ import { toolInput } from '@ask-marcel/office-core/composition/mcp-tool-input.ts
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err } from '@ask-marcel/office-core/domain/result.ts';
 import { renderErrorToString, renderToString } from '@ask-marcel/office-core/presenter/render-to-string.ts';
+import { SWITCH_GROUPS } from '../domain/command-switches.ts';
 import type { Terminal } from '../use-cases/ports/terminal.ts';
 import { changeSwitches, listSwitches } from '../use-cases/switches/change-switches.ts';
 import type { SwitchChange, SwitchChangeFailure, SwitchListing } from '../use-cases/switches/change-switches.ts';
@@ -24,7 +25,7 @@ import type { SwitchDeps } from '../use-cases/switches/read-switches.ts';
 /** What `config` needs: the switches, and the terminal of the person when the bin has one. */
 export type ConfigShellDeps = { readonly switches: SwitchDeps; readonly terminal?: Terminal };
 
-const VALUES_HELP = 'command names, group names (mail-drafts, mail-state, todo, planner, calendar) or `all`, with a comma between them';
+const VALUES_HELP = `command names, group names (${SWITCH_GROUPS.join(', ')}) or \`all\`, with a comma between them`;
 
 type ConfigOptions = { readonly list?: true; readonly enable?: string; readonly disable?: string; readonly reset?: true };
 

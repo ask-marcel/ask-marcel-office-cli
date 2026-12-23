@@ -19,6 +19,12 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - `convert-mail-attachment-to-pdf` over MCP writes only a new file. A path that
   exists is refused with `file_exists`. The command line does not change.
 
+### Fixed: the help of `config` names the group `drive`
+
+- The help of the MCP tool `config` had five of the six groups. The list now
+  comes from the program itself.
+- `docs constructor` crashed. It now answers that the command is unknown.
+
 ## 1.0.0
 
 ### Added: the reply text of a draft from a file

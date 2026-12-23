@@ -19,6 +19,9 @@ The history of 2.8.0 and before is in the
 - Changed: over MCP, `outputPath` and `outputDir` write only new files and never
   replace one.
   A text above 1 MB is refused there, and the error says to use `outputPath`.
+- Fixed: a param of a command that has none (for example `get-mailbox-settings`)
+  is refused in the place of ignored, and `docs` no longer crashes on a name like
+  `constructor`.
 
 ## 3.0.0 (2026-12-22)
 
