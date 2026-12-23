@@ -1,6 +1,7 @@
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import { nonEmpty } from './channel-message-html.ts';
 import type { ChannelMessage } from './channel-message-html.ts';
+import type { MissingPart } from './missing-part.ts';
 
 /**
  * Pasted images in a channel message are `<img src="https://graph.microsoft.com/v1.0/teams/.../hostedContents/{id}/$value">`,
@@ -34,17 +35,28 @@ const hostedImageSources = (messages: ReadonlyArray<ChannelMessage>): ReadonlyAr
   return found;
 };
 
-/** Fetches each hosted image through Graph; only `image/*` bodies at or under 2 MB become data URIs. */
-const fetchHostedImages = async (graph: ReadGraph, sources: ReadonlyArray<string>): Promise<ReadonlyMap<string, string>> => {
+// One hosted image as a data URI, or why it is not one. An address outside Graph is never asked.
+const fetchHostedImage = async (graph: ReadGraph, src: string): Promise<string | MissingPart> => {
+  if (!GRAPH_ORIGIN.test(src)) return { part: 'picture', reason: 'not-found', name: src };
+  const fetched = await graph.getBinary(src.replace(GRAPH_ORIGIN, ''));
+  if (!fetched.ok) return { part: 'picture', reason: 'refused', name: src, error: fetched.error };
+  const body = fetched.value as { readonly contentType?: string; readonly size?: number; readonly base64?: string };
+  if (!nonEmpty(body.contentType) || !body.contentType.toLowerCase().startsWith('image/')) return { part: 'picture', reason: 'not-a-picture', name: src };
+  if ((body.size ?? 0) > HOSTED_IMAGE_SIZE_LIMIT_BYTES) return { part: 'picture', reason: 'too-large', name: src };
+  if (!nonEmpty(body.base64)) return { part: 'picture', reason: 'refused', name: src };
+  return `data:${body.contentType};base64,${body.base64}`;
+};
+
+/**
+ * Fetches each hosted image through Graph; only `image/*` bodies at or under 2 MB become data URIs.
+ * Each image that does not is added to `missing`, with the reason.
+ */
+const fetchHostedImages = async (graph: ReadGraph, sources: ReadonlyArray<string>, missing: MissingPart[] = []): Promise<ReadonlyMap<string, string>> => {
   const images = new Map<string, string>();
   for (const src of sources) {
-    if (!GRAPH_ORIGIN.test(src)) continue;
-    const fetched = await graph.getBinary(src.replace(GRAPH_ORIGIN, ''));
-    if (!fetched.ok) continue;
-    const body = fetched.value as { readonly contentType?: string; readonly size?: number; readonly base64?: string };
-    if (!nonEmpty(body.contentType) || !body.contentType.toLowerCase().startsWith('image/')) continue;
-    if ((body.size ?? 0) > HOSTED_IMAGE_SIZE_LIMIT_BYTES || !nonEmpty(body.base64)) continue;
-    images.set(src, `data:${body.contentType};base64,${body.base64}`);
+    const image = await fetchHostedImage(graph, src);
+    if (typeof image === 'string') images.set(src, image);
+    else missing.push(image);
   }
   return images;
 };
