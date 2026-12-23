@@ -20,6 +20,7 @@ const argumentOf = (flag: string): string => ARGUMENTS.find(([name]) => name ===
 /** A text of the CLI, with the arguments and the undo tool in the place of the flags. */
 export const mcpText = (text: string): string =>
   text
+    .replaceAll('too large to print to stdout', 'too large for one answer')
     .replaceAll(
       /`([a-z0-9-]+) (--output-(?:path|dir)) ([^\s`]+)`/g,
       (_all, command: string, flag: string, value: string) => `\`${command}\` with \`${argumentOf(flag)}: "${value}"\``

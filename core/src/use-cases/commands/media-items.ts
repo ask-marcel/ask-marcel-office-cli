@@ -23,7 +23,7 @@ const withoutKey = (data: Record<string, unknown>, key: string): Record<string, 
 // across pages. A name that still repeats (two `image.png` in one forwarded
 // mail) is numbered, `image-2.png`, so no image overwrites another.
 // The path comes from inside a document or an archive, so it is not trusted:
-// `` is flattened as `/` is, and the name stays one segment below the
+// `\` is flattened as `/` is, and the name stays one segment below the
 // directory (`..\..\x` cannot leave it on Windows).
 // The disks of macOS and Windows take `Logo.png` and `logo.png`, or the two ways
 // to write an accent, for one file, so names are compared without the two.

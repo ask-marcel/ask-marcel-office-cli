@@ -118,6 +118,21 @@ describe('files that cannot be taken back', () => {
     expect(message.split('.png`').length - 1).toBe(10);
   });
 
+  it('are named in a good answer too, when a temporary file stays', async () => {
+    const dir = scratch();
+    const result = await save(stuck('.tmp'), dir, 1);
+    const temp = readdirSync(dir).find((name) => name.endsWith('.tmp')) ?? 'no temporary file';
+    expect(result).toMatchObject({
+      ok: true,
+      value: { count: 1, warning: `The files are saved, but this call could not remove its temporary files. Delete them: \`${join(dir, temp)}\`.` },
+    });
+  });
+
+  it('are not in a good answer when there are none', async () => {
+    const result = await save(createNodeFileSystem(), scratch(), 1);
+    expect(result.ok ? Object.keys(result.value as object) : []).toEqual(['count', 'media']);
+  });
+
   it('are not mentioned when each file was taken back', async () => {
     const dir = scratch();
     writeFileSync(join(dir, '1.png'), 'my own picture');

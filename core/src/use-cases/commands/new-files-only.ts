@@ -7,8 +7,12 @@ export type OutputWrites = {
   readonly writeText: (path: string, content: string) => Promise<Result<void, NewFileError>>;
   readonly writeBytes: (path: string, bytes: Uint8Array) => Promise<Result<void, NewFileError>>;
 };
-/** The writes of one call. `discard` takes back each file that the call made, and answers the paths that it could not remove. */
-export type NewFileWrites = OutputWrites & { readonly discard: () => Promise<ReadonlyArray<string>> };
+/**
+ * The writes of one call. `discard` takes back each file that the call made, and
+ * answers the paths that it could not remove. `temporaryLeft` gives the temporary
+ * files that a good write could not remove.
+ */
+export type NewFileWrites = OutputWrites & { readonly discard: () => Promise<ReadonlyArray<string>>; readonly temporaryLeft: () => ReadonlyArray<string> };
 export type NewFileError = FileSystemError | { readonly type: 'already_exists' };
 
 /** The file system that `newFilesOnly` writes with. */
@@ -33,6 +37,7 @@ const PLAIN_FILE = 0o666;
  */
 export const newFilesOnly = (files: NewFileTarget): NewFileWrites => {
   const made = new Set<string>();
+  const temporary = new Set<string>();
   const { links } = files;
   // The two adapters have the claim. Without it (a fake), an exclusive create does the same.
   const claimNew = files.claimNew ?? (async (path) => files.createExclusive(path, '', PLAIN_FILE));
@@ -47,6 +52,7 @@ export const newFilesOnly = (files: NewFileTarget): NewFileWrites => {
     if (links === undefined) return false;
     const temp = links.tempBeside(path);
     made.add(temp);
+    temporary.add(temp);
     const written = await write(temp);
     const linked = written.ok ? await links.linkNew(temp, path) : written;
     if (linked.ok) made.add(path);
@@ -63,6 +69,7 @@ export const newFilesOnly = (files: NewFileTarget): NewFileWrites => {
   };
 
   return {
+    temporaryLeft: () => [...made].filter((path) => temporary.has(path)),
     writeText: async (path, content) => place(path, async (target) => files.writeText(target, content)),
     writeBytes: async (path, bytes) => place(path, async (target) => files.writeBytes(target, bytes)),
     discard: async () => {
