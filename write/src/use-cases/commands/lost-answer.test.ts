@@ -107,6 +107,36 @@ describe('the commands that create something', () => {
     expect(textOf(await withLookFirst('mark-mail-message', calling('post')).execute(failing, {}))).toContain('retry once');
   });
 
+  // Written out, and not read from the program: a wrong name here sends an agent to a command that is not there.
+  it.each([
+    ['create-mail-draft', 'find-mail-drafts'],
+    ['create-reply-draft', 'find-mail-drafts'],
+    ['create-forward-draft', 'find-mail-drafts'],
+    ['create-mail-folder', 'list-mail-folders'],
+    ['add-mail-draft-attachment', 'list-mail-attachments'],
+    ['create-todo-list', 'list-todo-task-lists'],
+    ['create-todo-task', 'list-todo-tasks'],
+    ['move-todo-task', 'list-todo-tasks'],
+    ['apply-todo-ops', 'list-todo-tasks'],
+    ['add-todo-task-step', 'get-todo-task'],
+    ['add-todo-linked-resource', 'list-todo-linked-resources'],
+    ['add-todo-task-attachment', 'list-todo-task-attachments'],
+    ['create-calendar-draft', 'list-calendar-view'],
+    ['add-calendar-draft-attachment', 'list-calendar-event-attachments'],
+    ['create-planner-bucket', 'list-plan-buckets'],
+    ['create-planner-task', 'list-plan-tasks'],
+    ['create-drive-folder', 'list-folder-files'],
+    ['copy-drive-item', 'list-folder-files'],
+  ])('say after %s to look with %s', (name, look) => {
+    expect(LOOK_FIRST[name]).toBe(look);
+  });
+
+  it('have no plan when the command has none, and pass on a plan that fails', async () => {
+    expect(Object.hasOwn(withLookFirst('create-mail-draft', calling('post')), 'plan')).toBe(false);
+    const refused = err<GraphError>({ type: 'validation_error', message: 'No.' });
+    expect(await withLookFirst('create-mail-draft', { ...calling('post'), plan: async () => refused }).plan?.(failing, {})).toEqual(refused);
+  });
+
   it('are all named: each command that creates, adds or copies, and the To Do ones that copy a task', () => {
     const creating = Object.keys(commands).filter((name) => /^(?:create|add|copy)-/.test(name));
     // A second try of these three makes nothing twice: a file or a link has its
