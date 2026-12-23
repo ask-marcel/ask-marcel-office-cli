@@ -6,6 +6,8 @@ import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { addEstimatedFileCounts } from './file-counts.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
+import { missingField } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { searchIndexTotal } from './search-index-total.ts';
 
 /**
@@ -320,12 +322,19 @@ const driveRows = (drives: ReadonlyMap<string, Accumulator>): Array<{ readonly i
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
 
-const driveListEnvelope = (value: ReadonlyArray<unknown>, fileEstimate: number | undefined, truncated: boolean, partialErrors: PartialErrors): Record<string, unknown> => ({
+const driveListEnvelope = (
+  value: ReadonlyArray<unknown>,
+  fileEstimate: number | undefined,
+  truncated: boolean,
+  partialErrors: PartialErrors,
+  missing: ReadonlyArray<MissingPart>
+): Record<string, unknown> => ({
   value,
   count: value.length,
   ...(fileEstimate !== undefined ? { fileEstimate } : {}),
   ...(truncated ? { truncated: true } : {}),
   ...(partialErrors.length > 0 ? { partialErrors } : {}),
+  ...missingField(missing),
 });
 
 // The fourth to seventh vectors, in order. True when any of them hit the cap.
@@ -401,12 +410,13 @@ const execute = async (graph: ReadGraph, params: Record<string, string>): Promis
   if (failure !== undefined) return err(failure);
 
   // Opt-in (`--count-files true`): one path-scoped driveItem Search query per drive → `estimatedFileCount`.
-  const value = parsed.data.countFiles === 'true' ? await addEstimatedFileCounts(graph, baseValue, (e) => (e as { webUrl?: string }).webUrl) : baseValue;
+  const missing: MissingPart[] = [];
+  const value = parsed.data.countFiles === 'true' ? await addEstimatedFileCounts(graph, baseValue, (e) => (e as { webUrl?: string }).webUrl, { missing }) : baseValue;
 
   // Best-effort index-wide file count (driveItems) for context — NOT scoped to the drives above.
-  const fileEstimate = await searchIndexTotal(graph, 'driveItem');
+  const fileEstimate = await searchIndexTotal(graph, 'driveItem', '*', missing);
 
-  return ok(driveListEnvelope(value, fileEstimate, truncated, partialErrors));
+  return ok(driveListEnvelope(value, fileEstimate, truncated, partialErrors, missing));
 };
 
 const meta: ReadCommandMeta = {
@@ -436,7 +446,7 @@ const meta: ReadCommandMeta = {
   ],
   example: '{read-bin} list-accessible-drives --output json',
   responseShape:
-    '`{ value: [{ id, name, driveType, webUrl, sources: ["activity"|"channel"|"joinedTeam"|"memberOfGroup"|"personal"|"sharedWithMe"|"siteLibrary"], groupId?, size?, estimatedFileCount? }], count, fileEstimate?, truncated?: true, partialErrors?: [{ source, error }] }`. `estimatedFileCount` appears only with `--count-files true` — the security-trimmed `driveItem` (files+folders) estimate scoped to each drive, omitted past the 200-drive count cap or when the per-drive query fails. `value[]` is deduped by drive `id` and sorted by id; `sources[]` lists every vector that surfaced the drive (`channel` = a private/shared Teams channel files folder; `activity` = a recently-used / followed / trending item drive; `siteLibrary` = a non-default document library of a discovered site); `groupId` is present only for Teams/group drives. `size` (when present) is the drive\'s total bytes used (`quota.used`, recursive) — surfaced free from the drive resource, omitted for the rare drive without a quota facet; it is a data-volume signal, not a file count. `fileEstimate` (best-effort, omitted if the extra query fails) is the Microsoft Search index\'s security-trimmed `driveItem` count — roughly how many files+folders you can access across ALL of SharePoint/OneDrive; it is INDEX-WIDE, not limited to the `value[]` drives above. `truncated: true` means a `--max-groups` cap was hit — raise it to see more. `partialErrors[]` (present only when something actionable failed) names each vector/group/channel/site whose sub-call returned an actionable error (auth, throttling, 5xx, network); benign "can\'t reach this one" results (404/403/423/400) are dropped, not listed.',
+    '`{ value: [{ id, name, driveType, webUrl, sources: ["activity"|"channel"|"joinedTeam"|"memberOfGroup"|"personal"|"sharedWithMe"|"siteLibrary"], groupId?, size?, estimatedFileCount? }], count, fileEstimate?, truncated?: true, partialErrors?: [{ source, error }], missing? }`. `estimatedFileCount` appears only with `--count-files true` — the security-trimmed `driveItem` (files+folders) estimate scoped to each drive, omitted past the 200-drive count cap or when the per-drive query fails. `value[]` is deduped by drive `id` and sorted by id; `sources[]` lists every vector that surfaced the drive (`channel` = a private/shared Teams channel files folder; `activity` = a recently-used / followed / trending item drive; `siteLibrary` = a non-default document library of a discovered site); `groupId` is present only for Teams/group drives. `size` (when present) is the drive\'s total bytes used (`quota.used`, recursive) — surfaced free from the drive resource, omitted for the rare drive without a quota facet; it is a data-volume signal, not a file count. `fileEstimate` (best-effort, omitted if the extra query fails) is the Microsoft Search index\'s security-trimmed `driveItem` count — roughly how many files+folders you can access across ALL of SharePoint/OneDrive; it is INDEX-WIDE, not limited to the `value[]` drives above. `truncated: true` means a `--max-groups` cap was hit — raise it to see more. `partialErrors[]` (present only when something actionable failed) names each vector/group/channel/site whose sub-call returned an actionable error (auth, throttling, 5xx, network); benign "can\'t reach this one" results (404/403/423/400) are dropped, not listed. `missing[]` names each number that was refused: `{ part: "value", reason: "refused", name: "fileEstimate", error }`, and with `--count-files true` `{ part: "file-count", reason: "refused", name: <webUrl>, error }` for each refused count and `{ part: "file-count", reason: "limit", count, read }` for the rows past the cap.',
   effect: 'read',
   scopesRequired: ['Team.ReadBasic.All', 'Group.Read.All', 'Sites.Read.All', 'Files.Read', 'Channel.ReadBasic.All'],
 };
