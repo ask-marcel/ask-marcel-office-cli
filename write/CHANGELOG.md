@@ -15,6 +15,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   `delete-mail-draft` is off. They do this only when nothing changed the draft. If
   not, the error names the draft, says what is known of it, and gives the next step.
 
+### Fixed: a lost answer told an agent to try again, and it made a second item
+
+- When the answer to a request that creates something is lost, the item can
+  be there. The error said "retry once". It now names the read command to look with
+  first, for example `find-mail-drafts`. The same is true for a 504 and for an
+  error with no text.
+
 ## 1.1.0
 
 ### Fixed: a misspelled dry-run on the MCP server made the real write

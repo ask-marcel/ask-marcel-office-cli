@@ -17,6 +17,8 @@ The history of 2.8.0 and before is in the
   programs that use Ask Marcel, also your AI app: an old one still has the fault.
 - Fixed: a formatted reply to a plain-text mail now works. An error while a reply or
   a forward is made no longer leaves an empty draft in your mailbox without a word.
+- Fixed: when the answer to a command that creates something is lost, the error no
+  longer says to try again. It says where to look first, so nothing is made twice.
 
 ## 3.1.0 (2026-12-23)
 
