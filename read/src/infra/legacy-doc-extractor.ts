@@ -1,6 +1,7 @@
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from './graph-client.ts';
+import { isClosedByPassword, passwordError } from './office-password.ts';
 
 /**
  * Extract the text of a legacy Word .doc — the pre-2007 OLE binary "Compound
@@ -13,6 +14,8 @@ import type { GraphError } from './graph-client.ts';
  * on a non-.doc / corrupt OLE container, and we translate that into a Result.
  */
 const extractDocText = async (bytes: Uint8Array): Promise<Result<string, GraphError>> => {
+  // The text of a locked .doc would come out as noise, with no error.
+  if (await isClosedByPassword(bytes)) return passwordError('doc');
   try {
     const { default: WordExtractor } = await import('word-extractor');
     const doc = await new WordExtractor().extract(Buffer.from(bytes));

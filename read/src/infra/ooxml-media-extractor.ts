@@ -1,7 +1,8 @@
 import JSZip from 'jszip';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
-import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from './graph-client.ts';
+import { officeReadError } from './office-password.ts';
 import type { MediaPart } from '../use-cases/ports/converters.ts';
 
 /**
@@ -35,7 +36,7 @@ const extractOoxmlMedia = async (bytes: Uint8Array): Promise<Result<ReadonlyArra
     const contents = await Promise.all(files.map((e) => e.file.async('uint8array')));
     return ok(files.map((e, i) => ({ path: e.name, bytes: contents[i] ?? new Uint8Array() })));
   } catch (e) {
-    return err({ type: 'api_error', status: 500, message: `ooxml media extraction failed: ${e instanceof Error ? e.message : String(e)}` });
+    return officeReadError(bytes, 'the Office file', 'ooxml media extraction failed', e);
   }
 };
 
