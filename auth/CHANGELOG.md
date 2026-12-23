@@ -4,6 +4,19 @@ All notable changes to `@ask-marcel/office-auth` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: two programs could hold the lock of the token cache at once
+
+- When several programs started at the same moment after one of them was killed,
+  two could take the lock, use the same refresh token, and end the sign-in. A
+  lock is now removed by one program only, and it has its content from its first
+  moment.
+- After the update, stop and start each program that uses the sign-in, also the MCP
+  servers. An old program beside a new one still has the fault.
+- A file that stops the removal of an old lock counts for 10 minutes at most, and
+  the error `sign_in_in_progress` names it.
+
 ## 1.1.0
 
 ### Added: a sign-in that keeps itself alive
@@ -52,13 +65,6 @@ or a scheduled job.
 - When the lock file of the token cache was a link to a missing file, or could
   not be removed, a command tried again without a pause and without an end. It
   now waits between two tries and stops at its time limit.
-
-### Fixed: two programs could hold the lock of the token cache at once
-
-- When several programs started at the same moment after one of them was killed,
-  two could take the lock, use the same refresh token, and end the sign-in. A
-  lock is now removed by one program only, and it has its content from its first
-  moment.
 
 ## 1.0.0
 
