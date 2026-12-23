@@ -39,6 +39,11 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - `docs constructor` and the same call of `get-command-docs` crashed. They now
   answer that the command is unknown.
 
+### Fixed: the docs over MCP named the flags of the command line
+
+- The pages of `get-command-docs`, the notes and the errors now name `outputPath`
+  and `outputDir`. The command line keeps its text.
+
 ## 1.0.0
 
 ### Changed: the help of list-planner-tasks names list-plan-tasks

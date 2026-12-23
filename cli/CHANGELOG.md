@@ -22,6 +22,11 @@ The history of 2.8.0 and before is in the
 - Fixed: a param of a command that has none (for example `get-mailbox-settings`)
   is refused in the place of ignored, and `docs` no longer crashes on a name like
   `constructor`.
+- Changed: an MCP client that adds arguments of its own to each call (reported for
+  n8n) is now refused, because each tool takes only the arguments that it has.
+- Fixed: over MCP, the help and the errors name the arguments `dryRun`,
+  `outputPath` and `outputDir`, and the tool `undo-apply`. They named the flags of
+  the command line.
 
 ## 3.0.0 (2026-12-22)
 

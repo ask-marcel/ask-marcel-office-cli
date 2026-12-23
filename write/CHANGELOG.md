@@ -21,9 +21,16 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ### Fixed: the help of `config` names the group `drive`
 
-- The help of the MCP tool `config` had five of the six groups. The list now
-  comes from the program itself.
+- The help of `config` and of its MCP tool had five of the six groups.
 - `docs constructor` crashed. It now answers that the command is unknown.
+
+### Fixed: the docs over MCP named the flags of the command line
+
+- `get-command-docs` said "`--dry-run` shows each change". Over MCP it is
+  `dryRun: true`, beside `params`. The page, its example and the errors now say
+  so, and the undo is the tool `undo-apply`. The command line keeps its text.
+- `dryRun`, `outputPath` or `outputDir` inside `params` is refused before the
+  command runs, and the error says to give it beside `params`.
 
 ## 1.0.0
 
