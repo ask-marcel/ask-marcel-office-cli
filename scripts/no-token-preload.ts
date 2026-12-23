@@ -13,17 +13,26 @@
  *   and only without it at the file in the sign-in folder and at the PATH.
  * - The variables that hold a token are gone.
  * - The browser profile of the sign-in is one that does not exist, so a browser that a test starts is signed in nowhere.
- * - HOME names a folder that does not exist. This holds for a program that gets `process.env`. It does not change
- *   `homedir()`: Bun reads the home folder at its start. So a test gives `home` to each part that takes it.
+ * - The home folder is one that does not exist. HOME and USERPROFILE say so to a program that gets `process.env`. This
+ *   process needs more: Bun reads the home folder at its start, so `homedir()` gives the real one also after a change of
+ *   HOME. A test of the auth package that gives no `home` would then delete the token cache of a real person.
+ *
+ * So `homedir()` itself is replaced, with a module mock. The house rule forbids mocks, because a mock leaks into every
+ * other test file. Here that is the aim: no test file may ever see the real home folder. It is the only mock, it is
+ * loaded before the first test, and it changes no other export of the module.
  */
-import { tmpdir } from 'node:os';
+import { mock } from 'bun:test';
+import * as os from 'node:os';
 import path from 'node:path';
 
 // Not made: a folder that is not there is empty, and a run that is killed leaves nothing.
-const home = path.join(tmpdir(), `ask-marcel-no-home-${process.pid}`);
+const home = path.join(os.tmpdir(), `ask-marcel-no-home-${process.pid}`);
 
 for (const name of Object.keys(process.env)) if (name.startsWith('ASKMARCEL_TOKEN_')) delete process.env[name];
 process.env['ASKMARCEL_TOKEN_COMMAND'] = path.join(home, 'no-token-helper');
 process.env['ASKMARCEL_BROWSER_PROFILE'] = path.join(home, 'no-browser-profile');
 process.env['HOME'] = home;
 process.env['USERPROFILE'] = home;
+
+const osAway = { ...os, homedir: () => home };
+for (const name of ['node:os', 'os']) await mock.module(name, () => ({ ...osAway, default: osAway }));
