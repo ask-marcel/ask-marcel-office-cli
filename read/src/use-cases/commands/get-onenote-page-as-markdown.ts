@@ -5,6 +5,8 @@ import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { convertToMarkdown } from './markdown-pipeline.ts';
+import { missingField } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { formatOnenoteMetadata } from './onenote-metadata.ts';
 import type { OnenotePage } from './onenote-metadata.ts';
 import { embedOnenoteResources } from './onenote-resource-embedder.ts';
@@ -34,19 +36,20 @@ const createExecute =
     const embedImages = parsed.data.inlineImages !== 'false';
     const includeMetadata = parsed.data.includeMetadata === 'true';
 
+    const missing: MissingPart[] = [];
     const md = await convertToMarkdown(
       converters,
       graph,
       `/me/onenote/pages/${onenotePageId}/content`,
-      embedImages ? { htmlTransform: (html) => embedOnenoteResources(graph, html) } : {}
+      embedImages ? { htmlTransform: (html) => embedOnenoteResources(graph, html, (part) => missing.push(part)) } : {}
     );
     if (!md.ok) return md;
-    if (!includeMetadata) return ok(md.value);
+    if (!includeMetadata) return ok({ ...md.value, ...missingField(missing) });
 
     const page = await graph.get(`/me/onenote/pages/${onenotePageId}?${PAGE_METADATA_QUERY}`);
     if (!page.ok) return page;
     const text = `${md.value.text}\n\n${formatOnenoteMetadata(page.value as OnenotePage)}`;
-    return ok({ contentType: 'text/markdown', size: new TextEncoder().encode(text).byteLength, text });
+    return ok({ contentType: 'text/markdown', size: new TextEncoder().encode(text).byteLength, text, ...missingField(missing) });
   };
 
 const meta: ReadCommandMeta = {
@@ -82,7 +85,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} get-onenote-page-as-markdown --onenote-page-id '1-abc...'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text }` — turndown-rendered page body with inline images embedded as data URIs by default. With `--include-metadata true`, a `## OneNote metadata` block is appended after the body.',
+    '`{ contentType: "text/markdown", size, text }` — turndown-rendered page body with inline images embedded as data URIs by default. With `--include-metadata true`, a `## OneNote metadata` block is appended after the body. When a picture is left as a URL, `missing[]` has one entry for it: `{ part: "picture", reason, name, error? }`, with the reason `refused` (and the Graph error), `too-large` (> 2 MB) or `not-a-picture`, and the URL in `name`. No field when each picture came.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['Notes.Read'],
