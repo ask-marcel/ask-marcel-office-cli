@@ -1,7 +1,8 @@
 import JSZip from 'jszip';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
-import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from './graph-client.ts';
+import { officeReadError } from './office-password.ts';
 import type { OoxmlZip } from '../use-cases/ports/converters.ts';
 
 /**
@@ -36,7 +37,7 @@ const openOoxmlZip = async (bytes: Uint8Array): Promise<Result<OoxmlZip, GraphEr
     const list = (): ReadonlyArray<string> => [...memo.keys()];
     return ok({ read, list });
   } catch (e) {
-    return err({ type: 'api_error', status: 500, message: `ooxml zip parse failed: ${e instanceof Error ? e.message : String(e)}` });
+    return officeReadError(bytes, 'the Office file', 'ooxml zip parse failed', e);
   }
 };
 
