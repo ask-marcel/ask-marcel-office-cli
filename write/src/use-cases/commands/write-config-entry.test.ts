@@ -52,7 +52,7 @@ describe('the manifest entry of config', () => {
     const summary = String(manifestEntry()['summary']);
 
     expect(summary).toStartWith('Show or change which write commands are on. Each command that changes Microsoft 365 is off until you turn it on:');
-    expect(summary).toContain('`--enable` and `--disable` take command names, group names (mail-drafts, mail-state, todo, planner, calendar) or `all`');
+    expect(summary).toContain('`--enable` and `--disable` take command names, group names (mail-drafts, mail-state, todo, planner, calendar, drive) or `all`');
     expect(summary).toContain('with no terminal it prints the list and asks nothing.');
     expect(summary).toContain('The PDF conversions are always on and are not in the list.');
     expect(summary).toContain('An agent runs a change only when the user asks for it in the chat.');
