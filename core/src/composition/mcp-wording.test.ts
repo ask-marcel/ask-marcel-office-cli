@@ -7,6 +7,7 @@ import { createFileSystemFake } from '../test-helpers/filesystem-fake.ts';
 import { fakeGraphClient } from '../test-helpers/graph-client-fake.ts';
 import type { Command } from '../use-cases/commands/command-types.ts';
 import { buildMcpShell } from './mcp-shell.ts';
+import { mcpUndoPage } from './mcp-wording.ts';
 
 // The page of a write said "`--dry-run` shows each change". An agent copied the
 // name, and some clients drop an unknown argument before they send it, so the
@@ -58,6 +59,15 @@ describe('the docs page of a command over MCP', () => {
     const plain = (await call('get-command-docs', { command: 'get-widget' })).text;
     expect(plain).toContain('Read `outputPath` in the summary.');
     expect(plain).toContain('```bash\nwidget-cli list-widgets --top 3\n```');
+  });
+});
+
+describe('the docs page of undo over MCP', () => {
+  it('shows two tools and a runId, and no option', () => {
+    const page = 'Show the undo, or do it with --apply.\n\n## Options\n\n| `--apply` | Do the undo. |\n\n## Example\n\n```bash\nundo 2026-1a --apply\n```';
+    expect(mcpUndoPage(page)).toBe(
+      'Show the undo, or do it with the tool `undo-apply`.\n\n## Example\n\nCall the tool `undo` with this, then the tool `undo-apply` with the same:\n\n```json\n{"runId":"2026-1a"}\n```'
+    );
   });
 });
 
