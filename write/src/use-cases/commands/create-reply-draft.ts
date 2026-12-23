@@ -4,8 +4,9 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { WriteCommand, WriteCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
-import { boundaryMarkerRefusal, commentCarriesQuoteBoundary, insertCommentAboveQuote } from './draft-comment-splicer.ts';
-import { slimDraftResult } from './draft-response.ts';
+import { boundaryMarkerRefusal, commentCarriesQuoteBoundary } from './draft-comment-splicer.ts';
+import { finishNewDraft, isUnsentDraft } from './draft-second-step.ts';
+import type { NewDraft } from './draft-second-step.ts';
 import { BODY_FILE_FIELD, bodyFileOption, createBodyFileExecute, createBodyFilePlan } from './draft-body-file.ts';
 import type { BodyFileSpec } from './draft-body-file.ts';
 import { createDraftPlan, DRAFT_CREATE_UNDO } from './draft-runs.ts';
@@ -25,55 +26,7 @@ const schema = textSchema.extend({ comment: textSchema.shape.comment.optional(),
 
 const BODY: BodyFileSpec = { key: 'comment', required: true, exclusive: ['comment'] };
 
-const isUnsentDraft = (value: unknown): value is { id: string } =>
-  typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'string' && 'isDraft' in value && value.isDraft === true;
-
-const draftBodySchema = z.object({ body: z.object({ contentType: z.string(), content: z.string() }) });
-
-type DraftBody = z.infer<typeof draftBodySchema>['body'];
-
-// Graph returns the freshly minted draft's body on the create response, so the
-// common case costs no extra call. It is not contractually guaranteed, so fall
-// back to reading it back rather than guessing at the scaffolding.
-const readDraftBody = async (graph: WriteGraph, created: unknown, draftId: string): Promise<Result<DraftBody, GraphError>> => {
-  const inline = draftBodySchema.safeParse(created);
-  if (inline.success) return ok(inline.data.body);
-  const fetched = await graph.get(`/me/messages/${draftId}?$select=body`);
-  if (!fetched.ok) return fetched;
-  const parsed = draftBodySchema.safeParse(fetched.value);
-  if (!parsed.success) {
-    return err({
-      type: 'api_error',
-      status: 500,
-      code: 'draft_body_unreadable',
-      message: `Draft ${draftId} was created but its body could not be read back, so the reply text was never written into it. The draft exists - review it in Outlook Drafts, or revise it with \`update-mail-draft --message-id ${draftId}\` in comment mode (see \`{bin} docs update-mail-draft\`).`,
-    });
-  }
-  return ok(parsed.data.body);
-};
-
-// The HTML path: the reply text is spliced into the draft's own body, above the quote.
-const spliceHtmlComment = async (graph: WriteGraph, created: { id: string }, comment: string, extra: Record<string, unknown>): Promise<Result<unknown, GraphError>> => {
-  const draftId = created.id;
-  const draftBody = await readDraftBody(graph, created, draftId);
-  if (!draftBody.ok) return draftBody;
-
-  // A text-bodied thread cannot take HTML: splicing markup in would show it as
-  // literal characters, and converting the body to HTML would rewrite the quote.
-  if (draftBody.value.contentType.toLowerCase() !== 'html') {
-    return err({
-      type: 'validation_error',
-      message: `The thread's draft body is ${draftBody.value.contentType}, not HTML, so HTML cannot be placed above its quoted history without rewriting the quote. Draft ${draftId} was already created - revise it with \`update-mail-draft --message-id ${draftId}\` in comment mode, or delete it in Outlook Drafts and retry without --body-content-type HTML.`,
-    });
-  }
-
-  // The quote rides along inside `content`, so this PATCH is the sanctioned kind:
-  // never PATCH body WITHOUT the quote in it. Subject merges into the same call.
-  const spliced = insertCommentAboveQuote(draftBody.value.content, comment);
-  return slimDraftResult(await graph.patch(`/me/messages/${draftId}`, { body: { contentType: 'HTML', content: spliced.html }, ...extra }));
-};
-
-const createUnsentDraft = async (graph: WriteGraph, replyToMessageId: string, action: string, comment: string): Promise<Result<{ id: string }, GraphError>> => {
+const createUnsentDraft = async (graph: WriteGraph, replyToMessageId: string, action: string, comment: string): Promise<Result<NewDraft, GraphError>> => {
   const created = await graph.post(`/me/messages/${replyToMessageId}/${action}`, { comment });
   if (!created.ok) return created;
 
@@ -123,13 +76,7 @@ const textExecute: WriteCommand['execute'] = async (graph, params) => {
   const created = await createUnsentDraft(graph, replyToMessageId, action, asHtml ? '' : comment);
   if (!created.ok) return created;
 
-  if (asHtml) return spliceHtmlComment(graph, created.value, comment, subject ? { subject } : {});
-
-  // Text path, unchanged: optional subject override PATCHes ONLY the subject -
-  // never `body`, which carries the reply text + quoted history. No override ->
-  // return the draft as Graph made it.
-  if (!subject) return slimDraftResult(created);
-  return slimDraftResult(await graph.patch(`/me/messages/${created.value.id}`, { subject }));
+  return finishNewDraft(graph, created.value, { htmlComment: asHtml ? comment : undefined, extra: subject ? { subject } : {} });
 };
 
 // What the reply is made from: the dry-run shows it, and a run records it.
@@ -171,7 +118,7 @@ const meta: WriteCommandMeta = {
       key: 'bodyContentType',
       required: false,
       description:
-        "Format of --comment (or of the text of --body-file): Text (default) or HTML. Text is handed to Graph as the reply comment, which HTML-escapes it, so markup shows as literal characters. HTML instead creates the draft with an empty comment and splices your markup in at the TOP of the body — above Graph's reply separator (the `<hr>` line) and the quoted thread, so your reply leads the body content — leaving the quoted thread and its styles byte-identical. Rejected when your markup itself contains a quote boundary marker (a pasted reply chain), and when the thread is a plain-text one.",
+        "Format of --comment (or of the text of --body-file): Text (default) or HTML. Text is handed to Graph as the reply comment, which HTML-escapes it, so markup shows as literal characters. HTML instead creates the draft with an empty comment and splices your markup in at the TOP of the body — above Graph's reply separator (the `<hr>` line) and the quoted thread, so your reply leads the body content — leaving the quoted thread and its styles byte-identical. A plain-text thread gives an HTML draft, with its quoted text kept. Rejected when your markup itself contains a quote boundary marker (a pasted reply chain).",
       argumentHint: { kind: 'magicValue', values: ['Text', 'HTML'] },
     },
     {
