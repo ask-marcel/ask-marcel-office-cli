@@ -28,6 +28,11 @@ const UNREADABLE_LOOKS = 2;
 
 type LockRecord = { readonly owner: string; readonly pid: number; readonly host: string; readonly startedAt: number; readonly purpose: LockPurpose };
 
+// What one look at a held lock says: take it (`retry`), or who holds it. The
+// looks count how many times in a row the file was unreadable.
+type LockLook = { readonly retry: boolean; readonly purpose: LockPurpose | 'unknown'; readonly unreadableLooks: number };
+const LOOKS_FREE: LockLook = { retry: true, purpose: 'unknown', unreadableLooks: 0 };
+
 export type LockError = { readonly type: 'lock_busy'; readonly purpose: LockPurpose | 'unknown' } | { readonly type: 'lock_failed'; readonly message: string };
 
 export type TokenCacheLockDeps = {
@@ -87,31 +92,35 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
 
   // One look at the lock while it is held: take it over when its holder is
   // plainly gone, otherwise report who holds it.
-  const inspect = async (unreadableLooks: number): Promise<{ readonly retry: true } | { readonly retry: false; readonly purpose: LockPurpose | 'unknown' }> => {
+  const inspect = async (unreadableLooks: number): Promise<LockLook> => {
     const held = await readHolder();
-    if (held === 'gone') return { retry: true };
+    if (held === 'gone') return LOOKS_FREE;
     if (held === 'unreadable') {
-      if (unreadableLooks + 1 < UNREADABLE_LOOKS) return { retry: false, purpose: 'unknown' };
+      if (unreadableLooks + 1 < UNREADABLE_LOOKS) return { retry: false, purpose: 'unknown', unreadableLooks: unreadableLooks + 1 };
       await removeIfStill('unreadable');
-      return { retry: true };
+      return LOOKS_FREE;
     }
-    if (!isStale(held)) return { retry: false, purpose: held.purpose };
+    if (!isStale(held)) return { retry: false, purpose: held.purpose, unreadableLooks: 0 };
     await removeIfStill(held.owner);
-    return { retry: true };
+    return LOOKS_FREE;
   };
 
   const acquire = async (purpose: LockPurpose, waitBudgetMs: number): Promise<Result<string, LockError>> => {
     const owner = deps.newOwnerId();
     const waitingSince = deps.now();
     let unreadableLooks = 0;
+    let triedAtOnce = false;
     for (;;) {
       const record: LockRecord = { owner, pid: deps.pid, host: deps.host, startedAt: deps.now(), purpose };
       const created = await deps.fs.createExclusive(deps.lockPath, JSON.stringify(record), 0o600);
       if (created.ok) return ok(owner);
       if (created.error.type !== 'already_exists') return err({ type: 'lock_failed', message: 'message' in created.error ? created.error.message : created.error.type });
       const look = await inspect(unreadableLooks);
-      if (look.retry) continue;
-      unreadableLooks = look.purpose === 'unknown' ? unreadableLooks + 1 : 0;
+      // One new try at once, never two in a row: a lock that is a link to a
+      // missing file, or that cannot be removed, looks free each time.
+      triedAtOnce = look.retry && !triedAtOnce;
+      if (triedAtOnce) continue;
+      unreadableLooks = look.unreadableLooks;
       if (deps.now() - waitingSince >= waitBudgetMs) return err({ type: 'lock_busy', purpose: look.purpose });
       await deps.wait(POLL_MS);
     }

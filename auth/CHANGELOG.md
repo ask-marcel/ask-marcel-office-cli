@@ -47,6 +47,12 @@ or a scheduled job.
   is no number no longer costs the new refresh token.
 - An empty refresh token in a good basic answer took the place of the good one.
 
+### Fixed: a lock file that could keep a program busy for ever
+
+- When the lock file of the token cache was a link to a missing file, or could
+  not be removed, a command tried again without a pause and without an end. It
+  now waits between two tries and stops at its time limit.
+
 ## 1.0.0
 
 ### Fixed: a new refresh token was lost when the answer held no usable token
