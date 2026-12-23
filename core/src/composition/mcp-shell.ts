@@ -46,7 +46,7 @@ import { resolveDateZone } from './date-zone.ts';
 import { unknownCommandMessage } from '../use-cases/commands/unknown-command.ts';
 import { largeAnswerMessage } from './mcp-answer-limit.ts';
 import { toolInput } from './mcp-tool-input.ts';
-import { mcpAnswer, mcpDocsPage, mcpErrorText, mcpNotes, mcpText, mcpUndoPage, misplacedArgument } from './mcp-wording.ts';
+import { mcpAnswer, mcpDocsPage, mcpNotes, mcpText, mcpUndoPage, misplacedArgument } from './mcp-wording.ts';
 import type { RunTool } from './mcp-run-tools.ts';
 import { deleteToolDescription, runToolNames, runToolOf, runToolsPhrase, writesElsewhere, writeToolDescription, wrongToolMessage } from './mcp-run-tools.ts';
 import { buildRenderContext, optionalRunDeps, runRegistryCommand } from './run-registry-command.ts';
@@ -251,7 +251,7 @@ ${await deps.listNote()}
     const result = await runRegistryCommand(runDeps, request);
     if (!result.ok)
       return failText(
-        `${mcpErrorText(result.error.message, result.error.code)}${signInPointer(result.error.code, commandPackage)}`,
+        `${mcpText(result.error.message)}${signInPointer(result.error.code, commandPackage)}`,
         result.error.code,
         result.error.source,
         result.error.retryAfterSeconds
