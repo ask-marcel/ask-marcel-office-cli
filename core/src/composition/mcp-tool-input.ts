@@ -24,12 +24,20 @@ const allowedText = (allowed: ReadonlyArray<string>): string => {
   return ` The arguments are ${quoted(allowed)}.${allowed.includes('params') ? ' An option of the command goes inside `params`.' : ''}`;
 };
 
+// The caller chose the names, so the error gives back only a short part of them.
+const NAME_LENGTH = 60;
+const NAMES_SHOWN = 10;
+
+const cut = (name: string): string => (name.length > NAME_LENGTH ? `${name.slice(0, NAME_LENGTH)}…` : name);
+
 const unknownArguments = (unknown: ReadonlyArray<string>, allowed: ReadonlyArray<string>): string => {
   const byKebab = new Map(allowed.map((name) => [toKebab(name), name]));
   const display = (kebab: string): string => quoted([byKebab.get(kebab) ?? kebab]);
   const one = unknown.length === 1;
-  const suggestions = unknown.map((name) => didYouMean(toKebab(name), [...byKebab.keys()], one ? undefined : `For \`${name}\`, did you mean`, display));
-  return `${quoted(unknown)} ${one ? 'is not an argument' : 'are not arguments'} of this tool, so nothing ran.${suggestions.join('')}${allowedText(allowed)}`;
+  const shown = unknown.slice(0, NAMES_SHOWN).map(cut);
+  const others = unknown.length > shown.length ? ` and ${unknown.length - shown.length} more` : '';
+  const suggestions = shown.map((name) => didYouMean(toKebab(name), [...byKebab.keys()], one ? undefined : `For \`${name}\`, did you mean`, display));
+  return `${quoted(shown)}${others} ${one ? 'is not an argument' : 'are not arguments'} of this tool, so nothing ran.${suggestions.join('')}${allowedText(allowed)}`;
 };
 
 /** The input schema of an MCP tool, which refuses each argument that the shape does not name. */
