@@ -68,6 +68,13 @@ The last line is the footer. It starts with `---`. It gives the cursors
 (`next:`, `delta:`) as a command that you can run, and `count:`. A `·` separates
 the parts.
 
+An answer can lack a part, because Microsoft refused it or a limit cut it. Then
+one line for each such part stands at the end, for example
+`missing: picture chart.png (refused: TooManyRequests)`. In JSON it is the list
+`missing` in `data`, with the whole error. No `missing` line does not promise
+that nothing is cut: a list still has its `next:` cursor, and some commands say
+it in a `note`.
+
 ### JSON (`--output json`)
 
 JSON gives the `{ok, data, nextLink?, deltaLink?, count?}` envelope. Use it with
