@@ -75,17 +75,16 @@ describe.each(ADAPTERS)('a new file over MCP, on %s', (_name, create) => {
 
   it('gets no name when the file with its content is gone', async () => {
     const dir = scratch();
-    const linked = await create().linkNew(join(dir, 'gone.tmp'), join(dir, 'a.md'));
+    const linked = await create().links.linkNew(join(dir, 'gone.tmp'), join(dir, 'a.md'));
     expect(linked.ok ? 'linked' : linked.error.type).toBe('io_failed');
     expect(readdirSync(dir)).toEqual([]);
   });
 
   it('is written in two steps on a disk that has no hard links', async () => {
     const dir = scratch();
-    const noLinks = {
-      ...create(),
-      linkNew: async (): Promise<Result<never, { type: 'io_failed'; message: string }>> => ({ ok: false, error: { type: 'io_failed', message: 'EPERM' } }),
-    };
+    const fs = create();
+    const linkNew: typeof fs.links.linkNew = async () => ({ ok: false, error: { type: 'io_failed', message: 'EPERM' } });
+    const noLinks = { ...fs, links: { ...fs.links, linkNew } };
     expect((await newFilesOnly(noLinks).writeText(join(dir, 'a.md'), 'text')).ok).toBe(true);
     expect((await newFilesOnly(noLinks).writeText(join(dir, 'a.md'), 'other')).ok).toBe(false);
     expect([readdirSync(dir), readFileSync(join(dir, 'a.md'), 'utf8')]).toEqual([['a.md'], 'text']);

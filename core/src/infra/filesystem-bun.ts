@@ -12,8 +12,10 @@ export const createBunFileSystem = (): FileSystem & AtomicFileWrites & FileExist
   writeTextAtomic: async (path, content, mode) => (await import('./filesystem-node.ts')).writeTextAtomic(path, content, mode),
   createExclusive: async (path, content, mode) => (await import('./filesystem-node.ts')).createExclusive(path, content, mode),
   claimNew: async (path) => (await import('./filesystem-node.ts')).claimNew(path),
-  tempBeside: (path) => join(dirname(path), `.${crypto.randomUUID()}.tmp`),
-  linkNew: async (temp, path) => (await import('./filesystem-node.ts')).linkNew(temp, path),
+  links: {
+    tempBeside: (path) => join(dirname(path), `.${crypto.randomUUID()}.tmp`),
+    linkNew: async (temp, path) => (await import('./filesystem-node.ts')).linkNew(temp, path),
+  },
   // Bun.file().exists() says true for a named pipe and throws on a NUL byte, so
   // the existence check delegates to the Node adapter's stat, lazily: both
   // adapters then give one answer for one path.

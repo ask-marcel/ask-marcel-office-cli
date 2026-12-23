@@ -76,12 +76,17 @@ export type AtomicFileWrites = {
   readonly createExclusive: (path: string, content: string, mode: number) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
 };
 
-/** The claim of a new file for the output of a command. Not for the lock of the token cache: that is `createExclusive`. */
-export type NewFileClaims = {
-  /** Makes `path` as an empty file, and its folder. A file, a folder or a link that is there answers `already_exists`. */
-  readonly claimNew: (path: string) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
+/** The way to give a file its name only when its content is there. */
+export type NewFileLinks = {
   /** A new name in the folder of `path`, for a file that `linkNew` then gives its name. */
   readonly tempBeside: (path: string) => string;
   /** Gives the file `temp` the second name `path` in one step. It never replaces what is there, and fails on a disk with no hard links. */
   readonly linkNew: (temp: string, path: string) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
+};
+
+/** The claim of a new file for the output of a command. Not for the lock of the token cache: that is `createExclusive`. */
+export type NewFileClaims = {
+  /** Makes `path` as an empty file, and its folder. A file, a folder or a link that is there answers `already_exists`. */
+  readonly claimNew: (path: string) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
+  readonly links: NewFileLinks;
 };

@@ -18,7 +18,7 @@ import { basename, dirname, join } from 'node:path';
 import { formatError } from '../domain/utilities/format-error.ts';
 import { err, ok } from '../domain/result.ts';
 import type { Stats } from 'node:fs';
-import type { AtomicFileWrites, FileExistence, FileInfo, FileStat, FileSystem, FolderListing, NewFileClaims } from '../use-cases/ports/filesystem.ts';
+import type { AtomicFileWrites, FileExistence, FileInfo, FileStat, FileSystem, FolderListing, NewFileClaims, NewFileLinks } from '../use-cases/ports/filesystem.ts';
 import { renameWithRetry } from './rename-with-retry.ts';
 
 const isNodeError = (e: unknown): e is NodeJS.ErrnoException => e instanceof Error && 'code' in e;
@@ -107,10 +107,10 @@ export const claimNew: NewFileClaims['claimNew'] = async (path) => {
   }
 };
 
-const tempBeside: NewFileClaims['tempBeside'] = (path) => join(dirname(path), `.${crypto.randomUUID()}.tmp`);
+const tempBeside: NewFileLinks['tempBeside'] = (path) => join(dirname(path), `.${crypto.randomUUID()}.tmp`);
 
 // Exported for the Bun adapter, which delegates to it.
-export const linkNew: NewFileClaims['linkNew'] = async (temp, path) => {
+export const linkNew: NewFileLinks['linkNew'] = async (temp, path) => {
   try {
     await link(temp, path);
     return ok(undefined);
@@ -160,8 +160,7 @@ export const listFolder: FolderListing['list'] = async (folder) => {
 
 export const createNodeFileSystem = (): FileSystem & AtomicFileWrites & FileExistence & FileStat & FolderListing & NewFileClaims => ({
   claimNew,
-  tempBeside,
-  linkNew,
+  links: { tempBeside, linkNew },
   writeTextAtomic,
   list: listFolder,
   createExclusive,
