@@ -3,7 +3,7 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadCommand, ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
-import { matchExistingDrafts } from './draft-dedup.ts';
+import { draftsWithUnknownRecipient, matchExistingDrafts } from './draft-dedup.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 
 const schema = z.object({
@@ -19,7 +19,7 @@ const SCAN_PATH = `/me/mailFolders/drafts/messages?$top=${SCAN_LIMIT}&$orderby=l
 
 // The schema of Graph lets each of these fields be null, only the id is always there. One draft with an empty
 // field must not make the whole list unreadable: the caller would then miss the draft that is there.
-const recipientSchema = z.object({ emailAddress: z.object({ address: z.string().nullish() }).nullish() });
+const recipientSchema = z.object({ emailAddress: z.object({ name: z.string().nullish(), address: z.string().nullish() }).nullish() });
 const draftSchema = z.object({
   id: z.string(),
   subject: z.string().nullish(),
@@ -60,10 +60,12 @@ const execute: ReadCommand['execute'] = async (graph, params): Promise<Result<un
 
   const scanned = drafts.data.value ?? [];
   const recipients = parseRecipients(toRecipients);
-  const matches = matchExistingDrafts(scanned, { subject, ...(recipients === undefined ? {} : { recipients }) });
+  const criteria = { subject, ...(recipients === undefined ? {} : { recipients }) };
+  const matches = matchExistingDrafts(scanned, criteria);
+  const recipientUnknown = draftsWithUnknownRecipient(scanned, criteria);
   const conversationIds = [...new Set(matches.flatMap((match) => (typeof match.conversationId === 'string' ? [match.conversationId] : [])))];
 
-  return ok({ matches, conversationIds, scanned: scanned.length, scanLimit: SCAN_LIMIT });
+  return ok({ matches, recipientUnknown, conversationIds, scanned: scanned.length, scanLimit: SCAN_LIMIT });
 };
 
 const meta: ReadCommandMeta = {
@@ -93,7 +95,7 @@ const meta: ReadCommandMeta = {
   example: '{read-bin} find-mail-drafts --subject "Contoso Q3 budget" --to-recipients "kim@example.com"',
   scopesRequired: ['Mail.Read'],
   responseShape:
-    '`{ matches: message[], conversationIds: string[], scanned: number, scanLimit: number }`. `matches` are the drafts whose normalized subject (RE:/FW:/localized prefixes stripped) equals yours, each carrying `{ id, subject, toRecipients, ccRecipients, conversationId, lastModifiedDateTime, webLink }`; pass a match `id` to update-mail-draft to revise it instead of creating a duplicate. `conversationIds` is the de-duplicated union of conversationIds across the matches (a thread can span several). `scanned` is how many drafts were examined and `scanLimit` the cap (50): when `scanned` equals `scanLimit`, older drafts may exist beyond the window.',
+    '`{ matches: message[], recipientUnknown: message[], conversationIds: string[], scanned: number, scanLimit: number }`. `matches` are the drafts whose normalized subject (RE:/FW:/localized prefixes stripped) equals yours, each carrying `{ id, subject, toRecipients, ccRecipients, conversationId, lastModifiedDateTime, webLink }`; pass a match `id` to update-mail-draft to revise it instead of creating a duplicate. `recipientUnknown` are the drafts with the same subject that are no match for `--to-recipients` but have no recipient, or one with no address: each can be the draft you look for, so look at it, or ask, before you create a new one. It is empty without `--to-recipients`. `conversationIds` is the de-duplicated union of conversationIds across the matches (a thread can span several). `scanned` is how many drafts were examined and `scanLimit` the cap (50): when `scanned` equals `scanLimit`, older drafts may exist beyond the window.',
   effect: 'read',
 };
 

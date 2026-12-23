@@ -14,7 +14,8 @@ const REPLY = { id: 'reply', subject: 'RE: Contoso', conversationId: 'conv-1', t
 const search = async (drafts: ReadonlyArray<unknown>, params: Record<string, string>): Promise<unknown> =>
   execute(fakeReadGraph({ get: async () => ok({ value: drafts }) }), params);
 
-const answer = (matches: ReadonlyArray<unknown>, conversationIds: ReadonlyArray<string>, scanned: number): unknown => ok({ matches, conversationIds, scanned, scanLimit: 50 });
+const answer = (matches: ReadonlyArray<unknown>, conversationIds: ReadonlyArray<string>, scanned: number, recipientUnknown: ReadonlyArray<unknown> = []): unknown =>
+  ok({ matches, recipientUnknown, conversationIds, scanned, scanLimit: 50 });
 
 describe('a draft with fields that are null', () => {
   it('does not hide the draft of the thread, whichever of its fields is null', async () => {
@@ -41,12 +42,44 @@ describe('a draft with fields that are null', () => {
     const half = { id: 'half', subject: 'Contoso', toRecipients: [{ emailAddress: null }, { emailAddress: { address: null } }], ccRecipients: [KIM] };
 
     expect(await search([half], { subject: 'Contoso', toRecipients: 'kim@example.com' })).toEqual(answer([half], [], 1));
-    expect(await search([half], { subject: 'Contoso', toRecipients: 'null' })).toEqual(answer([], [], 1));
+    expect(await search([half], { subject: 'Contoso', toRecipients: 'null' })).toEqual(answer([], [], 1, [half]));
   });
 });
 
 describe('a draft with no id', () => {
   it('still makes the list unreadable: nobody can open or change it', async () => {
     expect(await search([{ ...REPLY, id: null }], { subject: 'Contoso' })).toMatchObject({ ok: false, error: { code: 'drafts_list_unreadable' } });
+  });
+});
+
+describe('a draft with the right subject whose recipients nobody can read', () => {
+  const TO_KIM = { subject: 'Contoso', toRecipients: 'kim@example.com' };
+  const of = (fields: Record<string, unknown>): Record<string, unknown> => ({ id: 'odd', subject: 'RE: Contoso', conversationId: 'conv-9', ...fields });
+
+  it('is named apart, never as a match: it can be the draft that the caller looks for', async () => {
+    const noAddress = { emailAddress: { name: 'Kim', address: null } };
+    const unknown = [
+      of({}),
+      of({ toRecipients: [], ccRecipients: null }),
+      of({ toRecipients: [noAddress] }),
+      of({ toRecipients: [{ emailAddress: { address: ' ' } }] }),
+      of({ toRecipients: [{ emailAddress: { address: 'other@example.com' } }], ccRecipients: [noAddress] }),
+    ];
+
+    for (const draft of unknown) expect([draft, await search([draft, REPLY], TO_KIM)]).toEqual([draft, answer([REPLY], ['conv-1'], 2, [draft])]);
+  });
+
+  it('is not named when each recipient is known, when the subject is another one, or when it matches', async () => {
+    const other = of({ toRecipients: [{ emailAddress: { address: 'other@example.com' } }] });
+    const elsewhere = of({ subject: 'Fabrikam', toRecipients: [] });
+    const both = of({ toRecipients: [KIM, { emailAddress: null }] });
+
+    expect(await search([other, elsewhere, both], TO_KIM)).toEqual(answer([both], ['conv-9'], 3));
+  });
+
+  it('is a match when the search names no recipient', async () => {
+    const draft = of({ toRecipients: [] });
+
+    expect(await search([draft], { subject: 'Contoso' })).toEqual(answer([draft], ['conv-9'], 1));
   });
 });
