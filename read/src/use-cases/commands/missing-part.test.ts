@@ -47,7 +47,7 @@ describe('telling a program which part of an answer is missing', () => {
   });
 
   it('the links after the first 25 are given as a count', async () => {
-    const links = (count: number): string => Array.from({ length: count }, (_, at) => `<a href="${linkOf(`f${at}`)}">x</a>`).join(' ');
+    const links = (count: number): string => Array.from({ length: count }, (_, at) => `<a href="${linkOf(String(at))}">x</a>`).join(' ');
     const opens = (): Result<unknown, GraphError> => ok({ id: 'i1', name: 'a.docx', parentReference: { driveId: 'd1' } });
 
     expect(await missingFrom('extract-sharepoint-links-in-mail', MAIL, links(28), opens)).toEqual([{ part: 'link', reason: 'limit', count: 3, read: 25 }]);
