@@ -21,7 +21,7 @@ const COMMENT_START = /^[\s/*#!@<>-]*(?:portions\s+)?$|\/\/|\/\*/i;
 // `COPYRIGHT HOLDERS` and `Copyright Notice` are words of a license.
 const LICENSE_WORD = /^(?:holders?|owners?|notices?|licen[cs]es?|law)\b/i;
 // What can follow the name on its line: the end of the comment, another part, the license.
-const AFTER_NAME = /(?:\*\/|\s[|–-]+\s|;|\ball rights reserved\b|\b(?:released|licensed|distributed)\b|\b(?:MIT|ISC|BSD|Apache)\b).*$/i;
+const AFTER_NAME = /\*\/|\s[|–-]+\s|;|\ball rights reserved\b|\b(?:released|licensed|distributed)\b|\b(?:MIT|ISC|BSD|Apache)\b/i;
 const NOT_A_NAME = /\([^()]{0,80}\)|<[^<>]{0,80}>|https?:\S+|\b\d{4}(?:[\s–-]+present)?\b/gi;
 
 // Words with one space around each: a short name is not found inside a longer word.
@@ -35,7 +35,7 @@ export const holderIn = (line: string): string | undefined => {
   const before = rest.slice(0, rest.length - name.length);
   const isLine = YEAR.test(before) || (COMMENT_START.test(line.slice(0, sign.index)) && /^\p{Lu}/u.test(name) && !LICENSE_WORD.test(name));
   if (!isLine) return undefined;
-  const holder = wordsOf(name.replaceAll(NOT_A_NAME, ' ').replace(AFTER_NAME, '')).trim();
+  const holder = wordsOf(name.replaceAll(NOT_A_NAME, ' ').split(AFTER_NAME, 1).join('')).trim();
   return holder === '' ? undefined : holder;
 };
 
@@ -74,6 +74,7 @@ const selftest = (): number => {
     ['// Copyright 2020 Ada Writer; see LICENSE', 'ada writer'],
     ['// Copyright 2020 Ada Writer. Released under a license', 'ada writer'],
     ['// Copyright 2011 W3C', 'w3c'],
+    ['// Copyright 2020 Ada Writer, All Rights Reserved.\r', 'ada writer'],
     [' * Portions  Copyright Ada Writer', 'ada writer'],
     ['// (c) 2020 Ada Writer -- the tool', 'ada writer'],
     ['// (c) 2020 Ada Writer |MITx', 'ada writer mitx'],
