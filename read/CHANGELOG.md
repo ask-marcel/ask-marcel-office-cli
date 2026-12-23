@@ -26,7 +26,10 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 - One MCP answer could hold a converted file of any size. A text above 1 MB is
   now refused with `text_too_large`, and the error says to use `outputPath`. It is
-  the limit that the base64 answers have. Plain JSON answers have no limit.
+  the limit that the base64 answers have.
+- A JSON answer above 8 MB is refused with `answer_too_large`, because a client
+  closes the connection on a larger message. The error names `select` and `top`
+  when the command has them.
 
 ## 1.0.0
 

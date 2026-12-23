@@ -299,7 +299,8 @@ value is a string, a number or a boolean:
   `--output-dir`. One thing is different: they write only new files. A path that
   exists is refused with `file_exists`, and nothing is written.
 - A converted text above 1 MB is refused with `text_too_large`. Give `outputPath`
-  to write it to a file.
+  to write it to a file. A JSON answer above 8 MB is refused with
+  `answer_too_large`: ask for less, for example with `select` or `top`.
 - The results are text, the same text that the CLI prints, with the `hint:` and
   `source:` lines. A footer `next: ask-marcel-office-read next-page --url '<link>'`
   is the call `run-command { "command": "next-page", "params": { "url": "<link>" } }`.
