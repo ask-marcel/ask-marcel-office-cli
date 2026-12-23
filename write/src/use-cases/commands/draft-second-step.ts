@@ -64,7 +64,7 @@ const ENDS: Readonly<Record<TakenBack, (id: string) => string>> = {
   missing: (id) =>
     `The draft ${id} of this call is not there any more: it can be moved or deleted. This call deleted nothing. Look with \`find-mail-drafts\` before a new try, which can make a second draft.`,
   unchecked: (id) =>
-    `The draft ${id} of this call could not be checked, so it can still be in Drafts, unfinished or complete. A new try would make a second draft. Read it with \`get-mail-message --id ${id}\`, and delete it only when it is unfinished: ${deleteIt(id)}`,
+    `The draft ${id} of this call could not be checked, so it can still be in Drafts, unfinished or complete. A new try would make a second draft. Read it with \`get-mail-message --id ${id}\`, and ask before you delete it. Delete it only when it is unfinished: ${deleteIt(id)}`,
   'not-deleted': (id) => `The draft ${id} of this call is unfinished, and it could not be deleted. A new try would make a second draft, so delete this one first: ${deleteIt(id)}`,
 };
 
