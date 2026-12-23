@@ -17,6 +17,7 @@ import type { TokenInfo, TokenReport, TokenReportError, TokenTierInfo } from '..
 import type { ElevatedFailureReason } from './browser-auth.ts';
 import { REQUEST_TIMEOUT_LABEL, REQUEST_TIMEOUT_MS } from '@ask-marcel/office-core/infra/network-error.ts';
 import type { LockPurpose, TokenCacheLock } from './token-cache-lock.ts';
+import { CLAIM_LIMIT_MS } from './token-lock-removal.ts';
 import { createSystemTokenCacheLock } from './token-cache-lock.ts';
 import type { SecondaryTokenCommands } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 import { neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
@@ -650,9 +651,13 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       return err({ type: 'auth_failed', message: `the token-cache lock could not be taken (${locked.error.message})`, code: CACHE_UNWRITABLE_CODE });
     }
     const waited = Math.round(lockWaitMs / 1000);
+    const { claim, purpose: held } = locked.error;
     return err({
       type: 'auth_failed',
-      message: `Another {auth-bin} process is ${HOLDER_ACTIVITY[locked.error.purpose]}; this call waited ${waited} s for it. Retry once it finishes.`,
+      message:
+        claim === undefined
+          ? `Another {auth-bin} process is ${HOLDER_ACTIVITY[held]}; this call waited ${waited} s for it. Retry once it finishes.`
+          : `The token cache is blocked by the file ${claim}, which a {auth-bin} process left there; this call waited ${waited} s. It stops blocking by itself ${CLAIM_LIMIT_MS / 60_000} minutes after it was made, so retry then. To go on now, stop all {auth-bin} programs and delete that file.`,
       code: SIGN_IN_IN_PROGRESS_CODE,
     });
   };

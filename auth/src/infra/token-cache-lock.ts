@@ -32,10 +32,16 @@ type LockRecord = { readonly owner: string; readonly pid: number; readonly host:
 
 // What one look at a held lock says: take it (`retry`), or who holds it. The
 // looks count how many times in a row the file was unreadable.
-type LockLook = { readonly retry: boolean; readonly purpose: LockPurpose | 'unknown'; readonly unreadableLooks: number };
+type LockLook = { readonly retry: boolean; readonly purpose: LockPurpose | 'unknown'; readonly unreadableLooks: number; readonly claim?: string };
 const LOOKS_FREE: LockLook = { retry: true, purpose: 'unknown', unreadableLooks: 0 };
 
-export type LockError = { readonly type: 'lock_busy'; readonly purpose: LockPurpose | 'unknown' } | { readonly type: 'lock_failed'; readonly message: string };
+// After a removal, `claim` is the file of another process that stopped it.
+const afterRemoval = (claim: string | undefined): LockLook => (claim === undefined ? LOOKS_FREE : { ...LOOKS_FREE, claim });
+
+/** `claim`: the file that stops the removal of a lock that nobody holds any more (token-lock-removal.ts). */
+export type LockError =
+  | { readonly type: 'lock_busy'; readonly purpose: LockPurpose | 'unknown'; readonly claim?: string }
+  | { readonly type: 'lock_failed'; readonly message: string };
 
 export type TokenCacheLockDeps = {
   readonly fs: FileSystem & AtomicFileWrites;
@@ -87,7 +93,7 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
   // Removes the lock only when it still holds what was last seen there, so a
   // waiter never deletes a lock someone else took in between.
   const remove = createLockRemoval(deps);
-  const removeIfStill = async (owner: string | 'unreadable'): Promise<void> =>
+  const removeIfStill = async (owner: string | 'unreadable'): Promise<string | undefined> =>
     remove(owner, async () => {
       const current = await readHolder();
       return owner === 'unreadable' ? current === 'unreadable' : typeof current === 'object' && current.owner === owner;
@@ -100,12 +106,10 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
     if (held === 'gone') return LOOKS_FREE;
     if (held === 'unreadable') {
       if (unreadableLooks + 1 < UNREADABLE_LOOKS) return { retry: false, purpose: 'unknown', unreadableLooks: unreadableLooks + 1 };
-      await removeIfStill('unreadable');
-      return LOOKS_FREE;
+      return afterRemoval(await removeIfStill('unreadable'));
     }
     if (!isStale(held)) return { retry: false, purpose: held.purpose, unreadableLooks: 0 };
-    await removeIfStill(held.owner);
-    return LOOKS_FREE;
+    return afterRemoval(await removeIfStill(held.owner));
   };
 
   const acquire = async (purpose: LockPurpose, waitBudgetMs: number): Promise<Result<string, LockError>> => {
@@ -124,7 +128,9 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
       triedAtOnce = look.retry && !triedAtOnce;
       if (triedAtOnce) continue;
       unreadableLooks = look.unreadableLooks;
-      if (deps.now() - waitingSince >= waitBudgetMs) return err({ type: 'lock_busy', purpose: look.purpose });
+      if (deps.now() - waitingSince >= waitBudgetMs) {
+        return err({ type: 'lock_busy', purpose: look.purpose, ...(look.claim === undefined ? {} : { claim: look.claim }) });
+      }
       await deps.wait(POLL_MS);
     }
   };
