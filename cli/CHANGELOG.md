@@ -12,6 +12,9 @@ The history of 2.8.0 and before is in the
   you gave, and an answer names each file that the call could not remove.
 - Fixed: over MCP, the refusal of a large answer names `outputDir` or `outputPath`,
   not the flag of the command line.
+- Fixed: after a program was killed during a sign-in, two others could use the same
+  sign-in data at once, which could end your sign-in. After the update, restart all
+  programs that use Ask Marcel, also your AI app: an old one still has the fault.
 
 ## 3.1.0 (2026-12-23)
 
