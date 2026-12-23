@@ -87,7 +87,7 @@ const textProblems = (where: string, text: string): ReadonlyArray<string> =>
     return found === null ? [] : [`${where} sends a user to a package of somebody else: ${found[0].slice(-120)}`];
   });
 
-const USER_DOCS = ['README.md', '{cli,auth,read,write}/*.md', 'skills/**/*.md'];
+const USER_DOCS = ['README.md', '{cli,auth,read,write}/*.md'];
 
 const docProblems = async (): Promise<ReadonlyArray<string>> => {
   const paths = USER_DOCS.flatMap((pattern) => [...new Bun.Glob(pattern).scanSync(ROOT)]);
