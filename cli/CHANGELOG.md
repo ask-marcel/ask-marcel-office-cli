@@ -4,6 +4,15 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+- Fixed: two images whose names differ only in capital letters no longer replace
+  each other on macOS and Windows. The second one gets a number.
+- Fixed: over MCP, a program that is killed leaves no empty file under the name
+  you gave, and an answer names each file that the call could not remove.
+- Fixed: over MCP, the refusal of a large answer names `outputDir` or `outputPath`,
+  not the flag of the command line.
+
 ## 3.1.0 (2026-12-23)
 
 This is the first version on npm after 2.8.0, so this section gives all the changes
