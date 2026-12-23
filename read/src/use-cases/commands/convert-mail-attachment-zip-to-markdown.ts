@@ -80,7 +80,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-mail-attachment-zip-to-markdown --message-id 'AAMkAD...' --attachment-id 'AAMkAD...attach1'",
   responseShape:
-    '`{ count, files: [{ path, contentType, size, text }] }` — one entry per file in the archive (sorted by path; non-mojibake names). Convertible files carry `{ contentType, size, text }` (the markdown); unsupported / failed entries carry `{ path, note }`. When the archive has more than 100 entries the response adds `truncated: true` + `totalEntries` and only the first 100 are converted. A non-fileAttachment (itemAttachment / referenceAttachment) or a non-zip payload returns an api_error.',
+    '`{ count, files: [{ path, contentType, size, text }], missing? }` — one entry per file in the archive (sorted by path; non-mojibake names). Convertible files carry `{ contentType, size, text }` (the markdown); unsupported / failed entries carry `{ path, note }`. When the archive has more than 100 entries the response adds `truncated: true` + `totalEntries` and only the first 100 are converted. `missing[]` names what the answer does not hold: `{ part: "file", reason: "not-converted", name, error }` for each entry with a `note`, and `{ part: "file", reason: "limit", count, read }` for the entries after the first 100. A non-fileAttachment (itemAttachment / referenceAttachment) or a non-zip payload returns an api_error.',
   effect: 'read',
   scopesRequired: ['Mail.Read'],
 };

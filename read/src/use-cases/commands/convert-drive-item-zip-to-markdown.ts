@@ -80,7 +80,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-drive-item-zip-to-markdown --drive-id 'b!1234' --item-id '01ABC'",
   responseShape:
-    '`{ count, files: [{ path, contentType, size, text }] }` — one entry per file in the archive (sorted by path). Convertible files carry `{ contentType, size, text }` (the markdown); unsupported / failed entries carry `{ path, note }` instead. When the archive has more than 100 entries the response adds `truncated: true` + `totalEntries` and only the first 100 are converted.',
+    '`{ count, files: [{ path, contentType, size, text }], missing? }` — one entry per file in the archive (sorted by path). Convertible files carry `{ contentType, size, text }` (the markdown); unsupported / failed entries carry `{ path, note }` instead. When the archive has more than 100 entries the response adds `truncated: true` + `totalEntries` and only the first 100 are converted. `missing[]` names what the answer does not hold: `{ part: "file", reason: "not-converted", name, error }` for each entry with a `note`, and `{ part: "file", reason: "limit", count, read }` for the entries after the first 100.',
   effect: 'read',
   scopesRequired: ['Files.Read'],
 };
