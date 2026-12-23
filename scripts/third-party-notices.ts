@@ -18,7 +18,8 @@
  *
  * An author can also copy a file by hand. A copyright line in it whose holder no
  * license text of that library names stops the build (scripts/copyright-lines.ts).
- * COPIED then says from which library the code is.
+ * COPIED then says from which library the code is. When the holder is the one of
+ * the license text in another spelling, SPELLINGS accepts it for that library.
  *
  * A library that npm installs next to the package brings its own license.
  */
@@ -39,6 +40,11 @@ export const PREBUILT: Readonly<Record<string, ReadonlyArray<ReadonlyArray<strin
 const COPIED: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string>>>> = {
   'node_modules/triple-beam': [['winston']],
 };
+
+type Spelling = { readonly holder: string; readonly reason: string };
+
+// A holder that the license text of one library names in another spelling, as the message of the check gives it, and why it is the same one.
+const SPELLINGS: Readonly<Record<string, ReadonlyArray<Spelling>>> = {};
 
 // A helper that rollup or webpack writes in a file.
 const BUNDLER_HELPER = /getDefaultExportFromCjs|__webpack_(?:require|modules)__/;
@@ -139,15 +145,25 @@ export const noticeProblems = (notices: string | undefined, libraries: ReadonlyA
 const bundledFiles = (bundles: ReadonlyArray<string>): ReadonlyArray<string> =>
   sorted(bundles.flatMap((bundle) => [...bundle.matchAll(MODULE_LINE)].map((line) => (line[1] ?? '').replace(/^(?:\.\.\/)+/, ''))));
 
-// Each library with a copyright line whose holder no license text of that library, or of the ones inside it, names.
-export const copiedProblems = async (bundles: ReadonlyArray<string>, copied = COPIED): Promise<ReadonlyArray<string>> => {
+// The holders in the code of a library that neither its own license text nor the ones of the libraries inside it name.
+// A library with no text of its own is a problem of `noticesOf`: any name would be missing.
+const copiedProblem = (folder: string, code: string, own: string, inside: ReadonlyArray<string>, accepted: ReadonlyArray<Spelling>): ReadonlyArray<string> => {
+  const missing = missingHolders(code, [own, ...inside].join('\n')).filter((holder) => !accepted.some((one) => one.holder === holder));
+  if (own === '' || missing.length === 0) return [];
+  return [
+    `${folder} has a copyright line of ${missing.join(' and of ')}, and no license text of it names them. Is it code of another library? Add that library to COPIED. Is it the holder of the license text in another spelling? Add the spelling to SPELLINGS, with the reason (both in scripts/third-party-notices.ts)`,
+  ];
+};
+
+type Lists = { readonly copied?: typeof COPIED; readonly spellings?: typeof SPELLINGS };
+
+export const copiedProblems = async (bundles: ReadonlyArray<string>, { copied = COPIED, spellings = SPELLINGS }: Lists = {}): Promise<ReadonlyArray<string>> => {
   const byFolder = Map.groupBy(bundledFiles(bundles), (file) => folderOf(file)[0] ?? '');
   const problems = await Promise.all(
     [...byFolder].map(async ([folder, files]) => {
       const code = await Promise.all(files.map((file) => Bun.file(join(ROOT, file)).text()));
-      const texts = await Promise.all([folder, ...insideFolders(folder, copied)].map((each) => readText(join(ROOT, each))));
-      const missing = missingHolders(code.join('\n'), texts.join('\n'));
-      return missing.length === 0 ? [] : [`${folder} holds code of ${missing.join(', ')}, and no license text of it names them: add the library that the code is from to COPIED (scripts/third-party-notices.ts)`];
+      const inside = await Promise.all(insideFolders(folder, copied).map((each) => readText(join(ROOT, each))));
+      return copiedProblem(folder, code.join('\n'), await readText(join(ROOT, folder)), inside, spellings[folder] ?? []);
     })
   );
   return problems.flat();
@@ -167,6 +183,13 @@ const selftest = async (): Promise<number> => {
   const prebuilt = (name: string): string => `// ../node_modules/${name}/dist/index.cjs.js\nfunction getDefaultExportFromCjs(x) {}\n`;
   const colorspace = libraryFolders([prebuilt('@so-ric/colorspace')]);
   const inside = await readLibraries(colorspace);
+  const copiedFile = '// ../node_modules/triple-beam/config/npm.js\n';
+  const absent = copiedProblems([copiedFile], { copied: { 'node_modules/triple-beam': [['not-installed']] } }).then(
+    () => '',
+    (error: unknown) => String(error)
+  );
+  const spellings: typeof SPELLINGS = { 'node_modules/one': [{ holder: 'contoso inc', reason: 'the license text leaves out the legal form' }] };
+  const holderProblem = (folder: string, own: string): ReadonlyArray<string> => copiedProblem(folder, '// Copyright 2020 Contoso, Inc.', own, [], spellings[folder] ?? []);
   const cases: ReadonlyArray<readonly [string, boolean]> = [
     ['a bundle names each library folder one time', JSON.stringify(bundledFolders([bundle, bundle])) === JSON.stringify(['node_modules/one', 'node_modules/one/node_modules/@x/two'])],
     ['the notices of the libraries have no problem', noticeProblems(noticesOf([one, two]), [one, two]).length === 0],
@@ -181,9 +204,17 @@ const selftest = async (): Promise<number> => {
     ),
     ['a pre-built file that is not known is a problem', unknownPrebuilt([`${prebuilt('one')}// ../node_modules/two/a.js\n`]).join(' ') === 'node_modules/one'],
     ['a pre-built file that is known is no problem', unknownPrebuilt([prebuilt('@so-ric/colorspace')]).length === 0],
-    ['a copied file whose library is in COPIED is no problem', (await copiedProblems(['// ../node_modules/triple-beam/config/npm.js\n'])).length === 0],
-    ['a library that names all its holders is no problem', (await copiedProblems(['// ../../node_modules/winston/lib/winston.js\n', '// src/main.ts\n'], {})).length === 0],
-    ['a copied file that names somebody else is a problem', (await copiedProblems(['// ../node_modules/triple-beam/config/npm.js\n'], {}))[0]?.startsWith('node_modules/triple-beam holds code of ') === true],
+    ['a copied file whose library is in COPIED is no problem', (await copiedProblems([copiedFile])).length === 0],
+    ['a library that names all its holders is no problem', (await copiedProblems(['// ../../node_modules/winston/lib/winston.js\n', '// src/main.ts\n'], { copied: {} })).length === 0],
+    ['a copied file that names somebody else is a problem', (await copiedProblems([copiedFile], { copied: {} })).join('').startsWith('node_modules/triple-beam has a copyright line of ')],
+    ['a library of COPIED that is not installed is named', (await absent).includes('not-installed is in PREBUILT or COPIED')],
+    ['another holder is a problem, with both ways out', holderProblem('one', 'Contoso').length === 1 && ['contoso inc', 'COPIED', 'SPELLINGS'].every((word) => holderProblem('one', 'Contoso')[0]?.includes(word))],
+    ['each holder is named', copiedProblem('one', '// (c) 2020 Contoso\n// (c) 2021 Fabrikam', 'text', [], []).join('').includes('of contoso and of fabrikam,')],
+    ['an accepted spelling is no problem for its library', holderProblem('node_modules/one', 'Contoso').length === 0],
+    ['an accepted spelling is a problem for another library', holderProblem('node_modules/two', 'Contoso').length === 1],
+    ['another holder is a problem next to an accepted spelling', copiedProblem('one', '// (c) 2020 Fabrikam', 'Contoso', [], spellings['node_modules/one'] ?? []).length === 1],
+    ['a text of a library inside it counts', copiedProblem('one', '// (c) 2020 Fabrikam', 'Contoso', ['Fabrikam'], []).length === 0],
+    ['a library with no license text is left to the check of the texts', holderProblem('one', '').length === 0],
     ['the build stops at a library with no license text', throws([one, { ...two, text: '' }])],
   ];
   const failed = cases.filter(([, ok]) => !ok);
