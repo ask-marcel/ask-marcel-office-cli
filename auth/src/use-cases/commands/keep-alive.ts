@@ -1,7 +1,7 @@
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AuthError, KeepAlive, SessionEnd, SilentRequest, SilentTry } from '../ports/auth-session.ts';
-import { SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE } from '../ports/auth-session.ts';
+import { NOBODY_SIGNED_IN_MESSAGE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE } from '../ports/auth-session.ts';
 import type { TokenReport } from '../ports/token-report.ts';
 import type { SessionReport } from './session-report.ts';
 import { sessionReport } from './session-report.ts';
@@ -23,7 +23,6 @@ const PAUSE_NOT_RENEWED_SECONDS = 15 * 60;
 const LONGEST_PAUSE_NOT_RENEWED_SECONDS = 60 * 60;
 
 const NOT_AUTHENTICATED_CODE = 'not_authenticated';
-const NO_SIGN_IN = 'Nobody is signed in on this computer, and the first sign-in needs a person. Run `{auth-bin} login` in a terminal.';
 // `--renew`, because a plain `login` opens no window while the session is good.
 const PAUSED_NEEDS_PERSON =
   'Microsoft asked for your password or your second factor at the last try, so no new window opened. Run `{auth-bin} login --renew` in a terminal and complete the sign-in.';
@@ -88,9 +87,15 @@ const renewSession = async (source: KeepAliveSource, keepAlive: KeepAlive, sessi
   return report(true, after.ok ? after.value.session : undefined);
 };
 
+// A logout can come while this process waits for its turn. Then no sign-in works any more.
+const failureNow = async (source: KeepAliveSource, error: AuthError, works: boolean): Promise<Result<never, AuthError>> => {
+  const now = await source.getTokenInfo();
+  return now.ok ? err(withTimeLeft(error, works, now.value.session)) : failed(SIGN_IN_NEEDS_PERSON_CODE, NOBODY_SIGNED_IN_MESSAGE);
+};
+
 const execute = async (source: KeepAliveSource): Promise<Result<KeepAliveReport, AuthError>> => {
   const { keepAlive } = source;
-  if (keepAlive === undefined) return failed(SIGN_IN_NEEDS_PERSON_CODE, NO_SIGN_IN);
+  if (keepAlive === undefined) return failed(SIGN_IN_NEEDS_PERSON_CODE, NOBODY_SIGNED_IN_MESSAGE);
 
   // Asks Entra when the basic token is old: only a refused refresh token shows
   // a session that a policy of the organization ended early.
@@ -99,11 +104,11 @@ const execute = async (source: KeepAliveSource): Promise<Result<KeepAliveReport,
   // Read after the wait for the basic token: another process can have renewed the
   // session meanwhile, and the old end would open a second window.
   const info = await source.getTokenInfo();
-  if (!info.ok) return failed(SIGN_IN_NEEDS_PERSON_CODE, NO_SIGN_IN);
+  if (!info.ok) return failed(SIGN_IN_NEEDS_PERSON_CODE, NOBODY_SIGNED_IN_MESSAGE);
   const { session, refreshTokenCached } = info.value;
   if (refreshTokenCached && isFarFromEnd(session) && !wasRefused(basic)) return basic.ok ? report(false, session) : err(withTimeLeft(basic.error, true, session));
   const renewed = await renewSession(source, keepAlive, session);
-  return renewed.ok ? renewed : err(withTimeLeft(renewed.error, basic.ok, session));
+  return renewed.ok ? renewed : failureNow(source, renewed.error, basic.ok);
 };
 
 export { execute, isAskedFor };

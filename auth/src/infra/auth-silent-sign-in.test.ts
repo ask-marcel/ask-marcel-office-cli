@@ -227,6 +227,23 @@ describe('two processes that renew at the same time', () => {
     expect(browser.captures).toEqual([]);
   });
 
+  it('says that nobody is signed in after a logout, also with a cache of an older version', async () => {
+    const fs = cacheOf({ signed_in_at: undefined });
+    const browser = browserThatGives(signedIn('new'));
+    const lock: TokenCacheLock = { withLock: async (_purpose, _budget, task) => (await fs.deleteIfExists(CACHE_PATH), ok(await task())) };
+    const result = await keepAliveOf({ browser, fs, lock }).signInSilently({ ...noPause, judged: undefined });
+    expect(result).toMatchObject({ ok: false, error: { code: 'sign_in_needs_person', message: expect.stringContaining('Nobody is signed in') } });
+    expect(browser.captures).toEqual([]);
+  });
+
+  it('the second one opens its window when the other sign-in left no time of its start', async () => {
+    const fs = cacheOf();
+    const browser = browserThatGives(signedIn('new'));
+    const other = after(() => fs.seed(CACHE_PATH, JSON.stringify({ access_token: graphToken(), expires_on: now() + 3600, refresh_token: '' })));
+    expect(await keepAliveOf({ browser, fs, lock: other }).signInSilently(noPause)).toEqual({ ok: true, value: undefined });
+    expect(browser.captures).toHaveLength(1);
+  });
+
   it.each([
     [true, 'sign_in_needs_person'],
     [false, 'sign_in_not_renewed'],
@@ -344,6 +361,23 @@ describe('the look at the session before a silent sign-in', () => {
     const fetchFn: FetchFn = async (url, init) => (asked.push([url, init]), new Response(DISCOVERY));
     expect(await keepAliveOf({ fetchFn }).canReachMicrosoft()).toBe(true);
     expect(asked).toEqual([['https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration', { signal: expect.any(AbortSignal) }]]);
+  });
+
+  it('waits 10 s at most for that page', async () => {
+    const limits: number[] = [];
+    const realTimeout = AbortSignal.timeout;
+    AbortSignal.timeout = (ms) => (limits.push(ms), realTimeout.call(AbortSignal, 1));
+    // It never answers, and ends only when its limit stops it.
+    const silentPage: FetchFn = async (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('stopped by the limit')));
+      });
+    try {
+      expect(await keepAliveOf({ fetchFn: silentPage }).canReachMicrosoft()).toBe(false);
+    } finally {
+      AbortSignal.timeout = realTimeout;
+    }
+    expect(limits).toEqual([10_000]);
   });
 
   it.each([
