@@ -52,9 +52,9 @@ const sharePointLink = (url: URL, raw: string): Result<RecordingLink, GraphError
 const recapLink = (recap: URL): Result<RecordingLink, GraphError> => {
   const file = recap.searchParams.get(RECAP_QUERY.file);
   if (file !== null) return URL.canParse(file) && isSharePoint(new URL(file)) ? sharePointLink(new URL(file), file) : namesNoFile();
-  const driveId = recap.searchParams.get(RECAP_QUERY.drive);
-  const itemId = recap.searchParams.get(RECAP_QUERY.item);
-  return driveId !== null && itemId !== null ? ok({ kind: 'ids', driveId, itemId }) : namesNoFile();
+  const driveId = recap.searchParams.get(RECAP_QUERY.drive) ?? '';
+  const itemId = recap.searchParams.get(RECAP_QUERY.item) ?? '';
+  return driveId !== '' && itemId !== '' ? ok({ kind: 'ids', driveId, itemId }) : namesNoFile();
 };
 
 const parseRecordingLink = (raw: string): Result<RecordingLink, GraphError> => {

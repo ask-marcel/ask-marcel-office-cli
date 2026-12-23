@@ -74,7 +74,22 @@ const explained = (error: GraphError): GraphError => {
   return error;
 };
 
-const rawContent = (text: string, format: RawFormat, note: string | undefined): Record<string, unknown> => ({
+// A link with `tempauth` in it opens a file with no sign-in. The content of a
+// transcript should have none, but vtt and json are the text of SharePoint as it
+// is, so a text that holds one is refused whole, and not cut.
+const SECRET_LINK = /tempauth(?:=|%3d|\\u003d)/i;
+
+const withNoSecret = (content: { readonly text: string }): Result<unknown, GraphError> =>
+  SECRET_LINK.test(content.text)
+    ? err({
+        type: 'api_error',
+        status: 502,
+        code: 'transcript_holds_a_secret',
+        message: 'The transcript holds a download link with a secret in it, so it is not given. Read the transcript in the Teams recap.',
+      })
+    : ok(content);
+
+const rawContent = (text: string, format: RawFormat, note: string | undefined): { readonly text: string } & Record<string, unknown> => ({
   contentType: CONTENT_TYPE[format],
   size: new TextEncoder().encode(text).byteLength,
   text,
@@ -85,12 +100,12 @@ const download = async (read: SharePointReader, recording: Recording, { id, note
   const content = `${transcriptsPath(recording)}/${encodeURIComponent(id)}/streamContent` as const;
   if (format === 'vtt' || format === 'json') {
     const raw = await read(recording.host, `${content}?format=${format}`, 'text');
-    return raw.ok ? ok(rawContent(String(raw.value), format, note)) : err(explained(raw.error));
+    return raw.ok ? withNoSecret(rawContent(String(raw.value), format, note)) : err(explained(raw.error));
   }
   const entries = await read(recording.host, `${content}?format=json`, 'json');
   if (!entries.ok) return err(explained(entries.error));
   const markdown = transcriptMarkdown(entries.value);
-  return markdown.ok ? ok(markdownEnvelope(markdown.value.text, [...(note === undefined ? [] : [note]), ...markdown.value.notes])) : markdown;
+  return markdown.ok ? withNoSecret(markdownEnvelope(markdown.value.text, [...(note === undefined ? [] : [note]), ...markdown.value.notes])) : markdown;
 };
 
 const transcriptOf = async (read: SharePointReader, recording: Recording, { format, language }: Params): Promise<Result<unknown, GraphError>> => {

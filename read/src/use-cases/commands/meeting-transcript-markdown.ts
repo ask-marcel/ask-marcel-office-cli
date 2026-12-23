@@ -48,6 +48,12 @@ const oneLine = (value: unknown): string => (typeof value === 'string' ? value.r
 
 const escapedName = (name: string): string => name.replaceAll(/[\\*_`~&[\]<>]/g, String.raw`\$&`);
 
+// The invisible characters that turn the direction of a text: with one of them, a
+// name can show the letters of another name.
+const DIRECTION_MARKS = /[\u202A-\u202E\u2066-\u2069]/g;
+
+const speakerOf = (value: unknown): string => escapedName(oneLine(typeof value === 'string' ? value.replaceAll(DIRECTION_MARKS, '') : '')) || UNKNOWN_SPEAKER;
+
 // Only what opens a link, an image or HTML, so that the words stay easy to read.
 const escapedWords = (words: string): string => words.replaceAll(/[\\[<]/g, String.raw`\$&`);
 
@@ -56,7 +62,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const entryOf = (raw: unknown): ReadonlyArray<Entry> => {
   if (!isRecord(raw)) return [];
   const text = oneLine(raw['text']);
-  return text === '' ? [] : [{ speaker: escapedName(oneLine(raw['speakerDisplayName'])) || UNKNOWN_SPEAKER, seconds: secondsOf(raw['startOffset']), text: escapedWords(text) }];
+  return text === '' ? [] : [{ speaker: speakerOf(raw['speakerDisplayName']), seconds: secondsOf(raw['startOffset']), text: escapedWords(text) }];
 };
 
 // In the order they were said. When one time is not readable, the order of the answer stands.
