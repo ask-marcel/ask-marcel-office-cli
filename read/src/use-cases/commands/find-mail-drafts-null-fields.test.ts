@@ -31,6 +31,12 @@ describe('a draft with fields that are null', () => {
     expect(found).toStrictEqual(answer([loose, REPLY], ['conv-1'], 2));
   });
 
+  it('is the draft of a thread with an empty subject when its subject is null', async () => {
+    const nameless = { id: 'nameless', subject: null };
+
+    expect(await search([nameless, REPLY], { subject: 'RE:' })).toEqual(answer([nameless], [], 2));
+  });
+
   it('is found by a recipient beside one with no address', async () => {
     const half = { id: 'half', subject: 'Contoso', toRecipients: [{ emailAddress: null }, { emailAddress: { address: null } }], ccRecipients: [KIM] };
 
