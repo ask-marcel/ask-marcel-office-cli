@@ -51,6 +51,7 @@
     "coverage": "bun run ../scripts/check-coverage.ts --preload ../scripts/coverage-preload-tiers.ts",
     "mutate": "stryker run",
     "mutate:changed": "bash ../scripts/mutate-changed.sh",
+    "mutate:sweep": "bash ../scripts/mutate-sweep.sh",
     "mutate:staged": "bash ../scripts/mutate-staged.sh",
     "docs:gen": "bun run ../scripts/gen-docs.ts --package src/composition/single-package.ts --commands-doc COMMANDS.md",
     "check:docs": "bun run ../scripts/gen-docs.ts --package src/composition/single-package.ts --check --commands-doc COMMANDS.md --manifest dist/commands.json && bun run ../scripts/check-doc-numbers.ts --package src/composition/single-package.ts --readme README.md --usage USAGE.md --commands-doc COMMANDS.md --manifest dist/commands.json",
