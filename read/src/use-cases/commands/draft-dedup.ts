@@ -18,12 +18,12 @@ const normalizeThreadSubject = (subject: string): string => {
   return withoutPrefix.replace(/\s+/g, ' ').trim().toLowerCase();
 };
 
-type DraftRecipient = { readonly emailAddress?: { readonly address?: string } };
+type DraftRecipient = { readonly emailAddress?: { readonly address?: string | null } | null };
 
 type DraftForMatch = {
-  readonly subject?: string;
-  readonly toRecipients?: ReadonlyArray<DraftRecipient>;
-  readonly ccRecipients?: ReadonlyArray<DraftRecipient>;
+  readonly subject?: string | null;
+  readonly toRecipients?: ReadonlyArray<DraftRecipient> | null;
+  readonly ccRecipients?: ReadonlyArray<DraftRecipient> | null;
 };
 
 type DraftMatchCriteria = {
@@ -34,7 +34,7 @@ type DraftMatchCriteria = {
 const draftAddresses = (draft: DraftForMatch): ReadonlyArray<string> =>
   [...(draft.toRecipients ?? []), ...(draft.ccRecipients ?? [])].flatMap((recipient) => {
     const address = recipient.emailAddress?.address;
-    return address === undefined ? [] : [address.toLowerCase()];
+    return typeof address === 'string' ? [address.toLowerCase()] : [];
   });
 
 const shareRecipient = (draft: DraftForMatch, wanted: ReadonlyArray<string>): boolean => {
