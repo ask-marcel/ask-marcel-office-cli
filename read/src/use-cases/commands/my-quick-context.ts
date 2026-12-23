@@ -3,6 +3,8 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { ReadCommand, ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
+import { missingField, missingValue } from './missing-part.ts';
+import type { MissingPart } from './missing-part.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 
 const schema = z.object({}).strict();
@@ -27,6 +29,10 @@ const mailboxFields = (mailbox: Mailbox | undefined): Record<string, unknown> =>
       ? { start: mailbox.workingHours.startTime, end: mailbox.workingHours.endTime, timeZone: mailbox.workingHours.timeZone?.name }
       : undefined,
 });
+
+// Each field that a refused read leaves empty. A read that came with nothing in it (no plan, no team) is not missing.
+const refusedFields = (reads: ReadonlyArray<readonly [Result<unknown, GraphError>, ReadonlyArray<string>]>): ReadonlyArray<MissingPart> =>
+  reads.flatMap(([read, fields]) => (read.ok ? [] : fields.map((field) => missingValue(field, read.error))));
 
 // partial-result mode. The previous all-or-nothing
 // failure (any single Graph call failing aborts the whole command) made
@@ -87,6 +93,18 @@ const execute: ReadCommand['execute'] = async (graph, params) => {
     firstJoinedTeamId: firstId(teams),
     recentDriveItemId: firstId(recent),
     ...mailboxFields(mailbox),
+    ...missingField(
+      refusedFields([
+        [driveRes, ['primaryDriveId']],
+        [inboxRes, ['inboxId']],
+        [calendarRes, ['primaryCalendarId']],
+        [plannerRes, ['primaryPlannerPlanId']],
+        [notebooksRes, ['defaultNotebookId']],
+        [teamsRes, ['firstJoinedTeamId']],
+        [recentRes, ['recentDriveItemId']],
+        [mailboxRes, ['tenantTimeZone', 'tenantLocale', 'tenantWorkingHours']],
+      ])
+    ),
   });
 };
 
@@ -101,7 +119,7 @@ const meta: ReadCommandMeta = {
   options: [],
   example: '{read-bin} my-quick-context',
   responseShape:
-    '`{ user: { id, displayName, userPrincipalName, mail, jobTitle? }, primaryDriveId?, inboxId?, primaryCalendarId?, primaryPlannerPlanId?, defaultNotebookId?, firstJoinedTeamId?, recentDriveItemId?, tenantTimeZone?, tenantLocale?, tenantWorkingHours?: { start, end, timeZone? } }` — every field except `user.id` is optional and absent when its source call failed. `user.jobTitle` is the user\'s role string from Azure AD (e.g. "Engineering Manager"). `tenantTimeZone` is the Outlook timezone string (e.g. "Romance Standard Time", "Pacific Standard Time"); `tenantLocale` is the IETF tag (e.g. "en-US"). For Microsoft To Do lists, call `list-todo-task-lists` separately — they were dropped from this command\'s fan-out to keep the envelope LLM-tractable.',
+    '`{ user: { id, displayName, userPrincipalName, mail, jobTitle? }, primaryDriveId?, inboxId?, primaryCalendarId?, primaryPlannerPlanId?, defaultNotebookId?, firstJoinedTeamId?, recentDriveItemId?, tenantTimeZone?, tenantLocale?, tenantWorkingHours?: { start, end, timeZone? }, missing? }` — every field except `user.id` is optional and absent when its source call failed; `missing[]` then names it, as `{ part: "value", reason: "refused", name, error }`, so an absent field that is not in `missing[]` means that there is none. `user.jobTitle` is the user\'s role string from Azure AD (e.g. "Engineering Manager"). `tenantTimeZone` is the Outlook timezone string (e.g. "Romance Standard Time", "Pacific Standard Time"); `tenantLocale` is the IETF tag (e.g. "en-US"). For Microsoft To Do lists, call `list-todo-task-lists` separately — they were dropped from this command\'s fan-out to keep the envelope LLM-tractable.',
   effect: 'read',
   scopesRequired: ['User.Read', 'Files.Read', 'Mail.Read', 'Tasks.Read', 'Calendars.Read', 'Notes.Read', 'Team.ReadBasic.All'],
 };
