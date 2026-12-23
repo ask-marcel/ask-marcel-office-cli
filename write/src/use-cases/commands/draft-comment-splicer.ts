@@ -41,6 +41,19 @@ const escapeTextAsHtml = (text: string): string =>
     .replaceAll("'", '&#39;')
     .replaceAll(/\r\n|\n/g, '<br>');
 
+/**
+ * The body of a new plain-text draft as an HTML document, for an HTML comment
+ * above it. The comment keeps its formatting this way; as text it would lose it.
+ * Each character of the quoted text stays: markup in it shows as characters, and
+ * the spaces that HTML would drop become fixed ones (a tab becomes four). The
+ * marker around the quote is one that `findQuoteBoundary` knows, so a later
+ * `update-mail-draft --comment` finds the quote and keeps it.
+ */
+const plainTextBodyAsHtml = (text: string): string => {
+  const quote = escapeTextAsHtml(text.replaceAll('\t', '    ')).replaceAll(/ (?= )|(?<=^|<br>) /g, '&nbsp;');
+  return text.trim() === '' ? '<html><body></body></html>' : `<html><body><div id="divRplyFwdMsg">${quote}</div></body></html>`;
+};
+
 /** Index just past the `<body>` open tag, or 0 for a fragment that has none. */
 const findBodyInsertStart = (html: string): number => {
   const match = BODY_OPEN_TAG.exec(html);
@@ -105,6 +118,7 @@ export {
   escapeTextAsHtml,
   findBodyInsertStart,
   insertCommentAboveQuote,
+  plainTextBodyAsHtml,
   replaceCommentAboveQuote,
   replacePlainTextCommentAboveQuote,
 };
