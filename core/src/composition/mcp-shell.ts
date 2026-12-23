@@ -43,6 +43,7 @@ import type { LocalFileReader } from '../use-cases/commands/read-local-file.ts';
 import type { RunRecorder } from '../use-cases/commands/record-run.ts';
 import { resolveDateZone } from './date-zone.ts';
 import { unknownCommandMessage } from '../use-cases/commands/unknown-command.ts';
+import { toolInput } from './mcp-tool-input.ts';
 import type { RunTool } from './mcp-run-tools.ts';
 import { deleteToolDescription, runToolNames, runToolOf, runToolsPhrase, writesElsewhere, writeToolDescription, wrongToolMessage } from './mcp-run-tools.ts';
 import { buildRenderContext, optionalRunDeps, runRegistryCommand } from './run-registry-command.ts';
@@ -146,9 +147,9 @@ ${await deps.listNote()}
     {
       title: 'List commands',
       description: `Discover what this Microsoft 365 CLI can do. Returns the terse manifest — {name, summary, category} per command — for all ${readCommandNames.length + toolNames.writes.length} commands, or one category. START HERE, then use get-command-docs on the command you picked to learn its params. Categories: ${CATEGORY_LIST}.`,
-      inputSchema: {
+      inputSchema: toolInput({
         category: z.string().optional().describe(`Filter to one category (${CATEGORY_LIST}). Omit for every command — larger, but one round-trip.`),
-      },
+      }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     async ({ category }): Promise<CallToolResult> => {
@@ -166,9 +167,9 @@ ${await deps.listNote()}
     {
       title: 'Get command docs',
       description: `Full Markdown docs for ONE command: every option, its Graph endpoint, an example, and the response shape. Call this after list-commands and before ${runTools} — it tells you exactly which params to pass. Also covers the lifecycle commands (${lifecycleNames}).`,
-      inputSchema: {
+      inputSchema: toolInput({
         command: z.string().describe(`Command name, e.g. \`${commandPackage.exampleCommand}\`.`),
-      },
+      }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     async ({ command }): Promise<CallToolResult> => {
@@ -248,7 +249,7 @@ ${await deps.listNote()}
       {
         title: 'Run a read command',
         description: `Run any of the ${readCommandNames.length} READ commands (mail, files, calendar, chats, search, document conversion). Cannot write: ${writesElsewhere(toolNames, otherServer('write'))}. Call get-command-docs first to learn the params.`,
-        inputSchema: runToolInput,
+        inputSchema: toolInput(runToolInput),
         annotations: { readOnlyHint: true },
       },
       async ({ command, params, outputPath, outputDir }): Promise<CallToolResult> => runResolved(command, params, outputPath, outputDir, 'run-command', false)
@@ -258,7 +259,7 @@ ${await deps.listNote()}
   // A write tool, registered only when the package has a command for it.
   const writeTool = (tool: RunTool, title: string, description: string, destructive: boolean): void => {
     if (toolNames[tool].length === 0) return;
-    server.registerTool(tool, { title, description, inputSchema: writeToolInput, annotations: { readOnlyHint: false, destructiveHint: destructive } }, async (input) =>
+    server.registerTool(tool, { title, description, inputSchema: toolInput(writeToolInput), annotations: { readOnlyHint: false, destructiveHint: destructive } }, async (input) =>
       runResolved(input.command, input.params, input.outputPath, input.outputDir, tool, input.dryRun === true)
     );
   };

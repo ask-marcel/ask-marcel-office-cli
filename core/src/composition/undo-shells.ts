@@ -15,6 +15,7 @@ import type { RunRecorder } from '../use-cases/commands/record-run.ts';
 import type { UndoHandlers } from '../use-cases/commands/undo-run.ts';
 import { undoRun } from '../use-cases/commands/undo-run.ts';
 import type { CliOutput } from './cli-shell.ts';
+import { toolInput } from './mcp-tool-input.ts';
 
 /** What the undo needs: the run journal and its clock, the write graph, and the undo handler of each kind. */
 export type UndoShellDeps = { readonly runs: RunRecorder; readonly graph: WriteGraph; readonly handlers: UndoHandlers };
@@ -50,7 +51,7 @@ const toolAnswer = (result: Awaited<ReturnType<typeof undoRun>>): CallToolResult
 
 /** Registers the MCP tools `undo` (read-only) and `undo-apply` (destructive). */
 export const addUndoTools = (server: McpServer, deps: UndoShellDeps): void => {
-  const inputSchema = { runId: z.string().describe(RUN_ID_HELP) };
+  const inputSchema = toolInput({ runId: z.string().describe(RUN_ID_HELP) });
   server.registerTool(
     'undo',
     {
