@@ -61,7 +61,7 @@ export const bundledFolders = (bundles: ReadonlyArray<string>): ReadonlyArray<st
 const resolveFrom = (from: string, name: string): string => {
   const own = join(from, 'node_modules', name);
   if (existsSync(join(ROOT, own))) return own;
-  if (from === '.') throw new Error(`third-party-notices: ${name} is in a pre-built file, and it is not installed`);
+  if (from === '.') throw new Error(`third-party-notices: ${name} is in PREBUILT or COPIED, as code inside a file of another library, and it is not installed`);
   return resolveFrom(dirname(from), name);
 };
 
