@@ -1,6 +1,6 @@
 {
   "name": "@ask-marcel/office-auth",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Microsoft 365 sign-in for the ask-marcel-office packages: browser sign-in, token cache, silent refresh and the token helper.",
   "license": "MIT",
   "author": "Vincent Delacourt <vincent.delacourt@adama-development.com>",

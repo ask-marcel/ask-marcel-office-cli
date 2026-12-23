@@ -4,7 +4,7 @@ All notable changes to `@ask-marcel/office-write` are documented here. The histo
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
-## Unreleased
+## 1.2.0
 
 ### Fixed: a reply or a forward left an empty draft after an error
 
