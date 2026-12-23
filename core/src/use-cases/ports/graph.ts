@@ -142,6 +142,9 @@ type WriteOptions = { readonly ifMatch?: string };
  */
 type PatchOptions = WriteOptions & { readonly api?: 'beta'; readonly representation?: boolean };
 
+/** `onAccepted` is called when Graph has accepted the action: a failure after that does not mean that nothing was made. */
+type LongActionOptions = { readonly onAccepted?: () => void };
+
 type WriteGraph = {
   get: (path: string, extraHeaders?: Record<string, string>) => Promise<Result<unknown, GraphError>>;
   getBinary: (path: string) => Promise<Result<unknown, GraphError>>;
@@ -153,7 +156,7 @@ type WriteGraph = {
    * action completes (the answer of the monitor, with its `resourceId`), fails,
    * or passes the deadline (`long_action_still_running`).
    */
-  postAndWait: (path: string, body: unknown) => Promise<Result<unknown, GraphError>>;
+  postAndWait: (path: string, body: unknown, options?: LongActionOptions) => Promise<Result<unknown, GraphError>>;
   patch: (path: string, body: unknown, options?: PatchOptions) => Promise<Result<unknown, GraphError>>;
   /**
    * Upload bytes to a drive item. `basePath` is the bare driveItem
@@ -173,4 +176,4 @@ type WriteGraph = {
   uploadAttachment: (target: AttachmentTarget, file: AttachmentFile) => Promise<Result<UploadedAttachment, GraphError>>;
 };
 
-export type { PatchOptions, ReadGraph, WriteGraph, WriteOptions };
+export type { LongActionOptions, PatchOptions, ReadGraph, WriteGraph, WriteOptions };
