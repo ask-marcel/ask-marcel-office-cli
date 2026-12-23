@@ -7,6 +7,7 @@ import type { ChannelMessage } from './channel-message-html.ts';
 import { fetchHostedImages, hostedImageSources } from './channel-message-images.ts';
 import { renderThread } from './channel-message-markdown.ts';
 import { markdownEnvelope, relativeGraphPath } from './channel-message-page.ts';
+import type { MissingPart } from './missing-part.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 import { channelScopeOf, rewriteChannelScopedError } from './team-channel-errors.ts';
@@ -23,11 +24,7 @@ const schema = z.object({
 const REPLIES_PAGE = 50;
 const MAX_REPLY_PAGES = 10;
 
-// Why replies are missing from the thread, and how many it holds all the same. A field and not only a
-// sentence in the note: a program must not take a post without its replies for the whole post.
-type MissingReplies = { readonly reason: 'refused'; readonly rendered: number; readonly error: GraphError } | { readonly reason: 'page_limit'; readonly rendered: number };
-
-type RepliesRead = { readonly replies: ReadonlyArray<ChannelMessage>; readonly notes: ReadonlyArray<string>; readonly missing?: MissingReplies };
+type RepliesRead = { readonly replies: ReadonlyArray<ChannelMessage>; readonly notes: ReadonlyArray<string>; readonly missing: ReadonlyArray<MissingPart> };
 
 // Replies come fifty a page (Graph's cap); a thread longer than ten pages is
 // cut with a note rather than walked forever. A failed page leaves the post
@@ -41,19 +38,19 @@ const readReplies = async (graph: ReadGraph, messagePath: string): Promise<Repli
     const rendered = replies.length;
     if (pages === MAX_REPLY_PAGES) {
       const notes = [`replies truncated after ${MAX_REPLY_PAGES} pages (${rendered} replies rendered); the thread has more`];
-      return { replies, notes, missing: { reason: 'page_limit', rendered } };
+      return { replies, notes, missing: [{ part: 'replies', reason: 'limit', read: rendered }] };
     }
     const page = await graph.get(path);
     if (!page.ok) {
       const notes = [`replies fetch failed (${page.error.type}: ${page.error.message}); the post is rendered without its replies`];
-      return { replies, notes, missing: { reason: 'refused', rendered, error: page.error } };
+      return { replies, notes, missing: [{ part: 'replies', reason: 'refused', read: rendered, error: page.error }] };
     }
     pages += 1;
     const body = page.value as { readonly value?: ReadonlyArray<ChannelMessage>; readonly '@odata.nextLink'?: string };
     replies.push(...(body.value ?? []));
     path = relativeGraphPath(body['@odata.nextLink']);
   }
-  return { replies, notes: [] };
+  return { replies, notes: [], missing: [] };
 };
 
 const createExecute =
@@ -69,8 +66,7 @@ const createExecute =
     const { replies, notes, missing } = await readReplies(graph, messagePath);
     const inline = parsed.data.inlineImages === 'true';
     const images = inline ? await fetchHostedImages(graph, hostedImageSources([{ ...root, replies }])) : new Map<string, string>();
-    const envelope = markdownEnvelope(renderThread(converters, root, replies, images, inline), notes);
-    return ok(missing === undefined ? envelope : { ...envelope, missingReplies: missing });
+    return ok(markdownEnvelope(renderThread(converters, root, replies, images, inline), notes, missing));
   };
 
 const meta: ReadCommandMeta = {
@@ -100,7 +96,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-team-channel-message-to-markdown --team-id 'abc-1234-...' --channel-id '19:def@thread.tacv2' --message-id '1700000000000'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text, note?, missingReplies? }`, the same envelope as `convert-mail-to-markdown`: the post heading, its body, then the replies as quoted blocks. The optional `note` reports a failed or truncated replies read, and `missingReplies` gives the same as data: `{ reason: "refused", rendered, error }` when Graph refused a page of the replies, `{ reason: "page_limit", rendered }` when the post has more replies than ten pages. Without `missingReplies` the thread is whole.',
+    '`{ contentType: "text/markdown", size, text, note?, missing? }`, the same envelope as `convert-mail-to-markdown`: the post heading, its body, then the replies as quoted blocks. The optional `note` reports a failed or truncated replies read, and `missing[]` gives the same as data: `{ part: "replies", reason: "refused", read, error }` when Graph refused a page of the replies, `{ part: "replies", reason: "limit", read }` when the post has more replies than ten pages. Without `missing` the thread is whole.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['ChannelMessage.Read.All'],

@@ -27,17 +27,17 @@ const missingFor = async (thread: { readonly last?: number; readonly refused?: n
     },
   });
   const result = await command.execute(graph, { teamId: 'tm1', channelId: CHANNEL, messageId: '1' });
-  return result.ok ? (result.value as { readonly missingReplies?: unknown }).missingReplies : result;
+  return result.ok ? (result.value as { readonly missing?: unknown }).missing : result;
 };
 
 describe('telling a program that replies are missing from a rendered post', () => {
   it('a refused read of the replies is given with its error and the number of replies that are there', async () => {
-    expect(await missingFor({ refused: 1 })).toEqual({ reason: 'refused', rendered: 0, error: BUSY });
-    expect(await missingFor({ refused: 3 })).toEqual({ reason: 'refused', rendered: 2, error: BUSY });
+    expect(await missingFor({ refused: 1 })).toEqual([{ part: 'replies', reason: 'refused', read: 0, error: BUSY }]);
+    expect(await missingFor({ refused: 3 })).toEqual([{ part: 'replies', reason: 'refused', read: 2, error: BUSY }]);
   });
 
   it('a post with more replies than ten pages is told apart from a refusal', async () => {
-    expect(await missingFor({})).toEqual({ reason: 'page_limit', rendered: 10 });
+    expect(await missingFor({})).toEqual([{ part: 'replies', reason: 'limit', read: 10 }]);
   });
 
   it('a post with all of its replies, ten full pages too, has no such field', async () => {
