@@ -12,7 +12,12 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   the sign-in into a folder that no other program cleans. `PLAYWRIGHT_BROWSERS_PATH`
   wins when it is set. A browser in the shared folder of Playwright still works.
 - When no browser is there, the sign-in fails with the new error code
-  `browser_missing`, and the error names this command.
+  `browser_missing`, and the error names this command. `login --keep-alive` gives this
+  code too, and does not count it as a failed try.
+- After the install, restart a program that stays open and signs in, for example your
+  AI app. It finds the new browser only after that.
+- An Edge or Chrome that is installed but does not start now gives its own reason, and
+  not that of the browser that was tried last.
 - The browsers of old versions stay on the disk. The command names them with their
   size.
 
