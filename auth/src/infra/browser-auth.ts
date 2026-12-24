@@ -8,7 +8,7 @@ import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
-import { loadPlaywright } from './playwright-loader.ts';
+import { playwrightLoader } from './playwright-loader.ts';
 
 type BrowserTokenResult = { accessToken: AccessToken; refreshToken: string | null };
 
@@ -1382,9 +1382,10 @@ const createBrowserAuth = (deps: {
   profileDir?: string;
 }): BrowserAuth => {
   const { logger, trace } = enableTraceFromEnv(deps.logger);
-  return createBrowserAuthFromApi(createPlaywrightApi(loadPlaywright), {
+  const fs = deps.fs ?? defaultFileSystem();
+  return createBrowserAuthFromApi(createPlaywrightApi(playwrightLoader(fs)), {
     logger,
-    fs: deps.fs ?? defaultFileSystem(),
+    fs,
     ...(trace ? { trace } : {}),
     ...(deps.freshCachedToken ? { freshCachedToken: deps.freshCachedToken } : {}),
     ...(deps.onProgress ? { onProgress: deps.onProgress } : {}),
