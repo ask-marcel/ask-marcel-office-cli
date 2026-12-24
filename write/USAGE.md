@@ -91,6 +91,15 @@ file. A name that is not a command, a group or `all` is an error
 ASKMARCEL_WRITE_COMMANDS=mail-drafts,create-todo-task ask-marcel-office-write create-mail-draft --subject "Test" --body-content "Test" --to-recipients "alice@example.com"
 ```
 
+In PowerShell, set the variable first. It stays for each later command in that window, so
+remove it after the command:
+
+```powershell
+$env:ASKMARCEL_WRITE_COMMANDS = "mail-drafts,create-todo-task"
+ask-marcel-office-write create-mail-draft --subject "Test" --body-content "Test" --to-recipients "alice@example.com"
+Remove-Item Env:ASKMARCEL_WRITE_COMMANDS
+```
+
 ## The draft flow
 
 The write bin makes and changes drafts. It never sends a mail. You read the
@@ -892,6 +901,15 @@ gives the details.
 
 ```sh
 ASKMARCEL_TOKEN_COMMAND=/opt/vault/token-helper ask-marcel-office-write create-mail-draft --subject "Test" --body-content "Test" --to-recipients "alice@example.com"
+```
+
+In PowerShell, set the variable first. It stays for each later command in that window, so
+remove it after the command:
+
+```powershell
+$env:ASKMARCEL_TOKEN_COMMAND = "C:\vault\token-helper.exe"
+ask-marcel-office-write create-mail-draft --subject "Test" --body-content "Test" --to-recipients "alice@example.com"
+Remove-Item Env:ASKMARCEL_TOKEN_COMMAND
 ```
 
 ## Variables
