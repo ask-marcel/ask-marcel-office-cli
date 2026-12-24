@@ -97,6 +97,14 @@ gone: delete it as step 3 above tells.
   example no subject, so a draft that was there was not found.
 - Two images whose names differ only in capital letters no longer replace each other on
   macOS and Windows.
+- A Word or PowerPoint file with a password now gives an error that says so. Before, it
+  looked like a damaged file, and an old `.doc` gave noise as its text.
+  `extract-sharepoint-links-in-documents` says it too, for Excel also.
+- The error of a reply or a forward that is not finished said to read the draft with
+  `get-mail-message --id`, an option that does not exist. It now says `--message-id`, and
+  so do the help texts.
+- An error inside an answer, for example of one link, named the programs `{auth-bin}` and
+  `{bin}`. It now gives their real names.
 - Over MCP, a program that is killed while it saves a file leaves no empty file under the
   name that you gave. A disk with no hard links (for example FAT) can still have one.
 
