@@ -53,6 +53,16 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - Over MCP, the refusal of large images names `outputDir`, not the flag of the command
   line.
 
+### Fixed: a file with a password looked like a damaged one
+
+- A Word or PowerPoint file with a password gives an `api_error` with the status 415 that
+  says so. An old `.doc` gave noise as its text. `extract-sharepoint-links-in-documents`
+  said that such a file is no Office document, also for Excel.
+
+### Fixed: an error inside an answer named `{auth-bin}` and `{bin}`
+
+- The errors in `links` and `missing` now give the real names of the programs.
+
 ## 1.1.0
 
 ### Changed: the MCP tools refuse an unknown argument

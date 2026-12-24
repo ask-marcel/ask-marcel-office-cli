@@ -14,6 +14,10 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   `create-forward-draft` move their own new draft to Deleted Items, also when
   `delete-mail-draft` is off. They do this only when nothing changed the draft. If
   not, the error names the draft, says what is known of it, and gives the next step.
+- That step, and four help texts, named `get-mail-message --id`, an option that does not
+  exist. They now name `--message-id`.
+- The reason of an undo that failed gives the real names of the programs, not
+  `{auth-bin}` and `{bin}`.
 
 ### Fixed: a lost answer told an agent to try again, and it made a second item
 
