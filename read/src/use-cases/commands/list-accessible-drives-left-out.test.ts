@@ -165,6 +165,18 @@ describe('a place that list-accessible-drives could not read', () => {
     expect(answer).not.toHaveProperty('missing');
   });
 
+  it('a refused group stays named when its library came another way, for the refusal does not tell which one it is', async () => {
+    const answer = await answered({
+      '/me/joinedTeams': list(TEAM),
+      '/me/drive/sharedWithMe': list(remote('d1')),
+      '/groups/t1/drive': err(refusal(403)),
+      '/drives/d1': ok(library('d1', 'Offsite')),
+    });
+
+    expect((answer['value'] as ReadonlyArray<{ readonly id: string }>).map(({ id }) => id)).toEqual(['d1']);
+    expect((answer['missing'] as ReadonlyArray<Record<string, unknown>>).map(({ source, name }) => [source, name])).toEqual([['/groups/t1/drive', 'Offsite']]);
+  });
+
   it('a 404 is no gap, and a busy Microsoft stays an error of its own list', async () => {
     const answer = await answered({
       '/me/drives': list(library('d9', 'Offsite')),
