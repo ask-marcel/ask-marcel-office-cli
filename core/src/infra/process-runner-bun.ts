@@ -11,9 +11,10 @@ const drain = async (stream: ReadableStream<Uint8Array>, onChunk: (chunk: Uint8A
 export const createBunProcessRunner = (): ProcessRunner => ({
   run: async (command, args, options) => {
     try {
-      const proc = Bun.spawn([command, ...args], { stdin: options.stdin, stdout: 'pipe', stderr: 'inherit' });
+      const env = options.env === undefined ? {} : { env: { ...process.env, ...options.env } };
+      const proc = Bun.spawn([command, ...args], { stdin: options.stdin, stdout: options.stdout === 'to-stderr' ? 2 : 'pipe', stderr: 'inherit', ...env });
       const watch = createChildWatch(options, () => proc.kill('SIGKILL'));
-      await drain(proc.stdout, watch.capture);
+      if (proc.stdout instanceof ReadableStream) await drain(proc.stdout, watch.capture);
       await proc.exited;
       return watch.settle(proc.exitCode, proc.signalCode);
     } catch (e) {
