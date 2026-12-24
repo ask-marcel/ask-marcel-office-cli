@@ -1,11 +1,17 @@
 import { homedir } from 'node:os';
 import type { AuthLadder, LoginAuthFactory } from '../infra/auth.ts';
 import { createAuthManager } from '../infra/auth-browser.ts';
+import { createBrowserInstaller } from '../infra/browser-installer.ts';
+import { findPlaywrightCore, playwrightPlaces } from '../infra/playwright-browsers.ts';
+import type { BrowserInstaller } from '../use-cases/ports/browser-installer.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import { createWinstonLogger } from '@ask-marcel/office-core/infra/logger.ts';
-import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
+import { createBunProcessRunner } from '@ask-marcel/office-core/infra/process-runner-bun.ts';
+import { createNodeProcessRunner } from '@ask-marcel/office-core/infra/process-runner-node.ts';
+import type { ProcessRunner } from '@ask-marcel/office-core/use-cases/ports/process-runner.ts';
+import type { AtomicFileWrites, FileSystem, FolderListing, FolderSize } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 
 /*
@@ -23,6 +29,8 @@ export type BuildAuthDepsConfig = {
   readonly fs?: FileSystem & AtomicFileWrites;
   // Production builds the real ladder; a test records the options it was given.
   readonly createAuth?: typeof createAuthManager;
+  // Production starts the installer of Playwright; a test records the call.
+  readonly runner?: ProcessRunner;
   // A person at the terminal. Defaults to `process.stdin.isTTY`.
   readonly interactive?: boolean;
 };
@@ -32,12 +40,18 @@ export type BuiltAuthDeps = Readonly<{
   auth: AuthLadder;
   fs: FileSystem & AtomicFileWrites;
   makeLoginAuth: LoginAuthFactory;
+  installBrowser: BrowserInstaller;
 }>;
 
-const defaultFileSystem = (): FileSystem & AtomicFileWrites => (typeof globalThis.Bun === 'undefined' ? createNodeFileSystem() : createBunFileSystem());
+const defaultFileSystem = (): FileSystem & AtomicFileWrites & FolderListing & FolderSize =>
+  typeof globalThis.Bun === 'undefined' ? createNodeFileSystem() : createBunFileSystem();
+
+const defaultRunner = (): ProcessRunner => (typeof globalThis.Bun === 'undefined' ? createNodeProcessRunner() : createBunProcessRunner());
 
 export const buildAuthDeps = (config: BuildAuthDepsConfig = {}): BuiltAuthDeps => {
-  const paths = resolveAuthPaths(config.home ?? homedir(), config.env ?? process.env);
+  const home = config.home ?? homedir();
+  const env = config.env ?? process.env;
+  const paths = resolveAuthPaths(home, env);
   const location = { cachePath: paths.tokenCache, browserProfileDir: paths.browserProfile };
   const logger = createWinstonLogger({ logLevel: config.logLevel ?? process.env.ASKMARCEL_LOG_LEVEL ?? 'error' });
   const fs = config.fs ?? defaultFileSystem();
@@ -56,5 +70,15 @@ export const buildAuthDeps = (config: BuildAuthDepsConfig = {}): BuiltAuthDeps =
     acquireBasicViaBrowser: interactive,
   });
   const makeLoginAuth: LoginAuthFactory = () => makeAuth({ ...location, logger, fs });
-  return { logger, auth, fs, makeLoginAuth };
+  const playwrightCore = findPlaywrightCore(playwrightPlaces());
+  const installBrowser = createBrowserInstaller({
+    fs: defaultFileSystem(),
+    runner: config.runner ?? defaultRunner(),
+    home,
+    env,
+    playwrightCore,
+    execPath: process.execPath,
+    platform: process.platform,
+  });
+  return { logger, auth, fs, makeLoginAuth, installBrowser };
 };

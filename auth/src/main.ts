@@ -67,6 +67,7 @@ const runCli = async (): Promise<void> => {
     logger: deps.logger,
     fs: deps.fs,
     makeLoginAuth: deps.makeLoginAuth,
+    installBrowser: deps.installBrowser,
     version: pkg.version,
     onCommandError: () => {
       process.exitCode = 1;
