@@ -7,14 +7,17 @@
  */
 import type { Command } from 'commander';
 import type { AuthLadder, LoginAuthFactory } from '../infra/auth.ts';
+import { err } from '@ask-marcel/office-core/domain/result.ts';
 import type { NameSource } from '@ask-marcel/office-core/use-cases/commands/bin-names.ts';
 import { fillNames, fillNamesIn } from '@ask-marcel/office-core/use-cases/commands/bin-names.ts';
 import { buildLoginSummary, SESSION_CANNOT_RENEW_CODE, SESSION_CANNOT_RENEW_MESSAGE } from '../use-cases/commands/login-status.ts';
+import * as installBrowser from '../use-cases/commands/install-browser.ts';
 import * as keepAlive from '../use-cases/commands/keep-alive.ts';
 import * as login from '../use-cases/commands/login.ts';
 import * as logout from '../use-cases/commands/logout.ts';
 import * as status from '../use-cases/commands/status.ts';
 import type { AuthError } from '../use-cases/ports/auth-session.ts';
+import type { BrowserInstaller } from '../use-cases/ports/browser-installer.ts';
 import type { CliOutput } from '@ask-marcel/office-core/composition/cli-shell.ts';
 
 type AuthCliDeps = {
@@ -27,6 +30,8 @@ type AuthCliDeps = {
    * drives both `login.execute` and `getLastElevatedOutcome`.
    */
   readonly makeLoginAuth?: LoginAuthFactory;
+  /** Downloads the browser of this version. `build-auth-deps.ts` builds the real one. */
+  readonly installBrowser?: BrowserInstaller;
   /** The package the commands are part of: its bins fill the placeholders of their help and their reports. */
   readonly names: NameSource;
 };
@@ -163,6 +168,32 @@ const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps)
         '               ~/.ask-marcel/browser-profile/, or $ASKMARCEL_BROWSER_PROFILE when set (Playwright persistent context).',
         'Next sign-in:  usually asks for your password again, since the "Stay signed in" cookie lived in the profile.',
         'Verify clean:  ls ~/.ask-marcel/  (token-cache.json and browser-profile/ should both be gone).',
+      ].join('\n  ')
+    )
+  );
+
+  const installCmd = program
+    .command('install-browser')
+    .description(
+      'Download the browser for the sign-in: the Chromium that this version of the program can start (about 300 MB). Only for a computer with no Edge and no Chrome, for example a Linux server. No other command downloads a browser.'
+    )
+    .option('--with-deps', 'On Linux, also install the system libraries that the browser needs. It shows the libraries first, then sudo can ask for your password.')
+    .action(async () => {
+      const install = deps.installBrowser ?? (async () => err({ type: 'install_failed' as const, message: 'This program cannot install a browser.' }));
+      const installed = await installBrowser.execute(install, { withDeps: installCmd.opts<{ withDeps?: boolean }>().withDeps === true });
+      if (installed.ok) output.print(fillNamesIn(installed.value, names));
+      else output.fail(installed.error.message, installed.error.type, 'cli');
+    });
+  installCmd.addHelpText(
+    'after',
+    fill(
+      [
+        '',
+        'Examples:      {auth-bin} install-browser',
+        '               {auth-bin} install-browser --with-deps  (Linux: the system libraries too)',
+        'Folder:        ~/.ask-marcel/browsers/, or $PLAYWRIGHT_BROWSERS_PATH when set. No other program cleans the first one.',
+        'After an update: run it again when the sign-in says that no browser is installed.',
+        'Disk space:    an old version stays. To remove it, delete the folder and run the command again.',
       ].join('\n  ')
     )
   );
