@@ -7,7 +7,7 @@ import type { ErrorSource } from '../presenter/error-hints.ts';
 import type { OutputFormat } from '../presenter/output.ts';
 import { render, renderError } from '../presenter/output.ts';
 import type { RenderContext } from '../presenter/render-to-string.ts';
-import { fillNames } from '../use-cases/commands/bin-names.ts';
+import { fillNames, fillNamesIn } from '../use-cases/commands/bin-names.ts';
 import type { CommandPackage } from '../use-cases/commands/command-package.ts';
 import type { Command as RegistryCommand } from '../use-cases/commands/command-types.ts';
 import { buildManifest, buildTerseManifest, filterManifestByCategory, renderSingleCommand } from '../use-cases/commands/docs-builders.ts';
@@ -372,11 +372,11 @@ const buildShell = <C extends RegistryCommand<never>>(deps: LifecycleCliDeps<C>,
           fail(`Unknown --category "${filtered.error.category}". Available categories: ${filtered.error.available.join(', ')}.`, 'cli_unknown_category');
           return;
         }
-        await writeOrPrintText(fill(JSON.stringify(filtered.value)), 'application/json', 'help-json');
+        await writeOrPrintText(JSON.stringify(fillNamesIn(filtered.value, commandPackage)), 'application/json', 'help-json');
         return;
       }
-      // The manifest is the CLI's own text only, so its JSON is filled whole.
-      await writeOrPrintText(fill(JSON.stringify(fullOrTerse)), 'application/json', 'help-json');
+      // The manifest is the CLI's own text only, so each text in it is filled, before the JSON escapes it.
+      await writeOrPrintText(JSON.stringify(fillNamesIn(fullOrTerse, commandPackage)), 'application/json', 'help-json');
     });
 
   program.commandsGroup('Lifecycle:');
