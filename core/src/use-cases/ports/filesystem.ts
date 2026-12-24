@@ -60,6 +60,12 @@ export type FolderListing = {
   readonly list: (folder: string) => Promise<Result<ReadonlyArray<string>, FileSystemError>>;
 };
 
+/** Only `install-browser` needs it: it tells the size of the browsers of other versions. */
+export type FolderSize = {
+  /** The bytes of all files below the folder. A link counts for nothing, so no file counts two times. */
+  readonly sizeOf: (folder: string) => Promise<Result<number, FileSystemError>>;
+};
+
 /**
  * Writes that other processes race on: the token cache, replaced whole so a
  * reader never sees half a file, and its lock, created only when absent. Kept
