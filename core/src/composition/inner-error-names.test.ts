@@ -68,4 +68,19 @@ describe('an error inside an answer that succeeded', () => {
 
     expect(await filled?.execute(graph, {})).toEqual(ok(ANSWER));
   });
+
+  it('names them in the plan of a write in a program that uses the library', async () => {
+    const write = {
+      ...fakeCommand(),
+      plan: async (given: typeof graph) => {
+        const link = await given.get('/widgets');
+        const links = [link.ok ? {} : { error: link.error.message }];
+        return ok({ changes: [], apply: async () => ok({ value: { body: RAW, links }, changes: [] }) });
+      },
+    };
+    const planned = await withFilledNames({ 'add-widget': write }, commandPackage)['add-widget']?.plan?.(graph, {});
+    if (planned?.ok !== true) throw new Error('the plan failed');
+
+    expect(await planned.value.apply()).toEqual(ok({ value: ANSWER, changes: [] }));
+  });
 });
