@@ -100,13 +100,14 @@ const browserProblem = (message: string): string => {
 const SILENT_LAUNCH_TIMEOUT_MESSAGE =
   'The browser did not start in time, so the sign-in did not renew itself. The sign-in is kept, and a later run tries again. To sign in now, run `{auth-bin} login --renew`.';
 
-// Why a silent sign-in gave no new session. The codes of the browser start, of
+// Why a silent sign-in gave no new session. The codes of the browser (its start, or
+// that it is missing: then a scheduled job can tell the person what to install), of
 // the person and of the token cache stay; every other failure is a try that a
 // later run can repeat.
 const silentFailure = (error: AuthError): Result<never, AuthError> => {
   if (error.type === 'auth_cancelled') return notRenewed('Microsoft gave no token in time, or there is no network');
   if (error.code === BROWSER_LAUNCH_TIMEOUT_CODE) return err({ ...error, message: SILENT_LAUNCH_TIMEOUT_MESSAGE });
-  if (error.code === BROWSER_MISSING_CODE) return err({ ...error, message: `The sign-in did not renew itself. ${error.message}`, code: SIGN_IN_NOT_RENEWED_CODE });
+  if (error.code === BROWSER_MISSING_CODE) return err({ ...error, message: `The sign-in did not renew itself. ${error.message}` });
   return error.code === undefined ? notRenewed(browserProblem(error.message)) : err(error);
 };
 

@@ -81,11 +81,11 @@ describe('a renewal in the background with no browser on the computer', () => {
     return { result, last: await keepAlive?.lastFailedTry() };
   };
 
-  it('names the command too, with the code of a renewal that a later run can do', async () => {
+  it('names the command too, and keeps the code, so a scheduled job can tell the person why', async () => {
     const { result } = await renew();
     expect(result).toEqual({
       ok: false,
-      error: { type: 'auth_failed', message: `The sign-in did not renew itself. The sign-in could not open: ${NO_BROWSER}`, code: 'sign_in_not_renewed' },
+      error: { type: 'auth_failed', message: `The sign-in did not renew itself. The sign-in could not open: ${NO_BROWSER}`, code: 'browser_missing' },
     });
   });
 

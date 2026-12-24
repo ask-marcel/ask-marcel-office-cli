@@ -76,7 +76,7 @@ const addAuthCommands = (program: Command, output: CliOutput, deps: AuthCliDeps)
     )
     .option(
       '--keep-alive',
-      'Keep the sign-in alive, for a program or a scheduled job. While the sign-in session has more than 2 hours left and its tokens renew, it does nothing. Else it starts a new session in a browser window that closes by itself (the browser cookies are kept), and it waits for no person. It fails with the error code `sign_in_needs_person` when Microsoft asks for the password or the second factor, and with `sign_in_not_renewed` or `browser_launch_timeout` when a later run can succeed. After a failure it opens no new window for some time (6 hours when a person is needed, else 15 minutes, and up to 1 hour when more tries fail). With `--force` or `--renew`, that option wins.'
+      'Keep the sign-in alive, for a program or a scheduled job. While the sign-in session has more than 2 hours left and its tokens renew, it does nothing. Else it starts a new session in a browser window that closes by itself (the browser cookies are kept), and it waits for no person. It fails with the error code `sign_in_needs_person` when Microsoft asks for the password or the second factor, with `browser_missing` when the computer has no browser for it, and with `sign_in_not_renewed` or `browser_launch_timeout` when a later run can succeed. After a failure it opens no new window for some time (6 hours when a person is needed, else 15 minutes, and up to 1 hour when more tries fail). With `--force` or `--renew`, that option wins.'
     )
     .action(async () => {
       const flags = loginCmd.opts<{ force?: boolean; renew?: boolean; keepAlive?: boolean }>();
