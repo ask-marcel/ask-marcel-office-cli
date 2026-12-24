@@ -6,9 +6,9 @@
  * That option is `--message-id`, so the one step that the error gave failed
  * (3.1.0). No test saw it: the text and the option are in two packages, and a
  * package tests alone. This check loads the commands of auth, read and write,
- * and reads the source of the four packages: each command between backticks, and
- * each command after a bin placeholder (`{read-bin} list-drives --top 5`), can
- * only have the options of that command and the options that each command has.
+ * and reads the source of the four packages: each command between backticks,
+ * after a bin (`{read-bin} list-drives --top 5`), or with an option right after
+ * it, can only have the options of that command and the ones that each has.
  *
  *   --selftest  proves that a wrong option is reported, in each form that a text
  *               has, and that a right one, a word that is no command and a
@@ -35,22 +35,28 @@ const SHELL_ONLY: Readonly<Record<string, ReadonlyArray<string>>> = { 'help-json
 
 type Options = ReadonlyMap<string, ReadonlySet<string>>;
 
-const FLAG = /(?:^|\s)--([a-z][a-z0-9-]*)/g;
+const FLAG = /(?:^|[\s[(|])--([a-z][a-z0-9-]*)/g;
 
 // The options of a command or of a lifecycle entry.
 const flagsOf = (name: string, { options }: Pick<CommandManifestEntry, 'options'>): ReadonlySet<string> =>
   new Set([...EVERY_COMMAND, ...(SHELL_ONLY[name] ?? []), ...options.map((option) => option.name)]);
 
-// A command between backticks (escaped ones in a template too), with or without its bin.
-const IN_BACKTICKS = /`(?:\{[a-z-]*bin\}\s+)?([a-z][a-z0-9-]*)(\s[^`\\]*)/g;
-// A command after its bin, up to the end of the text.
-const AFTER_BIN = /\{[a-z-]*bin\}\s+([a-z][a-z0-9-]*)(\s[^`\\]*)/g;
+// A bin: a placeholder, or the name of a program of this repository.
+const BIN = String.raw`(?:\{[a-z-]*bin\}|ask-marcel-office(?:-[a-z]+)?)\s+`;
+const NAME = '([a-z][a-z0-9-]*)';
+// One command: a text ends at a backtick, and a shell line at its next program.
+const ENDS = /\\?`|\s(?:&&|\|\|?|;)\s/;
+const AT_START = new RegExp(`^\\s*(?:${BIN})?${NAME}(\\s.*)`);
+const AFTER_BIN = new RegExp(`${BIN}${NAME}(\\s.*)`);
+// With no backticks and no bin, only the options right after the name are surely its own.
+const VALUE = String.raw`(?:\s+(?:<[^>]*>|'[^']*'|\$?\{[^}]*\}|\.{3}))?`;
+const BARE = new RegExp(String.raw`(?:^|[\s'"(])${NAME}((?:\s+\[?--[a-z][a-z0-9-]*${VALUE}\]?)+)`, 'g');
 
 const isComment = (line: string): boolean => /^\s*(?:\/\/|\/\*|\*)/.test(line);
 
 const wrongOptions = (line: string, options: Options): ReadonlyArray<string> => {
   if (isComment(line)) return [];
-  const named = [...line.matchAll(IN_BACKTICKS), ...line.matchAll(AFTER_BIN)];
+  const named = line.split(ENDS).flatMap((part) => [AT_START.exec(part), AFTER_BIN.exec(part), ...part.matchAll(BARE)].filter((found) => found !== null));
   const wrong = named.flatMap(([, command = '', rest = '']) => {
     const known = options.get(command);
     if (known === undefined) return [];
@@ -69,6 +75,12 @@ const selftest = (): number => {
     ['the right options pass', "'Read it with `{read-bin} get-widget --widget-id <id> --output json`.'", []],
     ['a word that is no command passes', "'`git-thing --id`'", []],
     ['an option after the closing backtick passes', "'`get-widget`, or an update with --comment'", []],
+    ['one after the full name of a program is reported', "'Run ask-marcel-office-read get-widget --id 1'", ['get-widget --id']],
+    ['one between square brackets is reported', "'`get-widget --widget-id <id> [--id <id>]`'", ['get-widget --id']],
+    ['one with no backticks and no bin is reported', "'Read it with get-widget --widget-id <id> --id <id> first.'", ['get-widget --id']],
+    ['one after the second program of a line is reported', "'`open-shop && {read-bin} get-widget --id 1`'", ['get-widget --id']],
+    ['the options of the next program of a line pass', "'`{read-bin} get-widget --widget-id 1 | jq --raw-output .a && git-thing --all`'", []],
+    ['an option later in a sentence passes', "'Use get-widget first, or an update with --comment'", []],
     ['a comment passes', '// `get-widget --id` was wrong', []],
   ];
   const failed = cases.filter(([, line, wrong]) => wrongOptions(line, options).join() !== wrong.join());
