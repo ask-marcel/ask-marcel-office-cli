@@ -51,6 +51,14 @@ describe('a transcript of a channel whose posts have more replies than one answe
     expect(answer).not.toHaveProperty('missing');
   });
 
+  it('shows a reply once when the next page repeats those that came with the post', async () => {
+    const answer = await transcriptOf((path) =>
+      path.includes('/replies?') ? ok({ value: [message('a-1', 1), message('a-2', 2), message('a-2', 2)] }) : ok({ value: [longPost('a')] })
+    );
+
+    expect(answer.text.match(/Text [\w-]+\./g)).toEqual(['Text a.', 'Text a-1.', 'Text a-2.']);
+  });
+
   it('names the post whose other replies were refused, with the replies that came, and still reads the next post', async () => {
     const answer = await transcriptOf((path) => {
       if (path === repliesPath('a', 3)) return err(BUSY);

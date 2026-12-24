@@ -29,15 +29,30 @@ const walkReplies = async (graph: ReadGraph, first: string): Promise<RepliesWalk
   return { replies, missing: [] };
 };
 
+// The replies that came with the post, then the others. A page can repeat a reply that is there already.
+const withoutRepeats = (replies: ReadonlyArray<ChannelMessage>): ReadonlyArray<ChannelMessage> => {
+  const ids = new Set<string>();
+  return replies.filter(({ id }) => {
+    if (id === undefined) return true;
+    if (ids.has(id)) return false;
+    ids.add(id);
+    return true;
+  });
+};
+
 /** The posts of a page with every reply: a post that came with a link to more of them gets those too. */
 const withAllReplies = async (graph: ReadGraph, posts: ReadonlyArray<ChannelMessage>, missing: MissingPart[]): Promise<ReadonlyArray<ChannelMessage>> => {
   const whole: ChannelMessage[] = [];
   for (const post of posts) {
     const next = relativeGraphPath(post['replies@odata.nextLink']);
-    const inlined = post.replies ?? [];
-    const walked = next === undefined ? { replies: [], missing: [] } : await walkReplies(graph, next);
-    missing.push(...walked.missing.map((part) => ({ ...part, name: post.id, read: inlined.length + walked.replies.length })));
-    whole.push(next === undefined ? post : { ...post, replies: [...inlined, ...walked.replies] });
+    if (next === undefined) {
+      whole.push(post);
+      continue;
+    }
+    const walked = await walkReplies(graph, next);
+    const replies = withoutRepeats([...(post.replies ?? []), ...walked.replies]);
+    missing.push(...walked.missing.map((part) => ({ ...part, name: post.id, read: replies.length })));
+    whole.push({ ...post, replies });
   }
   return whole;
 };

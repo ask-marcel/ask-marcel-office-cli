@@ -35,15 +35,22 @@ const hostedImageSources = (messages: ReadonlyArray<ChannelMessage>): ReadonlyAr
   return found;
 };
 
+// The address without its query and its fragment, which can hold a temporary key.
+const nameOf = (src: string): string => {
+  const end = src.search(/[?#]/);
+  return end === -1 ? src : src.slice(0, end);
+};
+
 // One hosted image as a data URI, or why it is not one. An address outside Graph is never asked.
 const fetchHostedImage = async (graph: ReadGraph, src: string): Promise<string | MissingPart> => {
-  if (!GRAPH_ORIGIN.test(src)) return { part: 'picture', reason: 'not-found', name: src };
+  if (!GRAPH_ORIGIN.test(src)) return { part: 'picture', reason: 'not-found', name: nameOf(src) };
   const fetched = await graph.getBinary(src.replace(GRAPH_ORIGIN, ''));
-  if (!fetched.ok) return { part: 'picture', reason: 'refused', name: src, error: fetched.error };
+  if (!fetched.ok) return { part: 'picture', reason: 'refused', name: nameOf(src), error: fetched.error };
   const body = fetched.value as { readonly contentType?: string; readonly size?: number; readonly base64?: string };
-  if (!nonEmpty(body.contentType) || !body.contentType.toLowerCase().startsWith('image/')) return { part: 'picture', reason: 'not-a-picture', name: src };
-  if ((body.size ?? 0) > HOSTED_IMAGE_SIZE_LIMIT_BYTES) return { part: 'picture', reason: 'too-large', name: src };
-  if (!nonEmpty(body.base64)) return { part: 'picture', reason: 'refused', name: src };
+  // An answer without bytes or without a kind says nothing about the picture, so it is no final reason.
+  if (!nonEmpty(body.base64) || !nonEmpty(body.contentType)) return { part: 'picture', reason: 'refused', name: nameOf(src) };
+  if (!body.contentType.toLowerCase().startsWith('image/')) return { part: 'picture', reason: 'not-a-picture', name: nameOf(src) };
+  if ((body.size ?? 0) > HOSTED_IMAGE_SIZE_LIMIT_BYTES) return { part: 'picture', reason: 'too-large', name: nameOf(src) };
   return `data:${body.contentType};base64,${body.base64}`;
 };
 
