@@ -21,6 +21,10 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - The browsers of old versions stay on the disk. The command names them with their
   size.
 
+### Changed: `logout` and `login` are shown as two commands
+
+- Two messages joined them with `&&`, which the PowerShell 5.1 of Windows refuses.
+
 ### Fixed: two programs could hold the lock of the token cache at once
 
 - When several programs started at the same moment after one of them was killed,
