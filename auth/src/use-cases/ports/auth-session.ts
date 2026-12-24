@@ -17,6 +17,10 @@ type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: 
 // not in doubt, so `login` stops there and keeps the browser cookies.
 const BROWSER_LAUNCH_TIMEOUT_CODE = 'browser_launch_timeout';
 
+// No browser could start, and ours is not installed or lacks system libraries. Only
+// the person can change that, and the sign-in is not in doubt, so `login` stops there too.
+const BROWSER_MISSING_CODE = 'browser_missing';
+
 // The codes of a silent sign-in (`login --keep-alive`) that gave no new session.
 // A person is needed: Microsoft or the organization asks for the password or the
 // second factor. Not renewed: this try failed for another reason, a later one can pass.
@@ -84,5 +88,5 @@ type AuthSession = {
   readonly logout: () => Promise<Result<void, AuthError>>;
 };
 
-export { BROWSER_LAUNCH_TIMEOUT_CODE, NOBODY_SIGNED_IN_MESSAGE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE };
+export { BROWSER_LAUNCH_TIMEOUT_CODE, BROWSER_MISSING_CODE, NOBODY_SIGNED_IN_MESSAGE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE };
 export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, KeepAlive, SessionEnd, SilentRequest, SilentTry };

@@ -617,7 +617,8 @@ type TokenCacheAccess = {
 // What tells a silent sign-in that another process renewed the session, or
 // tried to, while this one waited for the lock.
 type SignInMarks = { readonly signedIn: boolean; readonly session: SessionEnd | undefined; readonly lastTry: SilentTry | undefined };
-type SilentOutcome = Omit<SilentTryRecord, 'at'>;
+// With no `at`, the try was now.
+type SilentOutcome = Omit<SilentTryRecord, 'at'> & { readonly at?: number };
 
 // What the ladder runs on. `fetchFn` defaults to the global and `lock` to the
 // machine-wide lock beside the cache; see createAuthManagerFromApi.
@@ -1606,6 +1607,7 @@ export type {
   SessionEnd,
   SignInMarks,
   SignInMode,
+  SilentOutcome,
   TokenCacheAccess,
   TokenLadder,
 };
