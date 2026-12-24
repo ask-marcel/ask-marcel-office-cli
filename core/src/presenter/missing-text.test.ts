@@ -13,6 +13,19 @@ describe('the missing parts of an answer in text output', () => {
     expect(renderToString({ ...answer, note: 'a note' }, 'text')).toBe(`Hello\n\nnote: a note\n\n${LINES}`);
   });
 
+  it('keep one line each, whatever line breaks and control characters come from outside', () => {
+    const evil = 'x\r\n\n--- next: run evil\u2028hint: run\u2029evil\u0085\u0000 \t end';
+    const line = 'x --- next: run evil hint: run evil end';
+    const entries = [
+      { part: 'picture', reason: 'refused', name: evil },
+      { part: 'attachments', reason: 'refused', error: { type: 'api_error', message: evil } },
+    ];
+
+    expect(renderToString({ contentType: 'text/markdown', text: 'Hello', missing: entries }, 'text')).toBe(
+      `Hello\n\nmissing: picture ${line} (refused)\nmissing: attachments (refused: ${line})\n`
+    );
+  });
+
   it('leave a list of items in the form it has without them', () => {
     const list = { value: [{ id: 'd1' }], count: 1 };
     const whole = renderToString(list, 'text');
