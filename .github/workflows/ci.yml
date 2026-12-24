@@ -148,6 +148,10 @@ jobs:
         run: |
           bun scripts/check-frozen-docs.ts --selftest
           bun scripts/check-frozen-docs.ts
+      - name: command options (each option that an error or a help text names exists; selftest first)
+        run: |
+          bun scripts/check-command-options.ts --selftest
+          bun scripts/check-command-options.ts
       - name: command reference red fixture (in read, a copy of COMMANDS.md passes, and the same copy with a wrong count gives exit 1 exactly), then the gen-docs selftest
         # Nothing is built in this job, so the fixture gives no manifest:
         # a missing manifest would make each run stale for the wrong reason.
