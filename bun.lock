@@ -22,7 +22,7 @@
     },
     "auth": {
       "name": "@ask-marcel/office-auth",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "bin": {
         "ask-marcel-office-auth": "./dist/cli.js",
       },
