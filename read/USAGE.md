@@ -64,12 +64,13 @@ from: bob@example.com
 --- next: ask-marcel-office-read next-page --url 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$top=2&$skip=2'
 ```
 
-The last line is the footer. It starts with `---`. It gives the cursors
+The footer is the last line, or the last one before the `missing:` lines (see
+below). It starts with `---`. It gives the cursors
 (`next:`, `delta:`) as a command that you can run, and `count:`. A `·` separates
 the parts.
 
 An answer can lack a part, because Microsoft refused it or a limit cut it. Then
-one line for each such part stands at the end, for example
+one line for each such part stands below the footer, for example
 `missing: picture chart.png (refused: TooManyRequests)`. In JSON it is the list
 `missing` in `data`, with the whole error. No `missing` line does not promise
 that nothing is cut: a list still has its `next:` cursor, and some commands say

@@ -12,6 +12,7 @@
  * write directly, trailing newline included — `output.test.ts` captures
  * stdout and pins that contract.
  */
+import { withoutLineBreaks } from './one-line.ts';
 import type { NameSource } from '../domain/bin-names.ts';
 import { fillNamesOrKeep } from '../domain/bin-names.ts';
 import type { ErrorSource } from './error-hints.ts';
@@ -246,7 +247,7 @@ const renderErrorJson = ({ error, errorCode, hint, source, retryAfterSeconds }: 
 // `code:` gives the text reader the `errorCode` that the JSON envelope
 // gives. Without it, an MCP client cannot see `not_authenticated`.
 const renderErrorText = ({ error, errorCode, hint, source, retryAfterSeconds }: ErrorFields): string => {
-  const lines = [`error: ${error}`];
+  const lines = [`error: ${withoutLineBreaks(error)}`];
   if (errorCode) lines.push(`code: ${errorCode}`);
   if (hint) lines.push(`hint: ${hint}`);
   if (source) lines.push(`source: ${source}`);

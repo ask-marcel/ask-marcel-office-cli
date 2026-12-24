@@ -2,6 +2,7 @@ import type { NameSource } from '../domain/bin-names.ts';
 import { fillNamesOrKeep } from '../domain/bin-names.ts';
 import { canonicalizeGraphCursor } from './graph-cursor.ts';
 import { splitMissing } from './missing-text.ts';
+import { withoutLineBreaks } from './one-line.ts';
 
 type Cursors = {
   readonly nextLink?: string;
@@ -161,7 +162,7 @@ const renderEnveloped = (data: Record<string, unknown>, follow: Follow): string 
   if (Array.isArray(stripped.value)) {
     const siblings = Object.entries(stripped).filter(([key, value]) => key !== 'value' && value !== undefined);
     if (siblings.every(([, value]) => isScalar(value))) {
-      const siblingParts = siblings.map(([key, value]) => `${key}: ${encodeScalar(value)}`);
+      const siblingParts = siblings.map(([key, value]) => `${key}: ${withoutLineBreaks(encodeScalar(value))}`);
       return renderCollection(stripped.value, renderFooter(cursors, follow, siblingParts));
     }
   }
@@ -172,7 +173,9 @@ const renderEnveloped = (data: Record<string, unknown>, follow: Follow): string 
 const renderTextOutput = (data: unknown, tenantId?: string, names?: NameSource): string => {
   if (isRecord(data)) {
     const { rest, lines } = splitMissing(data);
-    return `${renderEnveloped(rest, { nextPage: fillNamesOrKeep('{read-bin} next-page', names), ...(tenantId === undefined ? {} : { tenantId }) })}${lines}`;
+    // The note can hold a file name or an error text from outside, in every shape of answer.
+    const told = typeof rest.note === 'string' ? { ...rest, note: withoutLineBreaks(rest.note) } : rest;
+    return `${renderEnveloped(told, { nextPage: fillNamesOrKeep('{read-bin} next-page', names), ...(tenantId === undefined ? {} : { tenantId }) })}${lines}`;
   }
   if (Array.isArray(data)) return `${data.map((v) => (isRecord(v) ? renderRecordLines(v, '').join('\n') : encodeScalar(v))).join('\n')}\n`;
   return `${encodeScalar(data)}\n`;
