@@ -101,6 +101,8 @@ You can run it at any time:
 - It types no password and no code. When Microsoft or your organization asks for
   one, it fails with `sign_in_needs_person`. Then run
   `ask-marcel-office-auth login --renew` and complete the sign-in.
+- When the computer has no browser for it, it fails with `browser_missing`, and the
+  message names the command to run. This does not count as a failed try.
 - After a failure it opens no new window for 6 hours when a person is needed,
   and for 15 minutes in the other cases. More failures in a row make the
   15 minutes longer, up to 1 hour. When the page was not of Microsoft, one more try
