@@ -61,7 +61,7 @@ const foldersOf = ({ name = '', revision, revisionOverrides }: Descriptor): Read
 export const otherVersions = async (fs: FileSystem & FolderListing, folder: string, playwrightCore: string): Promise<ReadonlyArray<string>> => {
   const known = new Set((await readDescriptors(fs, playwrightCore)).flatMap(foldersOf));
   const listed = await fs.list(folder);
-  return listed.ok ? listed.value.filter((name) => BROWSER_FOLDER.test(name) && !known.has(name)).toSorted() : [];
+  return listed.ok ? listed.value.filter((name) => BROWSER_FOLDER.test(name) && !known.has(name)).toSorted((one, other) => one.localeCompare(other)) : [];
 };
 
 /** Whether `folder` holds, whole, each browser that this Playwright version starts. */
