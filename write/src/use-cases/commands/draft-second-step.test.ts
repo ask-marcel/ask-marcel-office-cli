@@ -119,10 +119,10 @@ describe.each(CASES)('a second request that fails, in %s', (_label, name, params
 
   const DELETE_IT = '`delete-mail-draft --message-id draft-1`, or delete it in Outlook';
   const CHANGED =
-    'The draft draft-1 of this call changed after it was made: it can be complete, or a person edited or sent it. Read it with `get-mail-message --id draft-1`, and ask before you delete it. A new try would make a second draft.';
+    'The draft draft-1 of this call changed after it was made: it can be complete, or a person edited or sent it. Read it with `get-mail-message --message-id draft-1`, and ask before you delete it. A new try would make a second draft.';
   const MISSING =
     'The draft draft-1 of this call is not there any more: it can be moved or deleted. This call deleted nothing. Look with `find-mail-drafts` before a new try, which can make a second draft.';
-  const UNCHECKED = `The draft draft-1 of this call could not be checked, so it can still be in Drafts, unfinished or complete. A new try would make a second draft. Read it with \`get-mail-message --id draft-1\`, and ask before you delete it. Delete it only when it is unfinished: ${DELETE_IT}.`;
+  const UNCHECKED = `The draft draft-1 of this call could not be checked, so it can still be in Drafts, unfinished or complete. A new try would make a second draft. Read it with \`get-mail-message --message-id draft-1\`, and ask before you delete it. Delete it only when it is unfinished: ${DELETE_IT}.`;
   const NOT_DELETED = `The draft draft-1 of this call is unfinished, and it could not be deleted. A new try would make a second draft, so delete this one first: ${DELETE_IT}.`;
   const failing = { ...params, comment: 'Hi', subject: 'Figures' };
 
