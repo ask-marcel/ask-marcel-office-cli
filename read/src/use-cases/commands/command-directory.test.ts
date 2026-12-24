@@ -21,6 +21,7 @@ describe('the command-to-package directory', () => {
     const shipped = new Set([
       ...Object.keys(commands),
       ...LIFECYCLE_ENTRIES.map((entry) => entry.name),
+      'install-browser',
       'login',
       'logout',
       'status',

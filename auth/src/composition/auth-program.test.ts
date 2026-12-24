@@ -43,13 +43,13 @@ describe('the CLI of the auth package', () => {
 
   it('lists only the lifecycle commands in its help', async () => {
     const listed = [...(await run([])).matchAll(/^ {2}([a-z][a-z-]*)\b/gm)].map((match) => match[1]);
-    expect(listed.toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['docs', 'help-json', 'login', 'logout', 'status']);
+    expect(listed.toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['docs', 'help-json', 'install-browser', 'login', 'logout', 'status']);
   });
 
-  it('lists the six lifecycle commands of the auth package in help-json, and never the token helper', async () => {
+  it('lists the seven lifecycle commands of the auth package in help-json, and never the token helper', async () => {
     const manifest = JSON.parse(await run(['help-json'])) as Manifest;
     expect(manifest.package).toBe('@ask-marcel/office-auth');
-    expect(manifest.commands.map((command) => command.name)).toEqual(['docs', 'help-json', 'login', 'logout', 'mcp', 'status']);
+    expect(manifest.commands.map((command) => command.name)).toEqual(['docs', 'help-json', 'install-browser', 'login', 'logout', 'mcp', 'status']);
   });
 
   it('sends a caller of list-drives to the read package', async () => {

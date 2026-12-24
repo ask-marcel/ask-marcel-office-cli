@@ -26,7 +26,7 @@ const fakeCmd = (overrides: Partial<Command['meta']> = {}): Command => ({
   },
 });
 
-const LIFECYCLE_NAMES = ['docs', 'help-json', 'login', 'logout', 'mcp', 'status'] as const;
+const LIFECYCLE_NAMES = ['docs', 'help-json', 'install-browser', 'login', 'logout', 'mcp', 'status'] as const;
 
 // A test registry with the auth package's lifecycle entries, as the docs builders take it.
 const withLifecycle = (registry: Readonly<Record<string, Command>>, packageName = 'fake-pkg'): Pick<CommandPackage, 'registry' | 'lifecycle' | 'packageName'> => ({
@@ -42,7 +42,7 @@ describe('buildManifest', () => {
     expect(manifest.package).toBe('fake-pkg');
     expect(manifest.version).toBe('0.0.1');
     expect(manifest.generatedAt).toBe('2026-04-30T12:00:00.000Z');
-    expect(manifest.commands.map((c) => c.name)).toEqual(['docs', 'help-json', 'list-apple', 'list-zebra', 'login', 'logout', 'mcp', 'status']);
+    expect(manifest.commands.map((c) => c.name)).toEqual(['docs', 'help-json', 'install-browser', 'list-apple', 'list-zebra', 'login', 'logout', 'mcp', 'status']);
   });
 
   it('marks every lifecycle entry with category `lifecycle` so consumers can filter them', () => {
@@ -77,7 +77,7 @@ describe('renderSingleCommand', () => {
     expect(result.ok).toBe(false);
     if (!result.ok && result.error.type === 'unknown_command') {
       expect(result.error.name).toBe('list-banana');
-      expect(result.error.available).toEqual(['docs', 'help-json', 'list-apple', 'list-zebra', 'login', 'logout', 'mcp', 'status']);
+      expect(result.error.available).toEqual(['docs', 'help-json', 'install-browser', 'list-apple', 'list-zebra', 'login', 'logout', 'mcp', 'status']);
     }
   });
 });
@@ -89,7 +89,7 @@ describe('lifecycle entries — the invariants the registry sweep never reaches'
   const lifecycle = buildManifest(withLifecycle({}), '0.0.1').commands;
   const byName = (name: string): CommandManifestEntry | undefined => lifecycle.find((c) => c.name === name);
 
-  it('exposes exactly the six lifecycle commands', () => {
+  it('exposes exactly the seven lifecycle commands', () => {
     expect(lifecycle.map((c) => c.name)).toEqual([...LIFECYCLE_NAMES]);
   });
 

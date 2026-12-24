@@ -12,6 +12,7 @@ The auth package has no Microsoft Graph command. It signs you in for `@ask-marce
 |:--|:--|
 | `ask-marcel-office-auth docs` | Print Markdown docs for one command of the auth package. |
 | `ask-marcel-office-auth help-json` | Print the machine-readable command manifest of the auth package as JSON, with every option, example and response shape. |
+| `ask-marcel-office-auth install-browser` | Download the browser for the sign-in: the Chromium that this version of the program can start. |
 | `ask-marcel-office-auth login` | Authenticate against Microsoft Graph using the Teams web client (cached token → refresh → browser fallback). |
 | `ask-marcel-office-auth logout` | Clear the cached tokens and the browser profile so the next command forces a fresh sign-in. |
 | `ask-marcel-office-auth mcp` | Start the Model Context Protocol server of the auth package over stdio. |

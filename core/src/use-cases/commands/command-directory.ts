@@ -28,7 +28,7 @@ export const PACKAGE_BINS: Readonly<Record<PackageRole, string>> = {
   write: 'ask-marcel-office-write',
 };
 
-const AUTH_COMMANDS: ReadonlyArray<string> = ['login', 'logout', 'status', 'token'];
+const AUTH_COMMANDS: ReadonlyArray<string> = ['install-browser', 'login', 'logout', 'status', 'token'];
 
 // Every command whose effect is not `read` (command-effect.ts).
 const WRITE_COMMANDS: ReadonlyArray<string> = [
