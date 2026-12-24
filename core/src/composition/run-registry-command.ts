@@ -31,6 +31,7 @@ import type { CommandPackage } from '../use-cases/commands/command-package.ts';
 import { isArchiveResult } from '../use-cases/commands/archive-result.ts';
 import type { Command } from '../use-cases/commands/command-types.ts';
 import type { OutputDirError, OutputPathError } from '../use-cases/commands/output-path.ts';
+import { withNamedErrors } from '../use-cases/commands/named-graph.ts';
 import type { NewFileWrites, OutputWrites } from '../use-cases/commands/new-files-only.ts';
 import { INLINE_TEXT_LIMIT, persistIfRequested, persistMediaIfRequested } from '../use-cases/commands/output-path.ts';
 import type { Result } from '../domain/result.ts';
@@ -107,8 +108,11 @@ const noBodyRemedy = (commandName: string, surface: RenderSurface, binName: stri
     ? 'Narrow the request instead (fewer items, a tighter query); there is no body to write.'
     : `Plain JSON commands (list-*, get-*-user, get-organization, etc.) don't have a body to write — drop the flag and use a shell redirect instead: \`${binName} ${commandName} ... > out.json\`.`;
 
-/** What the error wording needs from the package: the commands it can name, and the bin a shell remedy types. */
-type ErrorWordingSource = Pick<CommandPackage<Command<never>>, 'registry' | 'binName'>;
+/**
+ * What the error wording needs from the package: the commands it can name, and the bin a shell remedy types.
+ * With `bins`, an error inside an answer names the programs too (named-graph.ts).
+ */
+type ErrorWordingSource = Pick<CommandPackage<Command<never>>, 'registry' | 'binName'> & Partial<Pick<CommandPackage<Command<never>>, 'bins'>>;
 
 /** The --output-path refusals that name nothing of the package: all of them but the no-body refusal. */
 type PackageFreeOutputPathError = Exclude<OutputPathError, { readonly type: 'no_inlined_bytes' }>;
@@ -295,12 +299,14 @@ const persistToPath = async <G>(
 // A dry-run shows the plan; a write with a plan and a journal is recorded; any other runs as it is.
 const runCommand = async <G>(deps: RunRegistryCommandDeps<G>, request: RunRegistryCommandRequest<G>): Promise<Result<unknown, GraphError>> => {
   const { command, name, params } = request;
-  if (request.dryRun === true) return command.plan === undefined ? err(noDryRun(name)) : previewPlan(name, await command.plan(deps.graph, params, deps.files));
-  if (command.plan !== undefined && deps.runs !== undefined) return recordRun(deps.runs, name, await command.plan(deps.graph, params, deps.files));
+  const { binName, bins } = deps.commandPackage;
+  const graph = bins === undefined ? deps.graph : withNamedErrors(deps.graph, { binName, bins });
+  if (request.dryRun === true) return command.plan === undefined ? err(noDryRun(name)) : previewPlan(name, await command.plan(graph, params, deps.files));
+  if (command.plan !== undefined && deps.runs !== undefined) return recordRun(deps.runs, name, await command.plan(graph, params, deps.files));
   // `convert-local-file-to-markdown` / `extract-local-file-images` are the commands whose
   // input is the local filesystem, not Graph — route them to executeLocal with the
   // composition-selected FileSystem (the same instance --output-path uses).
-  return command.executeLocal !== undefined ? command.executeLocal(deps.fs, params) : command.execute(deps.graph, params, deps.files);
+  return command.executeLocal !== undefined ? command.executeLocal(deps.fs, params) : command.execute(graph, params, deps.files);
 };
 
 // The answer of a dry-run that the gate passed with a note: it says that the command is off.
