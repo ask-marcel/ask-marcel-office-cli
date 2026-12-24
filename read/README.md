@@ -212,7 +212,8 @@ answer with more than 1 MB of base64 is refused (`inline_too_large`).
 - **Reach across the tenant.** `list-accessible-drives` joins each way in which a
   delegated token can find a drive. These are the Teams libraries, the group
   sites, the private channels, the files shared with you, your activity and the
-  other site libraries.
+  other site libraries. A place that Microsoft refuses is named in `missing`, with
+  the status.
   `search-all-accessible-sites` reads all the pages of the search index. This is
   the most that you can reach with no tenant-admin rights.
 

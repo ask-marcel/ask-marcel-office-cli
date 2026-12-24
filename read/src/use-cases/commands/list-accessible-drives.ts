@@ -25,9 +25,11 @@ import { searchIndexTotal } from './search-index-total.ts';
  * Each drive is tagged with the source(s) that surfaced it. Failures of a
  * single vector do not fail the command. Per-resource "can't reach this one"
  * failures (404 no drive, 403 access-denied / non-member channel, 423 locked
- * site, 400 stale id) are dropped silently; only actionable failures (auth,
- * throttling, 5xx, network) land in `partialErrors[]`. `/me/followedSites` and
- * `/sites/delta()` are deliberately avoided (they 403 on this token).
+ * site, 400 stale id) stay out of `partialErrors[]`, which holds the actionable
+ * failures (auth, throttling, 5xx, network). All of them but the 404 are named in
+ * `missing[]`: a caller cannot tell a refused place from one that is not there.
+ * `/me/followedSites` and `/sites/delta()` are deliberately avoided (they 403 on
+ * this token).
  */
 
 const GRAPH_PREFIX = 'https://graph.microsoft.com/v1.0';
@@ -75,23 +77,62 @@ const isUnifiedGroup = (g: unknown): boolean => {
   return Array.isArray(types) && types.includes('Unified');
 };
 
-const sharedDriveIds = (body: unknown): ReadonlyArray<string> => {
-  const items = (body as { value?: ReadonlyArray<unknown> } | null)?.value;
-  if (!Array.isArray(items)) return [];
-  const ids: Array<string> = [];
-  for (const item of items) {
-    if (item === null || typeof item !== 'object') continue;
-    const driveId = (item as { remoteItem?: { parentReference?: { driveId?: unknown } } }).remoteItem?.parentReference?.driveId;
-    if (typeof driveId === 'string') ids.push(driveId);
-  }
-  return ids;
+const driveValues = (body: unknown): ReadonlyArray<unknown> => {
+  const value = (body as { value?: ReadonlyArray<unknown> } | null)?.value;
+  return Array.isArray(value) ? value : [];
 };
 
-// A per-resource sub-call failure that just means "you can't reach this one" — no provisioned
+// The ids of drives, each with the name or the address to call it by when it refuses; the first one that is
+// known stays.
+type Named = Map<string, string | undefined>;
+
+const addNamed = (named: Named, id: string, name: string | undefined): void => {
+  named.set(id, named.get(id) ?? name);
+};
+
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+
+type SharedItem = { readonly webUrl?: unknown; readonly remoteItem?: { readonly webUrl?: unknown; readonly parentReference?: { readonly driveId?: unknown } } };
+
+const sharedDrives = (body: unknown): Named => {
+  const named: Named = new Map();
+  for (const item of driveValues(body)) {
+    const shared = item as SharedItem | null;
+    const driveId = shared?.remoteItem?.parentReference?.driveId;
+    if (typeof driveId === 'string') addNamed(named, driveId, textOf(shared?.remoteItem?.webUrl) ?? textOf(shared?.webUrl));
+  }
+  return named;
+};
+
+// A per-resource sub-call failure that just means "you can't reach this one": no provisioned
 // drive (404), access denied / not a channel member (403), an admin-locked site (423), or an
-// unresolvable/stale id (400). These are expected during the broad fan-out and are dropped
-// silently; only actionable failures (auth, throttling, 5xx, network) surface in partialErrors[].
-const isUnreachable = (e: GraphError): boolean => e.type === 'api_error' && [400, 403, 404, 423].includes(e.status);
+// unresolvable/stale id (400). These are expected during the broad fan-out, so they stay out of
+// partialErrors[], which holds the actionable failures (auth, throttling, 5xx, network).
+const isUnreachable = (e: GraphError): e is Extract<GraphError, { readonly type: 'api_error' }> => e.type === 'api_error' && [400, 403, 404, 423].includes(e.status);
+
+// What a drive was looked for by, and what to call it when it is not given.
+type Asked = { readonly source: string; readonly foundBy: ReadonlyArray<Source>; readonly name?: string };
+
+type LeftOut = MissingPart & Pick<Asked, 'foundBy' | 'source'>;
+
+type Gaps = { readonly partialErrors: PartialErrors; readonly leftOut: LeftOut[] };
+
+// A 404 is no gap: there is no library behind the group, or the thing is gone.
+const recordFailure = ({ partialErrors, leftOut }: Gaps, { source, foundBy, name }: Asked, error: GraphError): void => {
+  if (!isUnreachable(error)) partialErrors.push({ source, error });
+  else if (error.status !== 404) leftOut.push({ part: 'drive', reason: 'refused', name: name ?? source, source, foundBy, error });
+};
+
+// One entry for each place that was refused and that no other way gave after all.
+const stillLeftOut = (leftOut: ReadonlyArray<LeftOut>, drives: ReadonlyMap<string, unknown>): ReadonlyArray<LeftOut> => {
+  const bySource = new Map<string, LeftOut>();
+  for (const one of leftOut) {
+    const before = bySource.get(one.source);
+    bySource.set(one.source, before === undefined ? one : { ...before, foundBy: [...before.foundBy, ...one.foundBy] });
+  }
+  for (const id of drives.keys()) bySource.delete(`/drives/${id}`);
+  return [...bySource.values()];
+};
 
 // `size` (total bytes used, recursive) comes free from the drive resource's
 // default `quota` — every drive endpoint we already call returns it, so no
@@ -143,70 +184,69 @@ const folderDriveId = (body: unknown): string | undefined => {
 type PartialErrors = Array<{ readonly source: string; readonly error: GraphError }>;
 
 // Add `source` to drives already discovered by another vector.
-const tagKnown = (drives: Map<string, Accumulator>, ids: ReadonlyArray<string>, source: Source): void => {
-  for (const id of new Set(ids)) {
+const tagKnown = (drives: Map<string, Accumulator>, ids: Iterable<string>, source: Source): void => {
+  for (const id of ids) {
     const cur = drives.get(id);
     if (cur !== undefined) cur.sources.add(source);
   }
 };
 
 // Resolve `/drives/{id}` for ids not yet known, capped at `maxGroups`. Returns true if the cap was hit.
-const enrichUnknownDrives = async (
-  graph: ReadGraph,
-  ids: ReadonlyArray<string>,
-  source: Source,
-  drives: Map<string, Accumulator>,
-  maxGroups: number,
-  partialErrors: PartialErrors
-): Promise<boolean> => {
-  const unknown = [...new Set(ids)].filter((id) => !drives.has(id));
+const enrichUnknownDrives = async (graph: ReadGraph, named: Named, source: Source, drives: Map<string, Accumulator>, maxGroups: number, gaps: Gaps): Promise<boolean> => {
+  const unknown = [...named.keys()].filter((id) => !drives.has(id));
   const capped = unknown.slice(0, maxGroups);
   const results = await Promise.all(capped.map((id) => graph.get(`/drives/${id}`)));
   capped.forEach((id, i) => {
     const r = results[i];
     if (r === undefined) return;
     if (r.ok) upsert(drives, r.value as DriveResource, source, null);
-    else if (!isUnreachable(r.error)) partialErrors.push({ source: `/drives/${id}`, error: r.error });
+    else recordFailure(gaps, { source: `/drives/${id}`, foundBy: [source], name: named.get(id) }, r.error);
   });
   return unknown.length > maxGroups;
 };
 
+const nameOf = (o: unknown): string | undefined => textOf((o as { readonly displayName?: unknown } | null)?.displayName);
+
+const joinedName = (team: string | undefined, channel: string | undefined): string | undefined =>
+  team === undefined || channel === undefined ? (channel ?? team) : `${team} / ${channel}`;
+
 // Collect drive ids behind every private/shared channel of the given teams: list channels,
 // then resolve each non-standard channel's files folder to its backing drive id.
-const collectChannelDriveIds = async (
+const collectChannelDrives = async (
   graph: ReadGraph,
   teamIds: ReadonlyArray<string>,
+  groupNames: Named,
   maxGroups: number,
-  partialErrors: PartialErrors
-): Promise<{ driveIds: ReadonlyArray<string>; truncated: boolean }> => {
-  const lists = await Promise.all(teamIds.map((id) => listAll(graph, `/teams/${id}/channels?$select=id,membershipType`)));
-  const refs: Array<{ teamId: string; channelId: string }> = [];
+  gaps: Gaps
+): Promise<{ named: Named; truncated: boolean }> => {
+  const lists = await Promise.all(teamIds.map((id) => listAll(graph, `/teams/${id}/channels?$select=id,displayName,membershipType`)));
+  const refs: Array<{ teamId: string; channelId: string; name: string | undefined }> = [];
   teamIds.forEach((teamId, i) => {
     const r = lists[i];
     if (r === undefined) return;
     if (!r.ok) {
-      if (!isUnreachable(r.error)) partialErrors.push({ source: `/teams/${teamId}/channels`, error: r.error });
+      recordFailure(gaps, { source: `/teams/${teamId}/channels`, foundBy: ['channel'], name: groupNames.get(teamId) }, r.error);
       return;
     }
     for (const ch of r.value) {
       const channelId = isPrivateOrShared(ch) ? idOf(ch) : undefined;
-      if (channelId !== undefined) refs.push({ teamId, channelId });
+      if (channelId !== undefined) refs.push({ teamId, channelId, name: joinedName(groupNames.get(teamId), nameOf(ch)) });
     }
   });
   const capped = refs.slice(0, maxGroups);
   const folders = await Promise.all(capped.map((c) => graph.get(`/teams/${c.teamId}/channels/${c.channelId}/filesFolder`)));
-  const driveIds = new Set<string>();
+  const named: Named = new Map();
   capped.forEach((c, i) => {
     const r = folders[i];
     if (r === undefined) return;
     if (!r.ok) {
-      if (!isUnreachable(r.error)) partialErrors.push({ source: `/teams/${c.teamId}/channels/${c.channelId}/filesFolder`, error: r.error });
+      recordFailure(gaps, { source: `/teams/${c.teamId}/channels/${c.channelId}/filesFolder`, foundBy: ['channel'], name: c.name }, r.error);
       return;
     }
     const driveId = folderDriveId(r.value);
-    if (driveId !== undefined) driveIds.add(driveId);
+    if (driveId !== undefined) addNamed(named, driveId, c.name);
   });
-  return { driveIds: [...driveIds], truncated: refs.length > maxGroups };
+  return { named, truncated: refs.length > maxGroups };
 };
 
 // Activity signals: drives behind files the user recently used / follows / that trend around
@@ -224,22 +264,26 @@ const itemDriveId = (item: unknown): string | undefined => {
   return match === null ? undefined : match[1];
 };
 
-const collectActivityDriveIds = async (graph: ReadGraph, partialErrors: PartialErrors): Promise<ReadonlyArray<string>> => {
+type ActivityItem = { readonly webUrl?: unknown; readonly resourceReference?: { readonly webUrl?: unknown } };
+
+const itemAddress = (item: unknown): string | undefined => textOf((item as ActivityItem).webUrl) ?? textOf((item as ActivityItem).resourceReference?.webUrl);
+
+const collectActivityDrives = async (graph: ReadGraph, gaps: Gaps): Promise<Named> => {
   const results = await Promise.all(ACTIVITY_PATHS.map((p) => listAll(graph, p)));
-  const ids = new Set<string>();
+  const named: Named = new Map();
   ACTIVITY_PATHS.forEach((p, i) => {
     const r = results[i];
     if (r === undefined) return;
     if (!r.ok) {
-      if (!isUnreachable(r.error)) partialErrors.push({ source: p, error: r.error });
+      recordFailure(gaps, { source: p, foundBy: ['activity'] }, r.error);
       return;
     }
     for (const item of r.value) {
       const id = itemDriveId(item);
-      if (id !== undefined) ids.add(id);
+      if (id !== undefined) addNamed(named, id, itemAddress(item));
     }
   });
-  return [...ids];
+  return named;
 };
 
 // The group/site vectors only surface a site's DEFAULT library. Path-address each known
@@ -249,12 +293,7 @@ const siteAddress = (webUrl: string): string | undefined => {
   return match === null ? undefined : `${match[1]}:/sites/${match[2]}:`;
 };
 
-const driveValues = (body: unknown): ReadonlyArray<unknown> => {
-  const value = (body as { value?: ReadonlyArray<unknown> } | null)?.value;
-  return Array.isArray(value) ? value : [];
-};
-
-const addSiteLibraries = async (graph: ReadGraph, drives: Map<string, Accumulator>, maxGroups: number, partialErrors: PartialErrors): Promise<boolean> => {
+const addSiteLibraries = async (graph: ReadGraph, drives: Map<string, Accumulator>, maxGroups: number, gaps: Gaps): Promise<boolean> => {
   const sites = new Set<string>();
   for (const acc of drives.values()) {
     const addr = siteAddress(acc.webUrl);
@@ -266,7 +305,7 @@ const addSiteLibraries = async (graph: ReadGraph, drives: Map<string, Accumulato
     const r = results[i];
     if (r === undefined) return;
     if (!r.ok) {
-      if (!isUnreachable(r.error)) partialErrors.push({ source: `/sites/${addr}/drives`, error: r.error });
+      recordFailure(gaps, { source: `/sites/${addr}/drives`, foundBy: ['siteLibrary'], name: `https://${addr.replaceAll(':', '')}` }, r.error);
       return;
     }
     for (const lib of driveValues(r.value)) {
@@ -288,13 +327,19 @@ const idSet = (listed: Result<ReadonlyArray<unknown>, GraphError>, keep: (item: 
   return ids;
 };
 
+const groupNames = (listings: ReadonlyArray<Result<ReadonlyArray<unknown>, GraphError>>): Named => {
+  const names: Named = new Map();
+  for (const group of listings.flatMap((listed) => (listed.ok ? listed.value : []))) addNamed(names, idOf(group) ?? '', nameOf(group));
+  return names;
+};
+
 // The default drive of each team and member group, tagged by how the group was found.
 const addGroupDrives = async (
   graph: ReadGraph,
   groupIds: ReadonlyArray<string>,
-  found: { readonly teamIds: ReadonlySet<string>; readonly memberIds: ReadonlySet<string> },
+  found: { readonly teamIds: ReadonlySet<string>; readonly memberIds: ReadonlySet<string>; readonly names: Named },
   drives: Map<string, Accumulator>,
-  partialErrors: PartialErrors
+  gaps: Gaps
 ): Promise<void> => {
   const groupDriveResults = await Promise.all(groupIds.map((id) => graph.get(`/groups/${id}/drive`)));
   groupIds.forEach((id, i) => {
@@ -303,8 +348,9 @@ const addGroupDrives = async (
     if (r.ok) {
       if (found.teamIds.has(id)) upsert(drives, r.value as DriveResource, 'joinedTeam', id);
       if (found.memberIds.has(id)) upsert(drives, r.value as DriveResource, 'memberOfGroup', id);
-    } else if (!isUnreachable(r.error)) {
-      partialErrors.push({ source: `/groups/${id}/drive`, error: r.error });
+    } else {
+      const foundBy: ReadonlyArray<Source> = [...(found.teamIds.has(id) ? (['joinedTeam'] as const) : []), ...(found.memberIds.has(id) ? (['memberOfGroup'] as const) : [])];
+      recordFailure(gaps, { source: `/groups/${id}/drive`, foundBy, name: found.names.get(id) }, r.error);
     }
   });
 };
@@ -340,26 +386,26 @@ const driveListEnvelope = (
 // The fourth to seventh vectors, in order. True when any of them hit the cap.
 const addDiscoveredDrives = async (
   graph: ReadGraph,
-  seeds: { readonly sharedIds: ReadonlyArray<string>; readonly channelTeamIds: ReadonlyArray<string> },
+  seeds: { readonly shared: Named; readonly channelTeamIds: ReadonlyArray<string>; readonly names: Named },
   drives: Map<string, Accumulator>,
   maxGroups: number,
-  partialErrors: PartialErrors
+  gaps: Gaps
 ): Promise<boolean> => {
-  tagKnown(drives, seeds.sharedIds, 'sharedWithMe');
-  const sharedCapHit = await enrichUnknownDrives(graph, seeds.sharedIds, 'sharedWithMe', drives, maxGroups, partialErrors);
+  tagKnown(drives, seeds.shared.keys(), 'sharedWithMe');
+  const sharedCapHit = await enrichUnknownDrives(graph, seeds.shared, 'sharedWithMe', drives, maxGroups, gaps);
 
   // Fifth vector: private/shared channel drives (their own sites, not /groups/{id}/drive).
-  const channels = await collectChannelDriveIds(graph, seeds.channelTeamIds, maxGroups, partialErrors);
-  tagKnown(drives, channels.driveIds, 'channel');
-  const channelCapHit = await enrichUnknownDrives(graph, channels.driveIds, 'channel', drives, maxGroups, partialErrors);
+  const channels = await collectChannelDrives(graph, seeds.channelTeamIds, seeds.names, maxGroups, gaps);
+  tagKnown(drives, channels.named.keys(), 'channel');
+  const channelCapHit = await enrichUnknownDrives(graph, channels.named, 'channel', drives, maxGroups, gaps);
 
   // Sixth vector: drives behind recently-used / followed / trending items (activity signals).
-  const activityIds = await collectActivityDriveIds(graph, partialErrors);
-  tagKnown(drives, activityIds, 'activity');
-  const activityCapHit = await enrichUnknownDrives(graph, activityIds, 'activity', drives, maxGroups, partialErrors);
+  const active = await collectActivityDrives(graph, gaps);
+  tagKnown(drives, active.keys(), 'activity');
+  const activityCapHit = await enrichUnknownDrives(graph, active, 'activity', drives, maxGroups, gaps);
 
   // Seventh vector: every OTHER document library of each known SharePoint site (not just the default).
-  const siteCapHit = await addSiteLibraries(graph, drives, maxGroups, partialErrors);
+  const siteCapHit = await addSiteLibraries(graph, drives, maxGroups, gaps);
   return sharedCapHit || channels.truncated || channelCapHit || activityCapHit || siteCapHit;
 };
 
@@ -379,7 +425,8 @@ const execute = async (graph: ReadGraph, params: Record<string, string>): Promis
     graph.get('/me/drive/sharedWithMe'),
   ]);
 
-  const partialErrors: Array<{ readonly source: string; readonly error: GraphError }> = [];
+  const partialErrors: PartialErrors = [];
+  const gaps: Gaps = { partialErrors, leftOut: [] };
   const recordRoot = (source: string, r: Result<unknown, GraphError>): void => {
     if (!r.ok) partialErrors.push({ source, error: r.error });
   };
@@ -394,15 +441,16 @@ const execute = async (graph: ReadGraph, params: Record<string, string>): Promis
   const teamIds = idSet(teamsR, () => true);
   const memberIds = idSet(groupsR, isUnifiedGroup);
 
+  const names = groupNames([teamsR, groupsR]);
   const allGroupIds = [...new Set([...teamIds, ...memberIds])];
   const groupIds = allGroupIds.slice(0, maxGroups);
   let truncated = allGroupIds.length > maxGroups;
 
-  await addGroupDrives(graph, groupIds, { teamIds, memberIds }, drives, partialErrors);
+  await addGroupDrives(graph, groupIds, { teamIds, memberIds, names }, drives, gaps);
 
-  const sharedIds = sharedR.ok ? sharedDriveIds(sharedR.value) : [];
+  const shared: Named = sharedR.ok ? sharedDrives(sharedR.value) : new Map();
   const channelTeamIds = groupIds.filter((id) => teamIds.has(id));
-  if (await addDiscoveredDrives(graph, { sharedIds, channelTeamIds }, drives, maxGroups, partialErrors)) truncated = true;
+  if (await addDiscoveredDrives(graph, { shared, channelTeamIds, names }, drives, maxGroups, gaps)) truncated = true;
 
   const baseValue = driveRows(drives);
 
@@ -410,7 +458,7 @@ const execute = async (graph: ReadGraph, params: Record<string, string>): Promis
   if (failure !== undefined) return err(failure);
 
   // Opt-in (`--count-files true`): one path-scoped driveItem Search query per drive → `estimatedFileCount`.
-  const missing: MissingPart[] = [];
+  const missing: MissingPart[] = [...stillLeftOut(gaps.leftOut, drives)];
   const value = parsed.data.countFiles === 'true' ? await addEstimatedFileCounts(graph, baseValue, (e) => (e as { webUrl?: string }).webUrl, { missing }) : baseValue;
 
   // Best-effort index-wide file count (driveItems) for context — NOT scoped to the drives above.
@@ -421,7 +469,7 @@ const execute = async (graph: ReadGraph, params: Record<string, string>): Promis
 
 const meta: ReadCommandMeta = {
   summary:
-    'Enumerate every drive (document library) the signed-in user can reach — personal OneDrive(s), Teams libraries, SharePoint M365-group sites, drives behind files shared with the user, private/shared Teams channel sites, drives behind recently-used / followed / trending items (activity signals), AND every NON-default document library of each discovered SharePoint site — by unioning `/me/drives`, `/me/joinedTeams`, `/me/memberOf` (Unified groups → `/groups/{id}/drive`), `/me/drive/sharedWithMe`, per-team `/teams/{id}/channels` → `/channels/{ch}/filesFolder` (private/shared channels only — their files live in their own site, not the team default drive), `/me/drive/recent` + `/me/drive/following` + `/me/insights/{trending,used,shared}`, and a path-addressed `/sites/{host}:/sites/{name}:/drives` per discovered site (catches secondary libraries like "Teams Wiki Data" the default-drive vectors miss). Unlike `search-sharepoint-sites-by-name` (which relies on the tenant search index and misses direct-link-only sites + OneDrives), these vectors surface drives the search index never returns; the index in turn returns sites you can open but are not a member of, so the *union of both commands* is the practical maximum on a delegated token. Each drive is tagged with the `sources[]` that found it (a drive can have several). Per-resource "can\'t reach this one" failures are dropped silently (404 no drive, 403 access-denied / non-member private channel, 423 admin-locked site, 400 stale/unresolvable id); only actionable failures (auth, throttling, 5xx, network) appear in `partialErrors[]`, so it stays signal-only. Fans out one `/groups/{id}/drive` + one `/teams/{id}/channels` call per joined team + member group, a `filesFolder` call per private/shared channel, five fixed activity calls, and one `/sites/{id}/drives` call per discovered site (all capped by `--max-groups`, default 100; raise carefully — large memberships can hit 429 throttling). `/me/followedSites` is not used — it 403s on this token. Loop workspaces are not in this union: their container drives cannot be listed on a delegated token (the containers endpoint answers 403), so find a workspace through `search-all-files` with the query `filetype:loop` and take `parentReference.driveId` from a hit.',
+    'Enumerate every drive (document library) the signed-in user can reach — personal OneDrive(s), Teams libraries, SharePoint M365-group sites, drives behind files shared with the user, private/shared Teams channel sites, drives behind recently-used / followed / trending items (activity signals), AND every NON-default document library of each discovered SharePoint site — by unioning `/me/drives`, `/me/joinedTeams`, `/me/memberOf` (Unified groups → `/groups/{id}/drive`), `/me/drive/sharedWithMe`, per-team `/teams/{id}/channels` → `/channels/{ch}/filesFolder` (private/shared channels only — their files live in their own site, not the team default drive), `/me/drive/recent` + `/me/drive/following` + `/me/insights/{trending,used,shared}`, and a path-addressed `/sites/{host}:/sites/{name}:/drives` per discovered site (catches secondary libraries like "Teams Wiki Data" the default-drive vectors miss). Unlike `search-sharepoint-sites-by-name` (which relies on the tenant search index and misses direct-link-only sites + OneDrives), these vectors surface drives the search index never returns; the index in turn returns sites you can open but are not a member of, so the *union of both commands* is the practical maximum on a delegated token. Each drive is tagged with the `sources[]` that found it (a drive can have several). A place that Graph refused is not in `value[]`, and `missing[]` names it with the status (403 access-denied / non-member private channel, 423 admin-locked site, 400 stale/unresolvable id); a 404 (no drive) is not named. Actionable failures (auth, throttling, 5xx, network) appear in `partialErrors[]`. Fans out one `/groups/{id}/drive` + one `/teams/{id}/channels` call per joined team + member group, a `filesFolder` call per private/shared channel, five fixed activity calls, and one `/sites/{id}/drives` call per discovered site (all capped by `--max-groups`, default 100; raise carefully — large memberships can hit 429 throttling). `/me/followedSites` is not used — it 403s on this token. Loop workspaces are not in this union: their container drives cannot be listed on a delegated token (the containers endpoint answers 403), so find a workspace through `search-all-files` with the query `filetype:loop` and take `parentReference.driveId` from a hit.',
   category: 'drive',
   graphMethod: 'GET',
   graphPathTemplate:
@@ -446,7 +494,7 @@ const meta: ReadCommandMeta = {
   ],
   example: '{read-bin} list-accessible-drives --output json',
   responseShape:
-    '`{ value: [{ id, name, driveType, webUrl, sources: ["activity"|"channel"|"joinedTeam"|"memberOfGroup"|"personal"|"sharedWithMe"|"siteLibrary"], groupId?, size?, estimatedFileCount? }], count, fileEstimate?, truncated?: true, partialErrors?: [{ source, error }], missing? }`. `estimatedFileCount` appears only with `--count-files true` — the security-trimmed `driveItem` (files+folders) estimate scoped to each drive, omitted past the 200-drive count cap or when the per-drive query fails. `value[]` is deduped by drive `id` and sorted by id; `sources[]` lists every vector that surfaced the drive (`channel` = a private/shared Teams channel files folder; `activity` = a recently-used / followed / trending item drive; `siteLibrary` = a non-default document library of a discovered site); `groupId` is present only for Teams/group drives. `size` (when present) is the drive\'s total bytes used (`quota.used`, recursive) — surfaced free from the drive resource, omitted for the rare drive without a quota facet; it is a data-volume signal, not a file count. `fileEstimate` (best-effort, omitted if the extra query fails) is the Microsoft Search index\'s security-trimmed `driveItem` count — roughly how many files+folders you can access across ALL of SharePoint/OneDrive; it is INDEX-WIDE, not limited to the `value[]` drives above. `truncated: true` means a `--max-groups` cap was hit — raise it to see more. `partialErrors[]` (present only when something actionable failed) names each vector/group/channel/site whose sub-call returned an actionable error (auth, throttling, 5xx, network); benign "can\'t reach this one" results (404/403/423/400) are dropped, not listed. `missing[]` names each number that was refused: `{ part: "value", reason: "refused", name: "fileEstimate", error }`, and with `--count-files true` `{ part: "file-count", reason: "refused", name: <webUrl>, error }` for each refused count and `{ part: "file-count", reason: "limit", count, read }` for the rows past the cap.',
+    '`{ value: [{ id, name, driveType, webUrl, sources: ["activity"|"channel"|"joinedTeam"|"memberOfGroup"|"personal"|"sharedWithMe"|"siteLibrary"], groupId?, size?, estimatedFileCount? }], count, fileEstimate?, truncated?: true, partialErrors?: [{ source, error }], missing? }`. `estimatedFileCount` appears only with `--count-files true` — the security-trimmed `driveItem` (files+folders) estimate scoped to each drive, omitted past the 200-drive count cap or when the per-drive query fails. `value[]` is deduped by drive `id` and sorted by id; `sources[]` lists every vector that surfaced the drive (`channel` = a private/shared Teams channel files folder; `activity` = a recently-used / followed / trending item drive; `siteLibrary` = a non-default document library of a discovered site); `groupId` is present only for Teams/group drives. `size` (when present) is the drive\'s total bytes used (`quota.used`, recursive) — surfaced free from the drive resource, omitted for the rare drive without a quota facet; it is a data-volume signal, not a file count. `fileEstimate` (best-effort, omitted if the extra query fails) is the Microsoft Search index\'s security-trimmed `driveItem` count — roughly how many files+folders you can access across ALL of SharePoint/OneDrive; it is INDEX-WIDE, not limited to the `value[]` drives above. `truncated: true` means a `--max-groups` cap was hit — raise it to see more. `partialErrors[]` (present only when something actionable failed) names each vector/group/channel/site whose sub-call returned an actionable error (auth, throttling, 5xx, network); the results 400, 403 and 423 are in `missing[]`, and a 404 (no drive) is not named. `missing[]` names each place that was refused and that no other way gave: `{ part: "drive", reason: "refused", name, source, foundBy, error }` — `name` is the name of the team, group or channel or the address of the shared or used item, else the path; `source` is the path that was asked, with the id; `foundBy[]` uses the words of `sources[]`; `error.status` is the status. It also names each number that was refused: `{ part: "value", reason: "refused", name: "fileEstimate", error }`, and with `--count-files true` `{ part: "file-count", reason: "refused", name: <webUrl>, error }` for each refused count and `{ part: "file-count", reason: "limit", count, read }` for the rows past the cap.',
   effect: 'read',
   scopesRequired: ['Team.ReadBasic.All', 'Group.Read.All', 'Sites.Read.All', 'Files.Read', 'Channel.ReadBasic.All'],
 };
