@@ -28,7 +28,7 @@ import type { MissingPart } from './missing-part.ts';
 const RESOURCE_URL = /https:\/\/graph\.microsoft\.com\/v1\.0\/[^"\s]*\/onenote\/resources\/[^"\s]*\/\$value/gi;
 // A picture that the page shows. OneNote also names a full-size copy, in `data-fullres-src`: the
 // text never shows that one, so nothing is missing without it.
-const SHOWN_URL = /\ssrc="([^"]*)"/gi;
+const SHOWN_URL = /\ssrc=(?:"([^"]*)"|'([^']*)')/gi;
 const OBJECT_EL = /<object\b([^>]*\bdata="https:\/\/graph\.microsoft\.com\/v1\.0\/[^"]*\/onenote\/resources\/[^"]*\/\$value"[^>]*)>(?:\s*<\/object>)?/gi;
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 const IMAGE_SIZE_LIMIT_BYTES = 2_000_000;
@@ -63,7 +63,7 @@ const embedOnenoteResources = async (graph: ReadGraph, html: string, report: (mi
   // treated as candidate <img> sources.
   const annotated = annotateOnenoteObjects(html);
   const urls = Array.from(new Set(annotated.match(RESOURCE_URL) ?? []));
-  const shown = new Set(Array.from(annotated.matchAll(SHOWN_URL), (found) => found[1]));
+  const shown = new Set(Array.from(annotated.matchAll(SHOWN_URL), (found) => found[1] ?? found[2]));
   const missing = (url: string, why: Pick<MissingPart, 'reason' | 'error'>): void => {
     if (shown.has(url)) report({ part: 'picture', name: url, ...why });
   };
