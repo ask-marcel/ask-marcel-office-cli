@@ -29,7 +29,7 @@ import type { ReadGraph } from '../infra/read-graph.ts';
 import type { WriteGraph } from '../infra/write-graph.ts';
 import { renderErrorToString, renderToString } from '../presenter/render-to-string.ts';
 import type { NameSource } from '../use-cases/commands/bin-names.ts';
-import { fillNames } from '../use-cases/commands/bin-names.ts';
+import { fillNames, fillNamesIn } from '../use-cases/commands/bin-names.ts';
 import type { CommandPackage } from '../use-cases/commands/command-package.ts';
 import type { Command } from '../use-cases/commands/command-types.ts';
 import { setDateZone } from '../use-cases/commands/date-zone.ts';
@@ -165,10 +165,10 @@ ${await deps.listNote()}
     async ({ category }): Promise<CallToolResult> => {
       // The manifest is the gateway's own text only, so its render is filled whole.
       const manifest = buildTerseManifest(commandPackage, version);
-      if (category === undefined) return listed(mcpText(fill(renderToString(manifest, 'text'))));
+      if (category === undefined) return listed(mcpText(renderToString(fillNamesIn(manifest, commandPackage), 'text')));
       const filtered = filterManifestByCategory(manifest, category);
       if (!filtered.ok) return failText(`Unknown category "${filtered.error.category}". Available categories: ${filtered.error.available.join(', ')}.`);
-      return listed(mcpText(fill(renderToString(filtered.value, 'text'))));
+      return listed(mcpText(renderToString(fillNamesIn(filtered.value, commandPackage), 'text')));
     }
   );
 

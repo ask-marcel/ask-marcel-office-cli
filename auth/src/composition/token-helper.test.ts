@@ -54,6 +54,14 @@ const onlyLine = (r: Run): Record<string, unknown> => {
 };
 
 describe('the token helper entry', () => {
+  it('stays one JSON line when a program calls the bin with a quoted path of Windows', async () => {
+    const call = String.raw`"C:\Program Files\new tools\helper.exe" auth`;
+    const names = { binName: call, bins: { auth: call, read: 'widget-cli', write: 'widget-write' } };
+    const failed = onlyLine(await run(['--tier', 'basic'], createFileSystemFake(), { names }));
+    expect(JSON.stringify(failed)).not.toContain('-bin}');
+    expect(Object.values(failed).join(' ')).toContain(`${call} login`);
+  });
+
   it('prints the cached basic token as one JSON line and exits 0', async () => {
     const cached = graphToken('cached');
     const r = await run(['--tier', 'basic'], cacheHolding({ access_token: cached, expires_on: inAnHour() }));

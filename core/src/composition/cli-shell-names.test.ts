@@ -62,6 +62,13 @@ describe('the bins the CLI of a package names', () => {
     expect(page).not.toMatch(PLACEHOLDER);
   });
 
+  it.each([[], ['--terse'], ['--category', 'drive']])('gives valid JSON in help-json %p when the call of a bin is a quoted path of Windows', async (...options) => {
+    const call = String.raw`"C:\Program Files\new tools\widget.exe"`;
+    const registry = { 'list-widgets': fakeCommand({ summary: 'List the widgets of `{read-bin} list-drives`.' }) };
+    const manifest = JSON.parse(await run(['help-json', ...options], { ...fakeReadPackage({ registry }), bins: { auth: call, read: call, write: call } })) as unknown;
+    expect(manifest).toMatchObject({ commands: expect.arrayContaining([expect.objectContaining({ summary: `List the widgets of \`${call} list-drives\`.` })]) });
+  });
+
   it('fills the full and the terse manifest of one category', async () => {
     const full = await run(['help-json', '--category', 'drive']);
     expect(full).toContain('"example":"widget-cli list-widgets --top 3"');
