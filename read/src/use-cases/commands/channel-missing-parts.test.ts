@@ -23,6 +23,7 @@ const PICTURES: Readonly<Record<string, Result<unknown, GraphError>>> = {
   untyped: ok({ size: 4, base64: 'CCCC' }),
   empty: ok({ contentType: 'image/png', size: 4 }),
 };
+const MOVED = ok({ '@microsoft.graph.downloadUrl': 'https://files.example/a' });
 const idIn = (path: string): string => path.split('/').at(-2) ?? '';
 
 const answerFor = async (
@@ -45,7 +46,7 @@ const answerFor = async (
       if (path === `${CHANNEL_PATH}/messages/1`) return ok(post);
       return ok({ value: path.includes('/replies?') ? [] : [post] });
     },
-    getBinary: async (path) => PICTURES[idIn(path)] ?? err(BUSY),
+    getBinary: async (path) => (idIn(path) === 'moved' ? MOVED : (PICTURES[idIn(path)] ?? err(BUSY))),
   });
   const ids: Record<string, string> = name === 'convert-team-channel-message-to-markdown' ? { messageId: '1' } : {};
   const result = await commands[name]?.execute(graph, {
@@ -77,12 +78,27 @@ describe('naming what a channel post or a transcript asked for and did not get',
         },
         { part: 'picture', reason: 'too-large', name: hosted('big') },
         { part: 'picture', reason: 'not-a-picture', name: hosted('page') },
-        { part: 'picture', reason: 'not-a-picture', name: hosted('untyped') },
+        { part: 'picture', reason: 'refused', name: hosted('untyped') },
         { part: 'picture', reason: 'refused', name: hosted('empty') },
         { part: 'picture', reason: 'not-found', name: foreign },
       ]);
       expect(answer['text']).toContain('data:image/png;base64,AAAA');
     }
+  });
+
+  it('an address is named without its query and its fragment, which can hold a key, and is asked for as it is', async () => {
+    const answer = await answerFor(ONE_POST, [`${hosted('busy')}?tempauth=secret`, `${hosted('page')}#secret`, 'https://contoso.example/hostedContents/x?tempauth=secret'], 'true');
+
+    expect(answer['missing']).toEqual([
+      { part: 'picture', reason: 'refused', name: hosted('busy'), error: BUSY },
+      { part: 'picture', reason: 'not-a-picture', name: hosted('page') },
+      { part: 'picture', reason: 'not-found', name: 'https://contoso.example/hostedContents/x' },
+    ]);
+    expect(JSON.stringify(answer)).not.toContain('secret');
+  });
+
+  it('an answer that only points to another place is refused, and not of another kind', async () => {
+    expect((await answerFor(ONE_POST, [hosted('moved')], 'true'))['missing']).toEqual([{ part: 'picture', reason: 'refused', name: hosted('moved') }]);
   });
 
   it('nothing is missing when every picture came, and when pictures were not asked for', async () => {
