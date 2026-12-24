@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import type { AuthError, AuthSession } from '../ports/auth-session.ts';
-import { BROWSER_LAUNCH_TIMEOUT_CODE } from '../ports/auth-session.ts';
+import { BROWSER_LAUNCH_TIMEOUT_CODE, BROWSER_MISSING_CODE } from '../ports/auth-session.ts';
 import { sessionHasEnded } from './session-report.ts';
 
 const schema = z.object({}).strict();
@@ -26,7 +26,7 @@ const cannotRenewItself = async (auth: AuthSession): Promise<boolean> => {
   return (await auth.getCachedIc3Info?.())?.available === false;
 };
 
-const browserDidNotStart = (error: AuthError): boolean => error.type === 'auth_failed' && error.code === BROWSER_LAUNCH_TIMEOUT_CODE;
+const browserDidNotStart = (error: AuthError): boolean => error.type === 'auth_failed' && (error.code === BROWSER_LAUNCH_TIMEOUT_CODE || error.code === BROWSER_MISSING_CODE);
 
 /**
  * Sign in, and guarantee the browser-only tier is actually there afterwards.

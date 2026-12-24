@@ -5,14 +5,20 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, TokenCacheAccess, TokenLadder } from './auth.ts';
+import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, SilentOutcome, TokenCacheAccess, TokenLadder } from './auth.ts';
 import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from './auth.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import type { BothTokensResult, BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
 import { createBrowserAuth, launchTimeoutMs } from './browser-auth.ts';
 import { launchTimeoutMessage, ssoTimeoutMessage } from './browser-capture-texts.ts';
 import type { KeepAlive, SilentTry } from '../use-cases/ports/auth-session.ts';
-import { BROWSER_LAUNCH_TIMEOUT_CODE, NOBODY_SIGNED_IN_MESSAGE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
+import {
+  BROWSER_LAUNCH_TIMEOUT_CODE,
+  BROWSER_MISSING_CODE,
+  NOBODY_SIGNED_IN_MESSAGE,
+  SIGN_IN_NEEDS_PERSON_CODE,
+  SIGN_IN_NOT_RENEWED_CODE,
+} from '../use-cases/ports/auth-session.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import type { TokenCacheLock } from './token-cache-lock.ts';
@@ -67,6 +73,24 @@ const noSignIn = ({ elevated, needsPerson: personNeeded, doubtfulPage }: BothTok
   return !elevated.ok && elevated.reason === 'launch_timeout' ? launchTimedOut('sign-in') : err({ type: 'auth_cancelled' });
 };
 
+// What the person must do before any browser can start. Playwright names its own
+// command there, which installs into the folder that other projects clean.
+const missingBrowser = (message: string): { readonly why: string; readonly remedy: string } | undefined => {
+  if (message.includes("Executable doesn't exist"))
+    return { why: 'no browser is installed that this program can start', remedy: 'Run `{auth-bin} install-browser` in a terminal, or install Edge or Chrome' };
+  if (message.includes('Host system is missing dependencies'))
+    return { why: 'the browser lacks libraries of this system', remedy: 'Run `{auth-bin} install-browser --with-deps` in a terminal' };
+  return undefined;
+};
+
+// A capture that threw: the browser is missing, or another reason in its own words.
+const threw = (e: unknown, what = ''): Result<never, AuthError> => {
+  const message = e instanceof Error ? e.message : String(e);
+  const missing = missingBrowser(message);
+  if (missing === undefined) return err({ type: 'auth_failed', message: `${what}${message}` });
+  return err({ type: 'auth_failed', message: `The sign-in could not open: ${missing.why}. ${missing.remedy}, then try again.`, code: BROWSER_MISSING_CODE });
+};
+
 // The message of a silent sign-in goes into files that others can read, so it
 // names no folder of the computer. The trace (`ASKMARCEL_TRACE=1`) has all of it.
 const withoutHome = (text: string): string => text.replaceAll(homedir(), '~');
@@ -78,7 +102,6 @@ const withoutHomeIn = <T>(result: Result<T, AuthError>): Result<T, AuthError> =>
 // another one keeps its first line.
 const browserProblem = (message: string): string => {
   if (message.includes('Missing X server')) return 'Missing X server or $DISPLAY: the browser needs a screen';
-  if (message.includes("Executable doesn't exist")) return 'no browser is installed';
   return message.split('\n', 1)[0] ?? 'unknown';
 };
 
@@ -93,6 +116,7 @@ const SILENT_LAUNCH_TIMEOUT_MESSAGE =
 const silentFailure = (error: AuthError): Result<never, AuthError> => {
   if (error.type === 'auth_cancelled') return notRenewed('Microsoft gave no token in time, or there is no network');
   if (error.code === BROWSER_LAUNCH_TIMEOUT_CODE) return err({ ...error, message: SILENT_LAUNCH_TIMEOUT_MESSAGE });
+  if (error.code === BROWSER_MISSING_CODE) return err({ ...error, message: `The sign-in did not renew itself. ${error.message}`, code: SIGN_IN_NOT_RENEWED_CODE });
   return error.code === undefined ? notRenewed(browserProblem(error.message)) : err(error);
 };
 
@@ -187,8 +211,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       logger.info('auth.ladder.rung', { rung: 'browser' });
       return ok({ token: result.accessToken, newSession: Boolean(result.refreshToken), substrateCaptured: { chatsvcagg: chatsvcagg.ok, ic3: ic3.ok } });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err({ type: 'auth_failed', message: msg });
+      return threw(e);
     }
   };
 
@@ -208,6 +231,18 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     return { needs_person: code === SIGN_IN_NEEDS_PERSON_CODE, doubtful: cause === 'doubtful_page' && last?.needsPerson !== true };
   };
 
+  // With no browser no window opened, so it is no try and gives no pause: the record
+  // of the last one comes back, and the first run after the install renews the session.
+  const sameAsBefore = (last: SilentTry | undefined): SilentOutcome => ({
+    at: last === undefined ? 0 : Math.floor(Date.now() / 1000) - last.secondsAgo,
+    needs_person: last?.needsPerson === true,
+    doubtful: last?.doubtful === true,
+    failures: last?.failures ?? 1,
+    started: false,
+  });
+  const isMissingBrowser = (signedIn: Result<SignedIn, AuthError>): boolean =>
+    !signedIn.ok && signedIn.error.type === 'auth_failed' && signedIn.error.code === BROWSER_MISSING_CODE;
+
   // The pause is saved before the window opens: a process that is killed there, or
   // a cache that cannot be written, must not give a new window in each run.
   const captureSilently = async (last: SilentTry | undefined): Promise<Result<SignedIn, AuthError>> => {
@@ -217,7 +252,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     const signedIn = await signInViaBrowser('silent');
     if (signedIn.ok && signedIn.value.newSession) return signedIn;
     const failed = signedIn.ok ? notRenewed('Microsoft gave no refresh token') : silentFailure(signedIn.error);
-    const saved = await persistSilentTry({ ...personIn(failed, last), failures, started: false });
+    const saved = await persistSilentTry(isMissingBrowser(signedIn) ? sameAsBefore(last) : { ...personIn(failed, last), failures, started: false });
     return saved.ok ? failed : saved;
   };
 
@@ -293,8 +328,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       logger.info('auth.elevated.recaptured');
       return ok(captured.token);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err({ type: 'auth_failed', message: `elevated capture threw: ${msg}` });
+      return threw(e, 'elevated capture threw: ');
     }
   };
 
@@ -336,8 +370,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       logger.info('auth.chatsvcagg.recaptured', { region: captured.region });
       return ok(captured.token);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err({ type: 'auth_failed', message: `chatsvcagg capture threw: ${msg}` });
+      return threw(e, 'chatsvcagg capture threw: ');
     }
   };
 
@@ -374,8 +407,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       logger.info('auth.ic3.recaptured', { region: captured.region });
       return ok(captured.token);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return err({ type: 'auth_failed', message: `ic3 capture threw: ${msg}` });
+      return threw(e, 'ic3 capture threw: ');
     }
   };
 
