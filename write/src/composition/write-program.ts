@@ -14,6 +14,7 @@ import type { CliShellDeps } from '@ask-marcel/office-core/composition/cli-shell
 import { buildCliShell } from '@ask-marcel/office-core/composition/cli-shell.ts';
 import { addUndoCommand } from '@ask-marcel/office-core/composition/undo-shells.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
+import { withNamedErrors } from '@ask-marcel/office-core/use-cases/commands/named-graph.ts';
 import { undoHandlers } from '../use-cases/commands/write-commands.ts';
 import type { Terminal } from '../use-cases/ports/terminal.ts';
 import type { SwitchDeps } from '../use-cases/switches/read-switches.ts';
@@ -32,7 +33,7 @@ const buildWriteCli = (deps: BuildWriteCliDeps): Command => {
   const config = { switches, ...(terminal === undefined ? {} : { terminal }) };
   const addLifecycleCommands: CliShellDeps<WriteGraph>['addLifecycleCommands'] = (program, output) => {
     addConfigCommand(program, output, config);
-    if (runs !== undefined) addUndoCommand(program, output, { runs, graph, handlers: undoHandlers });
+    if (runs !== undefined) addUndoCommand(program, output, { runs, graph: withNamedErrors(graph, commandPackage), handlers: undoHandlers });
   };
   return buildCliShell({ ...shell, graph, commandPackage, gate: createWriteGate(switches), addLifecycleCommands, ...(runs === undefined ? {} : { runs }) });
 };

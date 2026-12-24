@@ -16,6 +16,7 @@ import type { McpShellDeps } from '@ask-marcel/office-core/composition/mcp-shell
 import { buildMcpShell } from '@ask-marcel/office-core/composition/mcp-shell.ts';
 import { addUndoTools } from '@ask-marcel/office-core/composition/undo-shells.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/infra/write-graph.ts';
+import { withNamedErrors } from '@ask-marcel/office-core/use-cases/commands/named-graph.ts';
 import { undoHandlers } from '../use-cases/commands/write-commands.ts';
 import type { SwitchDeps } from '../use-cases/switches/read-switches.ts';
 import { addConfigTool, switchNote } from './config-shells.ts';
@@ -28,7 +29,7 @@ const buildWriteMcpServer = (deps: BuildWriteMcpServerDeps): McpServer => {
   const { runs, graph, switches, ...shell } = deps;
   const addTools = (server: McpServer): void => {
     addConfigTool(server, switches);
-    if (runs !== undefined) addUndoTools(server, { runs, graph, handlers: undoHandlers });
+    if (runs !== undefined) addUndoTools(server, { runs, graph: withNamedErrors(graph, commandPackage), handlers: undoHandlers });
   };
   const gated = { ...shell, graph, commandPackage, gate: createWriteGate(switches), listNote: async () => switchNote(switches), addTools };
   return buildMcpShell(runs === undefined ? gated : { ...gated, runs });
