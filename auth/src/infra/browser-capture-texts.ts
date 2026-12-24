@@ -11,7 +11,7 @@ const launchTimeoutMessage = (what: string, limitMs: number): string =>
     `A computer that is slow or has little free memory can need more time: try again, or set \`ASKMARCEL_LAUNCH_TIMEOUT_MS\` to more than ${limitMs}.`,
     'If a browser opens but no page loads, endpoint-security / EDR software can block the local DevTools (CDP) connection that Playwright uses: run under Node and not under Bun (`npm i -g ask-marcel-office-cli`), or add a security exclusion.',
     '`ASKMARCEL_TRACE=1` names the browser that failed.',
-    'Only if each try fails, the cause can be a corrupt persistent profile: `{auth-bin} logout && {auth-bin} login` deletes that profile, and then a password is necessary.',
+    'Only if each try fails, the cause can be a corrupt persistent profile. Run `{auth-bin} logout`, then run `{auth-bin} login`: this deletes that profile, and then a password is necessary.',
   ].join(' ');
 
 const ssoTimeoutMessage = (what: string, host: string, limit: string): string =>
@@ -20,7 +20,7 @@ const ssoTimeoutMessage = (what: string, host: string, limit: string): string =>
     'The sign-in is kept: the browser cookies did not change.',
     'A slow computer or a slow network can cause this: try again.',
     'If it fails again, the persistent browser-profile cookies are likely expired: run `{auth-bin} login` in a terminal, and sign in if the page asks for it.',
-    'Only if that login fails too, `{auth-bin} logout && {auth-bin} login` deletes the browser profile, and then a password is necessary.',
+    'Only if that login fails too, run `{auth-bin} logout`, then run `{auth-bin} login`: this deletes the browser profile, and then a password is necessary.',
   ].join(' ');
 
 // What the person must do before any browser can start. Playwright names its own
