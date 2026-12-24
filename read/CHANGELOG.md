@@ -29,6 +29,11 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - `convert-team-channel-messages-to-markdown` gave only the replies that Microsoft sends
   with a post. It now reads the others too, up to ten more pages for each post.
 
+### Changed: a text from outside stays on its line
+
+- In text output, an `error:`, a `note:` and the values in the `---` footer stay on one
+  line, also when a file name or a text of a mail has a line break.
+
 ### Added: find-mail-drafts names a draft whose recipient is not known
 
 - With `--to-recipients`, a draft with the right subject and no recipient, or one with

@@ -57,6 +57,9 @@ gone: delete it as step 3 above tells.
   each system, so on Linux such a file has another name than before.
 - Over MCP, the refusal of large images says "too large for one answer" and names
   `outputDir`. Before, it named the flag of the command line.
+- In text output, an `error:`, a `note:` and the values in the `---` footer stay on one
+  line. Before, a line break in a file name or in a text of a mail could make a line that
+  looked like one of the program, for example `hint:`.
 - `list-sharepoint-site-members` reads each page of the owners and of the access rights,
   up to 100 pages. Before, it gave only the first page, without a word.
 - `convert-team-channel-messages-to-markdown` reads the other replies of a post that has
