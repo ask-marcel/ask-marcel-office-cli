@@ -23,7 +23,10 @@ export const createNodeProcessRunner = (): ProcessRunner => ({
   run: async (command, args, options) =>
     new Promise((resolve) => {
       try {
-        const child = spawn(command, [...args], { stdio: [options.stdin, 'pipe', 'inherit'] });
+        const child = spawn(command, [...args], {
+          stdio: [options.stdin, options.stdout === 'to-stderr' ? 2 : 'pipe', 'inherit'],
+          ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
+        });
         const watch = createChildWatch(options, () => child.kill('SIGKILL'));
         child.stdout?.on('data', (chunk: Uint8Array) => watch.capture(chunk));
         child.on('error', (e) => resolve(watch.fail(formatError(e))));

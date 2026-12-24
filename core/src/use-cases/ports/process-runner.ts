@@ -14,8 +14,12 @@ export type ProcessRunResult = { readonly exitCode: number; readonly stdout: str
 
 // stdout is captured up to maxStdoutBytes and stderr is inherited, so a child
 // can show progress in the user's terminal. stdin is inherited only when the
-// caller asks: in an MCP server it is the JSON-RPC channel.
+// caller asks: in an MCP server it is the JSON-RPC channel. With stdout
+// `to-stderr` nothing is captured: the person sees it, and our own stdout stays
+// one answer. `env` adds variables to the ones of this process.
 export type ProcessRunOptions = {
+  readonly stdout?: 'capture' | 'to-stderr';
+  readonly env?: Readonly<Record<string, string>>;
   readonly stdin: 'inherit' | 'ignore';
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
