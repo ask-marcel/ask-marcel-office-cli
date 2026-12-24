@@ -25,12 +25,15 @@ import { neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from '@ask-marcel/office-co
 // `started` is true from the moment before the window opens to the end of the try.
 type SilentTryRecord = { readonly at: number; readonly needs_person: boolean; readonly failures: number; readonly started?: boolean; readonly doubtful?: boolean };
 
+// The time of a record that stands for no try: no browser could open, and none did before.
+const NO_TRY = 0;
+
 // The record as the cache file holds it. A file that another version or a person
 // changed can hold anything there, and it must not stop each run: a record that
 // cannot be read is no failed try.
 const silentTryOf = (stored: unknown): SilentTryRecord | undefined => {
   const { at, needs_person, failures, started, doubtful } = new Object(stored) as Readonly<Record<string, unknown>>;
-  if (typeof at !== 'number' || typeof needs_person !== 'boolean') return undefined;
+  if (typeof at !== 'number' || typeof needs_person !== 'boolean' || at === NO_TRY) return undefined;
   const count = Number.isInteger(failures) ? Math.max(1, failures as number) : 1;
   return { at, needs_person, failures: count, started: started === true, doubtful: doubtful === true };
 };
@@ -1593,7 +1596,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   };
 };
 
-export { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS };
+export { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS, NO_TRY };
 export type {
   AuthError,
   AuthLadder,

@@ -10,7 +10,8 @@ type Installed = {
   readonly hint: string;
 };
 
-const HINT = 'Run `{auth-bin} login` to sign in. Edge and Chrome still come first when they are installed.';
+const HINT =
+  'Run `{auth-bin} login` to sign in. Restart a program that stays open and signs in, for example your AI app: it finds the new browser only after that. Edge and Chrome still come first when they are installed.';
 const OTHERS_HINT =
   ' The browsers in `otherVersions` are not used by this version, and nothing deletes them. You can delete their folders when no other Ask Marcel program on this computer uses them.';
 

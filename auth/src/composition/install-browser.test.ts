@@ -46,7 +46,7 @@ describe('install-browser on the command line', () => {
       data: {
         status: 'installed',
         folder: '/home/robin/.ask-marcel/browsers',
-        hint: 'Run `ask-marcel-office-auth login` to sign in. Edge and Chrome still come first when they are installed.',
+        hint: 'Run `ask-marcel-office-auth login` to sign in. Restart a program that stays open and signs in, for example your AI app: it finds the new browser only after that. Edge and Chrome still come first when they are installed.',
       },
     });
     expect(asked).toEqual([{ withDeps: false }]);

@@ -23,4 +23,14 @@ const ssoTimeoutMessage = (what: string, host: string, limit: string): string =>
     'Only if that login fails too, `{auth-bin} logout && {auth-bin} login` deletes the browser profile, and then a password is necessary.',
   ].join(' ');
 
-export { launchTimeoutMessage, ssoTimeoutMessage };
+// What the person must do before any browser can start. Playwright names its own
+// command there, which installs into the folder that other projects clean.
+const missingBrowser = (message: string): string | undefined => {
+  if (message.includes("Executable doesn't exist"))
+    return 'no browser is installed that this program can start. Run `{auth-bin} install-browser` in a terminal, or install Edge or Chrome, then try again. A program that stays open, for example your AI app, finds the new browser only after a restart.';
+  if (message.includes('Host system is missing dependencies'))
+    return 'the browser lacks libraries of this system. Run `{auth-bin} install-browser --with-deps` in a terminal, then try again.';
+  return undefined;
+};
+
+export { launchTimeoutMessage, missingBrowser, ssoTimeoutMessage };
