@@ -253,6 +253,8 @@ The browser goes into `~/.ask-marcel/browsers/`:
 
 - No other command downloads a browser. When an update of Ask Marcel needs a new
   one, the sign-in says so and names the command.
+- After the install, restart a program that stays open and signs in, for example
+  your AI app. It finds the new browser only after that.
 - No other program cleans this folder. In the shared folder of Playwright
   (`~/.cache/ms-playwright`), the install of another project can delete the browser.
 - A browser that is only in the shared folder still works. When you set

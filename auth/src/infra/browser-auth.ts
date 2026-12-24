@@ -8,6 +8,7 @@ import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
 import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-node.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
+import { missingBrowser } from './browser-capture-texts.ts';
 import { playwrightLoader } from './playwright-loader.ts';
 
 type BrowserTokenResult = { accessToken: AccessToken; refreshToken: string | null };
@@ -535,6 +536,9 @@ const launchTimeoutMs = (): number => {
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 60_000;
 };
 
+// Edge or Chrome is not on this computer, or does not exist for this system.
+const CHANNEL_NOT_INSTALLED = /Chromium distribution .* is not (?:found|supported)/;
+
 // Playwright stopped the browser at the limit it was given. That limit is all
 // the time the launch had left, so no other browser is tried after it.
 const stoppedByPlaywright = (e: unknown): boolean => e instanceof Error && e.name === 'TimeoutError';
@@ -647,6 +651,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
   const launchContext = async (headless: boolean, limitMs: number): Promise<ContextLike> => {
     const deadline = Date.now() + limitMs;
     const remainingMs = (): number => Math.max(1, deadline - Date.now());
+    let failedHere: unknown;
     for (const channel of ['msedge', 'chrome'] as const) {
       try {
         const ctx = await api.launchPersistentContext(profileDir, {
@@ -663,6 +668,7 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
         logger.info('browser_launch_failed', { channel, reason });
         trace(`[DEBUG] browser launch failed for channel: ${channel} — ${reason}\n`);
         if (stoppedByPlaywright(e)) throw e;
+        if (!CHANNEL_NOT_INSTALLED.test(reason)) failedHere ??= e;
       }
     }
     // The bundled Chromium is the last rung, and the one most likely to be
@@ -680,7 +686,8 @@ const createBrowserAuthFromApi = (api: BrowserAuthApi, config: BrowserAuthConfig
       const reason = reasonOf(e);
       logger.info('browser_launch_failed', { channel: 'bundled', reason });
       trace(`[DEBUG] browser launch failed for channel: bundled — ${reason}\n`);
-      throw e;
+      // An installed browser that fails is the problem, not the Chromium that nobody needs beside it.
+      throw failedHere !== undefined && missingBrowser(String(e)) !== undefined ? failedHere : e;
     }
   };
 

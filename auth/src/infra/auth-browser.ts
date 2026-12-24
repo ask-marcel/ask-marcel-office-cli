@@ -6,11 +6,11 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 import type { AuthError, BrowserRungs, ElevatedOutcome, FetchFn, SecondaryTokenCommands, SignInMarks, SignInMode, SilentOutcome, TokenCacheAccess, TokenLadder } from './auth.ts';
-import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from './auth.ts';
+import { createAuthLadder, neededByNote, NO_SECONDARY_TOKEN_COMMANDS, NO_TRY } from './auth.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import type { BothTokensResult, BrowserAuth, ChatsvcaggTokenResult, ElevatedFailureReason, Ic3TokenResult, SignInCaptureOptions } from './browser-auth.ts';
 import { createBrowserAuth, launchTimeoutMs } from './browser-auth.ts';
-import { launchTimeoutMessage, ssoTimeoutMessage } from './browser-capture-texts.ts';
+import { launchTimeoutMessage, missingBrowser, ssoTimeoutMessage } from './browser-capture-texts.ts';
 import type { KeepAlive, SilentTry } from '../use-cases/ports/auth-session.ts';
 import {
   BROWSER_LAUNCH_TIMEOUT_CODE,
@@ -73,22 +73,12 @@ const noSignIn = ({ elevated, needsPerson: personNeeded, doubtfulPage }: BothTok
   return !elevated.ok && elevated.reason === 'launch_timeout' ? launchTimedOut('sign-in') : err({ type: 'auth_cancelled' });
 };
 
-// What the person must do before any browser can start. Playwright names its own
-// command there, which installs into the folder that other projects clean.
-const missingBrowser = (message: string): { readonly why: string; readonly remedy: string } | undefined => {
-  if (message.includes("Executable doesn't exist"))
-    return { why: 'no browser is installed that this program can start', remedy: 'Run `{auth-bin} install-browser` in a terminal, or install Edge or Chrome' };
-  if (message.includes('Host system is missing dependencies'))
-    return { why: 'the browser lacks libraries of this system', remedy: 'Run `{auth-bin} install-browser --with-deps` in a terminal' };
-  return undefined;
-};
-
 // A capture that threw: the browser is missing, or another reason in its own words.
 const threw = (e: unknown, what = ''): Result<never, AuthError> => {
   const message = e instanceof Error ? e.message : String(e);
   const missing = missingBrowser(message);
   if (missing === undefined) return err({ type: 'auth_failed', message: `${what}${message}` });
-  return err({ type: 'auth_failed', message: `The sign-in could not open: ${missing.why}. ${missing.remedy}, then try again.`, code: BROWSER_MISSING_CODE });
+  return err({ type: 'auth_failed', message: `The sign-in could not open: ${missing}`, code: BROWSER_MISSING_CODE });
 };
 
 // The message of a silent sign-in goes into files that others can read, so it
@@ -234,7 +224,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
   // With no browser no window opened, so it is no try and gives no pause: the record
   // of the last one comes back, and the first run after the install renews the session.
   const sameAsBefore = (last: SilentTry | undefined): SilentOutcome => ({
-    at: last === undefined ? 0 : Math.floor(Date.now() / 1000) - last.secondsAgo,
+    at: last === undefined ? NO_TRY : Math.floor(Date.now() / 1000) - last.secondsAgo,
     needs_person: last?.needsPerson === true,
     doubtful: last?.doubtful === true,
     failures: last?.failures ?? 1,
