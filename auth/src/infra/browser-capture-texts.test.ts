@@ -69,6 +69,15 @@ describe('the text of a browser that did not start', () => {
   });
 });
 
+// The PowerShell 5.1 of Windows refuses `&&`, so a line that joins two commands fails there.
+describe('the last advice of both texts', () => {
+  it.each(['launch_timeout', 'sso_timeout'] as const)('after %s names logout and login as two commands, each to run by itself', async (reason) => {
+    const { message } = failureOf(await managerAfter(reason).getElevatedAccessToken());
+    expect(message).toContain('un `{auth-bin} logout`, then run `{auth-bin} login`: this deletes');
+    expect(message).not.toContain('&&');
+  });
+});
+
 describe('the text of a page that gave no token', () => {
   it.each([...CAPTURES])('%s: the sign-in is kept, a plain login, and logout last', async (what, ask) => {
     const { message, code } = failureOf(await ask(managerAfter('sso_timeout')));
