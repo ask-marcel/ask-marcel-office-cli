@@ -14,9 +14,10 @@ import { findPlaywrightCore } from './playwright-browsers.ts';
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'playwright-loader-')));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const urlOf = (path: string): string => JSON.stringify(fileURLToPath(new URL(path, import.meta.url)));
-const PROGRAM = `const { playwrightLoader } = await import(${urlOf('./playwright-loader.ts')});
-const { createBunFileSystem } = await import(${urlOf('../../../core/src/infra/filesystem-bun.ts')});
+// By name, since the copy of this folder that the mutation run tests has no core beside it.
+const pathOf = (name: string): string => JSON.stringify(fileURLToPath(import.meta.resolve(name)));
+const PROGRAM = `const { playwrightLoader } = await import(${pathOf('./playwright-loader.ts')});
+const { createBunFileSystem } = await import(${pathOf('@ask-marcel/office-core/infra/filesystem-bun.ts')});
 const { chromium } = await playwrightLoader(createBunFileSystem())();
 process.stdout.write(JSON.stringify({ path: chromium.executablePath(), left: process.env['PLAYWRIGHT_BROWSERS_PATH'] || 'not set' }));`;
 
