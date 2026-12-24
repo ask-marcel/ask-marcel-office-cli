@@ -4,6 +4,7 @@ import { err, ok } from '../../domain/result.ts';
 import { fillNames, fillNamesIn } from './bin-names.ts';
 import type { NameSource } from './bin-names.ts';
 import type { Command, CommandMeta } from './command-types.ts';
+import { withNamedErrors } from './named-graph.ts';
 import type { LocalFileReader } from './read-local-file.ts';
 import type { AppliedWrite, BoundPlan } from './write-plan.ts';
 
@@ -12,7 +13,7 @@ import type { AppliedWrite, BoundPlan } from './write-plan.ts';
  * bin placeholders (`{bin}`, `{auth-bin}`, `{read-bin}`, `{write-bin}`) when it
  * prints. A program that uses the library reads the texts of a command with no
  * shell between them, so this registry fills them: the message of each error,
- * the texts of the meta, and the `note` of an answer.
+ * also of one inside an answer, the texts of the meta, and the `note` of an answer.
  */
 
 type Outcome<T> = Result<T, GraphError>;
@@ -40,9 +41,11 @@ const filledCommand = <G>(command: Command<G>, names: NameSource): Command<G> =>
   return {
     ...command,
     meta: fillNamesIn(command.meta, names) as CommandMeta,
-    execute: async (graph, params, files) => filledResult(await command.execute(graph, params, files), names),
+    execute: async (graph, params, files) => filledResult(await command.execute(withNamedErrors(graph, names), params, files), names),
     ...(executeLocal === undefined ? {} : { executeLocal: async (fs, params) => filledResult(await executeLocal(fs, params), names) }),
-    ...(plan === undefined ? {} : { plan: async (graph: G, params: Record<string, string>, files?: LocalFileReader) => filledPlan(await plan(graph, params, files), names) }),
+    ...(plan === undefined
+      ? {}
+      : { plan: async (graph: G, params: Record<string, string>, files?: LocalFileReader) => filledPlan(await plan(withNamedErrors(graph, names), params, files), names) }),
   };
 };
 
