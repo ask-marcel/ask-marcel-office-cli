@@ -6,8 +6,8 @@ The history of 2.8.0 and before is in the
 
 ## 3.2.0 (2026-12-24)
 
-Each command, each option and each exit code of 3.1.0 stays. New are some fields in
-the answers, and other words in some errors.
+Each command, each option and each exit code of 3.1.0 stays. New are the command
+`install-browser`, some fields in the answers, and other words in some errors.
 
 ### Upgrade from 3.1.0
 
@@ -67,6 +67,10 @@ gone: delete it as step 3 above tells.
 
 ### Added
 
+- On a computer with no Edge and no Chrome, for example a Linux server,
+  `ask-marcel-office-auth install-browser` downloads a browser for the sign-in into a
+  folder that no other program cleans. When no browser is there, the error now names
+  this command.
 - An answer of the read program names the parts that it does not hold, in the field
   `missing`: what it is, why (`refused`, `limit`, `too-large` and others) and the whole
   error of Microsoft. In text output, each part has a line at the end. This is so for:
@@ -113,7 +117,7 @@ gone: delete it as step 3 above tells.
   name that you gave. A disk with no hard links (for example FAT) can still have one.
 
 The full list of changes of each program:
-[auth 1.1.1](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
+[auth 1.2.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
 [read 1.2.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/CHANGELOG.md) and
 [write 1.2.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/CHANGELOG.md).
 

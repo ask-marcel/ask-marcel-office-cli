@@ -4,7 +4,17 @@ All notable changes to `@ask-marcel/office-auth` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
-## 1.1.1
+## 1.2.0
+
+### Added: a browser of its own, with `install-browser`
+
+- On a computer with no Edge and no Chrome, `install-browser` downloads a browser for
+  the sign-in into a folder that no other program cleans. `PLAYWRIGHT_BROWSERS_PATH`
+  wins when it is set. A browser in the shared folder of Playwright still works.
+- When no browser is there, the sign-in fails with the new error code
+  `browser_missing`, and the error names this command.
+- The browsers of old versions stay on the disk. The command names them with their
+  size.
 
 ### Fixed: two programs could hold the lock of the token cache at once
 
