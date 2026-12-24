@@ -411,6 +411,15 @@ package:
 ASKMARCEL_TOKEN_COMMAND=/opt/vault/token-helper ask-marcel-office-read get-current-user
 ```
 
+In PowerShell, set the variable first. It stays for each later command in that window, so
+remove it after the command:
+
+```powershell
+$env:ASKMARCEL_TOKEN_COMMAND = "C:\vault\token-helper.exe"
+ask-marcel-office-read get-current-user
+Remove-Item Env:ASKMARCEL_TOKEN_COMMAND
+```
+
 A helper runs as `<helper> --tier <tier> [--tenant <guid>] [--reject <fingerprint>]`,
 with no shell, and it prints one JSON line (the contract is in the
 [auth usage guide](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#the-token-helper)).
