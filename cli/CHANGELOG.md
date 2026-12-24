@@ -80,6 +80,8 @@ gone: delete it as step 3 above tells.
   - the SharePoint links in a mail, a group post or a document
   - the files of a zip that did not convert
   - the owners, the members and the access rights of a site
+  - the teams, groups, channels and libraries that Microsoft refused to
+    `list-accessible-drives`
   - the file counts of `list-accessible-drives` and `search-all-accessible-sites`
   - the values of `my-quick-context`
 
