@@ -30,14 +30,15 @@ install the package too, but the programs start with Node.
 | `ask-marcel-office-auth login` | Signs you in. A browser opens the first time. When you are signed in, it shows which tokens are available. |
 | `ask-marcel-office-auth status` | Shows the four cached tokens (basic, elevated, chatsvcagg and ic3) and the time before each one expires. It makes no Graph call and opens no browser. |
 | `ask-marcel-office-auth logout` | Removes the token cache and the browser profile. |
+| `ask-marcel-office-auth install-browser` | Downloads a browser for the sign-in, for a computer with no Edge and no Chrome. `--with-deps` also installs the Linux libraries. |
 | `ask-marcel-office-auth token --tier <tier>` | The token helper of the read and write packages. You do not run it yourself. |
 | `ask-marcel-office-auth mcp` | Starts the MCP server over stdio (see below). |
 | `ask-marcel-office-auth docs <command>` | Prints the Markdown page of one command. |
 | `ask-marcel-office-auth help-json [--terse]` | Prints the command manifest as JSON. |
 | `ask-marcel-office-auth --version` | Prints the version. |
 
-`help-json` lists 6 entries: `login`, `logout`, `status`, `docs`, `help-json`
-and `mcp`. `token` is not a `help-json` entry. The full list is in
+`help-json` lists 7 entries: `login`, `logout`, `status`, `install-browser`,
+`docs`, `help-json` and `mcp`. `token` is not a `help-json` entry. The full list is in
 [COMMANDS.md](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/COMMANDS.md).
 
 ## Sign in
