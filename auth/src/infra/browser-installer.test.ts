@@ -19,7 +19,7 @@ type Case = {
   readonly env?: Record<string, string | undefined>;
   readonly downloaded?: boolean;
   readonly withDeps?: boolean;
-  readonly playwrightCore?: string | undefined;
+  readonly playwrightCore?: string;
   readonly platform?: NodeJS.Platform;
   readonly there?: ReadonlyArray<string>;
 };
