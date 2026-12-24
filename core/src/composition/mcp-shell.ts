@@ -163,7 +163,7 @@ ${await deps.listNote()}
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     async ({ category }): Promise<CallToolResult> => {
-      // The manifest is the gateway's own text only, so its render is filled whole.
+      // The manifest is the gateway's own text only, so each text in it is filled.
       const manifest = buildTerseManifest(commandPackage, version);
       if (category === undefined) return listed(mcpText(renderToString(fillNamesIn(manifest, commandPackage), 'text')));
       const filtered = filterManifestByCategory(manifest, category);
