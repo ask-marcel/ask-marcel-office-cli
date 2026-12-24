@@ -232,30 +232,33 @@ Ubuntu server.
 
 ### Install a browser
 
-The sign-in tries Edge, then Chrome, then the Chromium of Playwright. A server
-usually has none of them. Install the Chromium of the Playwright version that
-the auth package uses. The version of the latest Playwright is usually not the
-same, and then the sign-in fails with `Executable doesn't exist at
-.../ms-playwright/chromium-<build>/...`.
+The sign-in tries Edge, then Chrome, then its own Chromium. A server usually has
+none of them, and then the sign-in fails with the error code `browser_missing`.
 
-1. Find the Playwright version. For a global install with Bun:
-
-   ```bash
-   grep '"version"' ~/.bun/install/global/node_modules/playwright/package.json
-   ```
-
-2. Install its Chromium and the Linux libraries that Chromium needs. Use the
-   version of step 1 in place of `1.59.1`:
+1. Install its own Chromium (about 300 MB) and the Linux libraries that Chromium
+   needs. The command shows the libraries first. Then `sudo` can ask for your
+   password:
 
    ```bash
-   bunx playwright@1.59.1 install --with-deps chromium
+   ask-marcel-office-auth install-browser --with-deps
    ```
 
-3. Install the virtual screen and the VNC server:
+2. Install the virtual screen and the VNC server:
 
    ```bash
    sudo apt install -y xvfb x11vnc
    ```
+
+The browser goes into `~/.ask-marcel/browsers/`:
+
+- No other command downloads a browser. When an update of Ask Marcel needs a new
+  one, the sign-in says so and names the command.
+- No other program cleans this folder. In the shared folder of Playwright
+  (`~/.cache/ms-playwright`), the install of another project can delete the browser.
+- A browser that is only in the shared folder still works. When you set
+  `PLAYWRIGHT_BROWSERS_PATH`, that folder is the only one.
+- The browsers of old versions stay. The command names them with their size. You can
+  delete their folders when no other Ask Marcel program on the computer uses them.
 
 ### Sign in through VNC
 
@@ -355,6 +358,7 @@ that.
 |:--|:--|:--|
 | `ASKMARCEL_BROWSER_PROFILE` | The folder of the browser profile | `~/.ask-marcel/browser-profile` |
 | `ASKMARCEL_LAUNCH_TIMEOUT_MS` | The time that the browser has to start, in milliseconds | `60000` |
+| `PLAYWRIGHT_BROWSERS_PATH` | The folder of the browser that `install-browser` downloads and the sign-in starts | `~/.ask-marcel/browsers`, then the shared folder of Playwright |
 | `ASKMARCEL_TRACE` | `1` shows which browser failed to start, and why | not set |
 | `ASKMARCEL_LOG_LEVEL` | The log level. The logs go to stderr. | `error` |
 | `HOME` / `USERPROFILE` | The folder that holds `~/.ask-marcel/` | required |
@@ -372,6 +376,8 @@ The read and write packages also read `ASKMARCEL_TOKEN_COMMAND` and the
 | `sign_in_needs_person` | `login --keep-alive` could not renew the sign-in: Microsoft or your organization asks for the password or the second factor, or nobody is signed in. Run `ask-marcel-office-auth login --renew` and complete the sign-in. |
 | `sign_in_not_renewed` | This try of `login --keep-alive` failed, for example with no network. The sign-in is kept. A later run tries again. |
 | `browser_launch_timeout` | The browser did not start in time. The sign-in is kept. Run the command again. If it fails again, set `ASKMARCEL_LAUNCH_TIMEOUT_MS` to a higher value. |
+| `browser_missing` | The computer has no browser that the sign-in can start, or Linux libraries are missing. Run the command that the message names: `ask-marcel-office-auth install-browser`, with `--with-deps` for the libraries. |
+| `install_failed` | `install-browser` could not download the browser. The lines above the error tell why, for example no network or a proxy. Run it again. |
 | `sign_in_in_progress` | Another process signs in or refreshes. Wait, then ask again. `ask-marcel-office-auth status` shows the tokens when it is done. |
 | `token_cache_unwritable` | Make `~/.ask-marcel` writable by this user, then run `ask-marcel-office-auth login`. |
 | `session_cannot_renew` | `login` signed you in, but the token cache holds no refresh token, so no token renews itself. Run `ask-marcel-office-auth login --force`. |
