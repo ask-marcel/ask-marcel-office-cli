@@ -4,7 +4,7 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
-## 3.2.0 (2026-12-23)
+## 3.2.0 (2026-12-24)
 
 Each command, each option and each exit code of 3.1.0 stays. New are some fields in
 the answers, and other words in some errors.
@@ -105,7 +105,8 @@ gone: delete it as step 3 above tells.
   `extract-sharepoint-links-in-documents` says it too, for Excel also.
 - The error of a reply or a forward that is not finished said to read the draft with
   `get-mail-message --id`, an option that does not exist. It now says `--message-id`, and
-  so do the help texts.
+  so do the help texts. A check now compares each option that a text of the programs
+  names with the real options.
 - An error inside an answer, for example of one link, named the programs `{auth-bin}` and
   `{bin}`. It now gives their real names.
 - Over MCP, a program that is killed while it saves a file leaves no empty file under the
