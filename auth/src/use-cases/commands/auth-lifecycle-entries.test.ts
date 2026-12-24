@@ -11,7 +11,7 @@ import { AUTH_LIFECYCLE_ENTRIES } from './auth-lifecycle-entries.ts';
  */
 
 const AUTH_PACKAGE = { registry: {}, lifecycle: AUTH_LIFECYCLE_ENTRIES, packageName: '@ask-marcel/office-auth' };
-const AUTH_COMMANDS = ['docs', 'help-json', 'login', 'logout', 'mcp', 'status'];
+const AUTH_COMMANDS = ['docs', 'help-json', 'install-browser', 'login', 'logout', 'mcp', 'status'];
 
 const entry = (name: string): CommandManifestEntry => {
   const found = AUTH_LIFECYCLE_ENTRIES.find((candidate) => candidate.name === name);
@@ -31,7 +31,7 @@ const textsOf = (lifecycle: CommandManifestEntry): ReadonlyArray<string> => [
 ];
 
 describe('the lifecycle entries of the auth package', () => {
-  it('lists the six commands of the auth package, and no Graph command', () => {
+  it('lists the seven commands of the auth package, and no Graph command', () => {
     expect(buildManifest(AUTH_PACKAGE, '1.0.0').commands.map((command) => command.name)).toEqual(AUTH_COMMANDS);
   });
 

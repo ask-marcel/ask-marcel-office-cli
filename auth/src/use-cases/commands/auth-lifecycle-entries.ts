@@ -3,13 +3,33 @@ import type { CommandManifestEntry } from '@ask-marcel/office-core/use-cases/com
 /*
  * The lifecycle commands of the auth package `@ask-marcel/office-auth`. It has
  * no registry, so these entries are its whole manifest: the three sign-in
- * commands (`auth-cli.ts`) and its own `docs`, `help-json` and `mcp`. The
+ * commands and `install-browser` (`auth-cli.ts`) and its own `docs`, `help-json` and `mcp`. The
  * MCP server of the auth package has two tools, `login` and `status`; no text
  * here offers the token helper (LESSONS 2026-10-15).
  */
 
-/** The sign-in commands: `login`, `logout` and `status`. */
+/** The sign-in commands: `login`, `logout` and `status`, and the browser that they can need. */
 const AUTH_SIGN_IN_ENTRIES: ReadonlyArray<CommandManifestEntry> = [
+  {
+    name: 'install-browser',
+    summary:
+      'Download the browser for the sign-in: the Chromium that this version of the program can start. Only for a computer with no Edge and no Chrome, for example a Linux server. It goes into ~/.ask-marcel/browsers/ (or $PLAYWRIGHT_BROWSERS_PATH when set), a folder that no other program cleans. No other command downloads a browser: a sign-in that finds none names this command. It is about 300 MB, so ask the person before you run it.',
+    category: 'lifecycle',
+    graphMethod: 'GET',
+    graphPathTemplate: '(lifecycle) runs the browser installer of Playwright; not a Graph endpoint',
+    graphDocsUrl: 'https://playwright.dev/docs/browsers',
+    options: [
+      {
+        name: 'with-deps',
+        key: 'withDeps',
+        required: false,
+        description: 'On Linux, also install the system libraries that the browser needs. It shows the libraries first, then sudo can ask for a password.',
+      },
+    ],
+    example: '{auth-bin} install-browser --with-deps',
+    responseShape:
+      '{ status: "installed", folder: string, otherVersions?: { name: string, megabytes: number }[], hint: string } on success, also when the browser was there already. `otherVersions` names the browsers of other versions in the folder; nothing deletes them. The progress goes to stderr.',
+  },
   {
     name: 'login',
     summary:

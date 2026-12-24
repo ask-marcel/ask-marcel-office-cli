@@ -14,9 +14,9 @@ const COMMAND_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const namesOf = (role: PackageRole): ReadonlyArray<string> => [...COMMAND_DIRECTORY].filter(([, placed]) => placed === role).map(([name]) => name);
 
 describe('the command-to-package directory', () => {
-  it('holds 4 auth commands, 205 read commands and 54 write commands', () => {
+  it('holds 5 auth commands, 205 read commands and 54 write commands', () => {
     expect(PACKAGE_ROLES.map((role) => [role, namesOf(role).length])).toEqual([
-      ['auth', 4],
+      ['auth', 5],
       ['read', 205],
       ['write', 54],
     ]);
@@ -25,7 +25,7 @@ describe('the command-to-package directory', () => {
   it('names each command in kebab case, once', () => {
     const names = [...COMMAND_DIRECTORY.keys()];
     expect(names.filter((name) => !COMMAND_NAME.test(name))).toEqual([]);
-    expect(names).toHaveLength(263);
+    expect(names).toHaveLength(264);
   });
 
   it('lists the commands of each package in alphabetical order, so an entry has one place to go', () => {
@@ -33,7 +33,7 @@ describe('the command-to-package directory', () => {
   });
 
   it('places the sign-in commands and the token helper in auth, and a draft and a conversion in write', () => {
-    expect(namesOf('auth')).toEqual(['login', 'logout', 'status', 'token']);
+    expect(namesOf('auth')).toEqual(['install-browser', 'login', 'logout', 'status', 'token']);
     expect(['create-mail-draft', 'convert-mail-attachment-to-pdf', 'list-drives'].map((name) => commandRole(name))).toEqual(['write', 'write', 'read']);
   });
 
