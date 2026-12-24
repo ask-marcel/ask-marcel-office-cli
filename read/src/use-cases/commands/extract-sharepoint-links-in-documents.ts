@@ -51,8 +51,10 @@ const createExecute =
     if (!bytes.ok) return bytes;
 
     // 2. Open as a zip package. A non-zip input (pdf, image, anything that isn't a
-    //    ZIP) can't carry extractable hyperlinks → friendly 400.
+    //    ZIP) can't carry extractable hyperlinks → friendly 400. A file that a
+    //    password closes (415) can hold links, so its own error goes on.
     const zip = await converters.openOoxmlZip(bytes.value);
+    if (!zip.ok && zip.error.type === 'api_error' && zip.error.status === 415) return zip;
     if (!zip.ok) {
       return err({
         type: 'api_error',
