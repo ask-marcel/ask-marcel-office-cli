@@ -18,7 +18,7 @@ import { basename, dirname, join } from 'node:path';
 import { formatError } from '../domain/utilities/format-error.ts';
 import { err, ok } from '../domain/result.ts';
 import type { Stats } from 'node:fs';
-import type { AtomicFileWrites, FileExistence, FileInfo, FileStat, FileSystem, FolderListing, NewFileClaims, NewFileLinks } from '../use-cases/ports/filesystem.ts';
+import type { AtomicFileWrites, FileExistence, FileInfo, FileStat, FileSystem, FolderListing, FolderSize, NewFileClaims, NewFileLinks } from '../use-cases/ports/filesystem.ts';
 import { renameWithRetry } from './rename-with-retry.ts';
 
 const isNodeError = (e: unknown): e is NodeJS.ErrnoException => e instanceof Error && 'code' in e;
@@ -190,7 +190,27 @@ export const listFolder: FolderListing['list'] = async (folder) => {
   }
 };
 
-export const createNodeFileSystem = (): FileSystem & AtomicFileWrites & FileExistence & FileStat & FolderListing & NewFileClaims => ({
+const bytesBelow = async (folder: string): Promise<number> => {
+  let bytes = 0;
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) bytes += await bytesBelow(path);
+    if (entry.isFile()) bytes += (await lstat(path)).size;
+  }
+  return bytes;
+};
+
+// Exported for the Bun adapter.
+export const sizeOfFolder: FolderSize['sizeOf'] = async (folder) => {
+  try {
+    return ok(await bytesBelow(folder));
+  } catch (e) {
+    return err({ type: 'io_failed', message: formatError(e) });
+  }
+};
+
+export const createNodeFileSystem = (): FileSystem & AtomicFileWrites & FileExistence & FileStat & FolderListing & FolderSize & NewFileClaims => ({
+  sizeOf: sizeOfFolder,
   claimNew,
   links: { tempBeside, linkNew },
   writeTextAtomic,
