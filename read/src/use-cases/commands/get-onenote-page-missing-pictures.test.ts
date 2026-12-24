@@ -49,6 +49,10 @@ describe('the pictures that a OneNote page is read without', () => {
     expect(page['text']).toContain('data:image/png;base64,AQID');
   });
 
+  it('are named too when the page has the address between single quotes', async () => {
+    expect((await read(image('a').replaceAll('"', "'"), { a: err(REFUSED) }))['missing']).toEqual([{ part: 'picture', reason: 'refused', name: resource('a'), error: REFUSED }]);
+  });
+
   it('are said once for a picture that the page shows two times', async () => {
     expect((await read(image('a') + image('a'), { a: err(REFUSED) }))['missing']).toHaveLength(1);
   });
