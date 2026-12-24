@@ -19,6 +19,10 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   `extract-sharepoint-links-in-documents`, `list-sharepoint-site-members`,
   `list-accessible-drives`, `search-all-accessible-sites`, `my-quick-context`, and each
   command that converts the files of a zip.
+- `list-accessible-drives` names each team, group, channel or library that Microsoft
+  refused (400, 403 or 423), with the path (`source`), the status and how it was found
+  (`foundBy`). Before, it was left out without a word. A refused team or group can be
+  named although its library came another way.
 - In text output, each missing part has a line that starts with `missing:`, after the
   answer and after its footer.
 
