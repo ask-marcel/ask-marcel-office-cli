@@ -30,12 +30,21 @@ const crc32 = (bytes: Uint8Array): number => {
 
 const u32 = (value: number): Uint8Array => Uint8Array.from([(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff]);
 
+// The parts one behind the other. A list of numbers in between took about 57 bytes of memory for each byte of a picture.
+const joined = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+};
+
 const chunk = (type: string, data: Uint8Array): Uint8Array => {
   const typeBytes = Uint8Array.from([...type].map((ch) => ch.charCodeAt(0)));
-  const typeAndData = new Uint8Array(typeBytes.length + data.length);
-  typeAndData.set(typeBytes, 0);
-  typeAndData.set(data, typeBytes.length);
-  return new Uint8Array([...u32(data.length), ...typeAndData, ...u32(crc32(typeAndData))]);
+  const typeAndData = joined([typeBytes, data]);
+  return joined([u32(data.length), typeAndData, u32(crc32(typeAndData))]);
 };
 
 // Prefix every scanline with a filter-type byte (0 = None) — required by the PNG IDAT format.
@@ -53,7 +62,7 @@ const encodePng = (image: RawImage): Uint8Array => {
   const colorType = COLOR_TYPE[image.channels] ?? 6;
   const ihdr = new Uint8Array([...u32(image.width), ...u32(image.height), 8, colorType, 0, 0, 0]);
   const idat = new Uint8Array(deflateSync(filteredScanlines(image)));
-  return new Uint8Array([...PNG_SIGNATURE, ...chunk('IHDR', ihdr), ...chunk('IDAT', idat), ...chunk('IEND', new Uint8Array(0))]);
+  return joined([PNG_SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', new Uint8Array(0))]);
 };
 
 export { encodePng };
