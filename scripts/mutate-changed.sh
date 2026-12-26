@@ -9,6 +9,11 @@
 #
 #   BASE=HEAD~3 bun run mutate:changed
 #
+# `--lines` runs nothing: it prints each file of the scope with its changed lines
+# (scripts/changed-lines.ts), one a line, and leaves out a file that has none, as
+# the source of a test when only the test changed. ci.yml hands that list to
+# scripts/mutate-lines.ts. What the script says for a person then goes to stderr.
+#
 # A repo with no `origin/main` yet (greenfield, before the first push) must set
 # BASE to a local ref; an unknown base fails loudly rather than passing empty.
 #
@@ -18,6 +23,12 @@
 # See skills/atelier/references/workflow.md (Mutation testing).
 
 set -euo pipefail
+
+lines=""
+if [ "${1:-}" = "--lines" ]; then
+  lines=1
+  exec 3>&1 1>&2
+fi
 
 BASE="${BASE:-origin/main}"
 
@@ -63,12 +74,25 @@ echo "mutate:changed: base ${BASE} $(git rev-parse --short "$BASE")" \
 # separate lines, a failing diff (no merge base on a shallow clone, a base from
 # rewritten history) left only the last command's status, and the run printed
 # "no files in mutation scope changed" and exited 0 having mutated nothing.
+#
+# With --lines the shard comes after the lines, so no shard gets files that then
+# fall out. They count from the commit where the branch began, so a line that
+# only BASE changed since then is not one of ours.
+with_lines() {
+  if [ -z "$lines" ]; then
+    cat
+    return
+  fi
+  local since
+  since=$(git merge-base "$BASE" HEAD) && bun run "$(dirname "$0")/changed-lines.ts" "$since"
+}
+
 files=$( {
   scope_changed_paths "$BASE"...HEAD &&
     scope_changed_paths HEAD &&
     scope_changed_paths --cached &&
     scope_untracked
-} | scope_filter | scope_shard)
+} | scope_filter | with_lines | scope_shard)
 
 if [ -z "$files" ]; then
   echo "mutate:changed: no files in mutation scope changed since ${BASE}"
@@ -77,6 +101,11 @@ fi
 
 count=$(echo "$files" | wc -l | tr -d ' ')
 echo "mutate:changed: testing ${count} file(s)${SHARD_COUNT:+ (shard $((SHARD_INDEX + 1)) of ${SHARD_COUNT})}"
+
+if [ -n "$lines" ]; then
+  echo "$files" >&3
+  exit 0
+fi
 
 # Stryker's --mutate takes ONE comma-separated value; repeated flags
 # overwrite each other (the CLI keeps only the last one), so join the list.
