@@ -15,13 +15,16 @@
 # It refuses, red, when:
 #   - another check on the head is still running after LAND_WAIT_MIN minutes (default 20), or
 #     finished other than success, skipped or neutral (a dependency audit in its own workflow, a
-#     review bot);
+#     review bot). One thing does not count: when a run was cancelled and another run on this head has
+#     the required check green, the checks that the cancelled run did not finish, and its required
+#     check, which is `failure` for that reason alone. A check that failed in it still refuses;
 #   - the head is behind the base branch. CI tested the head merged onto the base as it was then;
 #     when the head already contains the base, that merge is the head itself, so what lands is what
 #     ran. Rebase onto the base and push: CI runs again and this lands it.
 #
 # Inputs, all set by land.yml: GH_TOKEN, GITHUB_REPOSITORY, RUN_HEAD_SHA (the tested head,
 # github.event.workflow_run.head_sha), LAND_JOB (this job's check name, ignored among the checks).
+# LAND_GATE is the name of the required check, `gates` when it is not set.
 #
 # Usage:
 #   bash scripts/land-on-green.sh              # in land.yml
@@ -30,7 +33,7 @@ set -euo pipefail
 
 land() {
   local repo="$GITHUB_REPOSITORY" head="$RUN_HEAD_SHA"
-  local self="${LAND_JOB:-land}" wait_min="${LAND_WAIT_MIN:-20}" poll="${LAND_POLL_SEC:-20}"
+  local self="${LAND_JOB:-land}" gate="${LAND_GATE:-gates}" wait_min="${LAND_WAIT_MIN:-20}" poll="${LAND_POLL_SEC:-20}"
 
   # The open pull request whose head CI tested; its number, draft flag and base come from the API.
   local pr draft base_ref
@@ -46,10 +49,10 @@ land() {
   fi
 
   # Every other check on the head: wait while one runs, then all must have passed.
-  local deadline=$(( $(date +%s) + wait_min * 60 )) runs pending failed
+  local deadline=$(( $(date +%s) + wait_min * 60 )) runs suites pending failed
   while :; do
     runs=$(gh api "repos/$repo/commits/$head/check-runs?per_page=100" --paginate \
-      --jq '.check_runs[] | [.name, .status, (.conclusion // "")] | @tsv')
+      --jq '.check_runs[] | [.name, .status, (.conclusion // ""), .check_suite.id] | @tsv')
     runs=$(printf '%s\n' "$runs" | awk -F'\t' -v self="$self" 'NF && $1 != self')
     pending=$(printf '%s\n' "$runs" | awk -F'\t' 'NF && $2 != "completed" {print $1}')
     [ -z "$pending" ] && break
@@ -60,7 +63,21 @@ land() {
     fi
     sleep "$poll"
   done
-  failed=$(printf '%s\n' "$runs" | awk -F'\t' 'NF && $3 != "success" && $3 != "skipped" && $3 != "neutral" {print $1 " (" $3 ")"}')
+  # GitHub keeps one suite for each run of a workflow. Of a run that was started again it gives only the last try.
+  suites=$(gh api "repos/$repo/commits/$head/check-suites?per_page=100" --paginate \
+    --jq '.check_suites[] | [.id, (.conclusion // "")] | @tsv')
+  failed=$({ printf '%s\n' "$suites" | sed 's/^/suite\t/'; printf '%s\n' "$runs" | sed 's/^/check\t/'; } | awk -F'\t' -v gate="$gate" '
+    $1 == "suite" { ended[$2] = $3; next }
+    $2 == "" { next }
+    $2 == gate && $4 == "success" { green[$5] = 1 }
+    $4 != "success" && $4 != "skipped" && $4 != "neutral" { name[++bad] = $2; result[bad] = $4; suite[bad] = $5 }
+    END {
+      for (i = 1; i <= bad; i++) {
+        replaced = 0
+        if (ended[suite[i]] == "cancelled") for (other in green) if (other != suite[i]) replaced = 1
+        if (!(replaced && (result[i] == "cancelled" || name[i] == gate))) print name[i] " (" result[i] ")"
+      }
+    }')
   if [ -n "$failed" ]; then
     echo "land: a check on #$pr did not pass, not landing:" >&2
     printf '%s\n' "$failed" | sed 's/^/    /' >&2
@@ -90,6 +107,7 @@ selftest() {
 case "$*" in
   "api repos/o/r/commits/h1/pulls "*) printf '%b' "$STUB_PULLS" ;;
   "api repos/o/r/commits/h1/check-runs"*) printf '%b' "$STUB_RUNS" ;;
+  "api repos/o/r/commits/h1/check-suites"*) printf '%b' "$STUB_SUITES" ;;
   "api repos/o/r/compare/main...h1 "*) echo "$STUB_BEHIND" ;;
   "pr merge 7 --repo o/r --rebase --delete-branch --match-head-commit h1") echo merged > "$STUB_DIR/merged" ;;
   *) echo "stub gh: unexpected call: $*" >&2; exit 9 ;;
@@ -97,8 +115,12 @@ esac
 STUB
   chmod +x "$tmp/bin/gh"
 
-  # name | open pull request (number, draft, base) | check runs | behind | expect: merged, skip, or the refusal
+  # name | open pull request (number, draft, base) | check runs | behind | expect: merged, skip, or the refusal | suites
   local open='7\tfalse\tmain\n'
+  # Two runs on one head: the older one, 1, was cancelled late, and the newer one, 2, is green (#189 of the sync
+  # tool, where the pieces of the cancelled run were made last, and its required check came as a failure).
+  local newer='checks\tcompleted\tsuccess\t2\nmutation (0)\tcompleted\tsuccess\t2\ngates\tcompleted\tsuccess\t2\n'
+  local older='mutation (0)\tcompleted\tcancelled\t1\ngates\tcompleted\tfailure\t1\n'
   local cases=(
     "green|$open|land\tin_progress\t\nci\tcompleted\tsuccess\naudit\tcompleted\tskipped\n|0|merged"
     "no open pull request||ci\tcompleted\tsuccess\n|0|skip:nothing to land"
@@ -106,13 +128,22 @@ STUB
     "a check failed|$open|ci\tcompleted\tsuccess\naudit\tcompleted\tfailure\n|0|did not pass"
     "a check cancelled|$open|ci\tcompleted\tcancelled\n|0|did not pass"
     "a check still running|$open|audit\tqueued\t\n|0|still has checks running"
+    "a cancelled run beside a green one|$open|${newer}checks\tcompleted\tcancelled\t1\n$older|0|merged|1\tcancelled\n2\tsuccess\n"
+    "a cancelled run that GitHub names first|$open|${older}$newer|0|merged|2\tsuccess\n1\tcancelled\n"
+    "a cancelled run in which a check failed|$open|${newer}checks\tcompleted\tfailure\t1\n$older|0|checks (failure)|1\tcancelled\n2\tsuccess\n"
+    "an older run still running|$open|${newer}checks\tcompleted\tsuccess\t1\nmutation (0)\tin_progress\t\t1\n|0|still has checks running|1\t\n2\tsuccess\n"
+    "a cancelled run and no green one|$open|$older|0|gates (failure)|1\tcancelled\n"
+    "a cancelled run and one without the required check|$open|audit\tcompleted\tsuccess\t2\n$older|0|gates (failure)|1\tcancelled\n2\tsuccess\n"
+    "a cancelled run whose own required check is green|$open|gates\tcompleted\tsuccess\t1\naudit\tcompleted\tcancelled\t1\n|0|audit (cancelled)|1\tcancelled\n"
+    "a run that failed beside a green one|$open|${newer}gates\tcompleted\tfailure\t1\n|0|gates (failure)|1\tfailure\n2\tsuccess\n"
+    "a cancelled check in a run that was not cancelled|$open|${newer}audit\tcompleted\tcancelled\t3\n|0|audit (cancelled)|2\tsuccess\n3\tfailure\n"
     "behind main|$open|ci\tcompleted\tsuccess\n|2|behind main"
   )
-  local c name pulls runs behind want out st
+  local c name pulls runs behind want suites out st
   for c in "${cases[@]}"; do
-    IFS='|' read -r name pulls runs behind want <<<"$c"
+    IFS='|' read -r name pulls runs behind want suites <<<"$c"
     rm -f "$tmp/merged"
-    out=$(PATH="$tmp/bin:$PATH" STUB_DIR="$tmp" STUB_PULLS="$pulls" STUB_RUNS="$runs" STUB_BEHIND="$behind" \
+    out=$(PATH="$tmp/bin:$PATH" STUB_DIR="$tmp" STUB_PULLS="$pulls" STUB_RUNS="$runs" STUB_SUITES="$suites" STUB_BEHIND="$behind" \
       GITHUB_REPOSITORY=o/r RUN_HEAD_SHA=h1 LAND_JOB=land LAND_WAIT_MIN=0 LAND_POLL_SEC=0 land 2>&1) && st=0 || st=$?
     if [ "$want" = merged ]; then
       if [ "$st" -eq 0 ] && [ -f "$tmp/merged" ]; then echo "  ok:   $name lands"
