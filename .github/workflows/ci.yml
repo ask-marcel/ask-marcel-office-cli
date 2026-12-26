@@ -22,7 +22,10 @@
 #      once a week, in shards (mutation.yml). The pushed
 #      range can still be large (241 commits on 2026-10-15 ran past the job
 #      limit), so read's mutation runs in its own `mutation` job, in 8
-#      parallel shards.
+#      parallel shards, and every mutation step tests the CHANGED LINES only
+#      and stops by itself after MUTATION_MINUTES. What did not fit is named
+#      and is no failure; a file under the break score with what was measured
+#      is, and so is a Stryker that failed (scripts/mutate-lines.ts).
 #
 # Package split (docs/plans/2026-10-01-package-split.md, Checks and CI): the
 # root holds no package since phase 6. `gates` is the repo-wide job: the
@@ -171,6 +174,8 @@ jobs:
         run: bash scripts/mutation-scope-selftest.sh
       - name: per-file mutation gate selftest (a file below the break score and a file the run did not mutate are rejected)
         run: bun scripts/check-mutation-score.ts --selftest
+      - name: mutation of the changed lines (which lines count, the time limit, a miss, a crash and a Stryker that stands still; with the real Stryker on a small project)
+        run: bun test ./scripts/
       - name: weekly mutation sweep (the shards cover each file of each folder one time, a weak file is named, a crash fails)
         run: |
           bash scripts/mutate-sweep-selftest.sh
@@ -187,6 +192,7 @@ jobs:
     # alone. The workspace job skips read's mutation, so it runs here only;
     # scripts/check-ci-matrix.ts checks both.
     runs-on: ubuntu-latest
+    timeout-minutes: 35 # the mutation ends by itself after MUTATION_MINUTES
     strategy:
       fail-fast: false
       matrix:
@@ -203,24 +209,27 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
         working-directory: .
-      - name: mutation (read's changed files, shard ${{ matrix.shard }} of 8, each file at the break score or more; see deviation 2 in the header)
+      - name: mutation (read's changed lines, shard ${{ matrix.shard }} of 8, each file at the break score or more; see deviation 2 in the header)
         env:
           # The branch tip BEFORE this push. Read via env rather than inlined,
           # so the shell never interpolates a ref name into its own source.
           PUSHED_FROM: ${{ github.event.before }}
           SHARD_INDEX: ${{ matrix.shard }}
           SHARD_COUNT: 8
+          MUTATION_MINUTES: 25
         run: |
+          set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            bun run mutate:changed
+            : # the branch since it left origin/main
           elif [ -n "$PUSHED_FROM" ] \
             && [ "$PUSHED_FROM" != "0000000000000000000000000000000000000000" ] \
             && git rev-parse --verify --quiet "$PUSHED_FROM^{commit}" >/dev/null; then
-            BASE="$PUSHED_FROM" bun run mutate:changed
+            export BASE="$PUSHED_FROM"
           else
             # First push to the branch, or a force-push whose old tip is gone.
-            BASE=HEAD~1 bun run mutate:changed
+            export BASE=HEAD~1
           fi
+          bash ../scripts/mutate-changed.sh --lines | bun run ../scripts/mutate-lines.ts
   smoke:
     # Read's shipped bundle, run the way users run it: from dist, and installed
     # from the packed tarball into an empty directory outside the repo. A
@@ -263,6 +272,7 @@ jobs:
     # smoke; read runs its smokes and its mutation in the `smoke` and `mutation`
     # jobs.
     runs-on: ubuntu-latest
+    timeout-minutes: 45 # the mutation ends by itself after MUTATION_MINUTES
     strategy:
       fail-fast: false
       matrix:
@@ -303,20 +313,23 @@ jobs:
         run: bun test --randomize
       - name: coverage (every tier at 100%; the preload lists the folder's tier files itself)
         run: bun run coverage
-      - name: mutation (changed files of this folder, each file at the break score or more; see deviation 2 in the header; read mutates in the `mutation` job)
+      - name: mutation (changed lines of this folder, each file at the break score or more; see deviation 2 in the header; read mutates in the `mutation` job)
         if: matrix.folder != 'read'
         env:
           PUSHED_FROM: ${{ github.event.before }}
+          MUTATION_MINUTES: 25
         run: |
+          set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            bun run mutate:changed
+            : # the branch since it left origin/main
           elif [ -n "$PUSHED_FROM" ] \
             && [ "$PUSHED_FROM" != "0000000000000000000000000000000000000000" ] \
             && git rev-parse --verify --quiet "$PUSHED_FROM^{commit}" >/dev/null; then
-            BASE="$PUSHED_FROM" bun run mutate:changed
+            export BASE="$PUSHED_FROM"
           else
-            BASE=HEAD~1 bun run mutate:changed
+            export BASE=HEAD~1
           fi
+          bash ../scripts/mutate-changed.sh --lines | bun run ../scripts/mutate-lines.ts
       - name: build (bundles with core inlined, declarations with core under dist/shared)
         if: matrix.published
         run: bun run build

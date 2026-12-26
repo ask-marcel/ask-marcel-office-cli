@@ -167,8 +167,8 @@ Run them in the folder before you commit. CI runs them all.
 | Job | What it runs |
 |:--|:--|
 | `gates` | The scripts and their selftests, the commit messages, the size of each commit and no merge commit in the range, the secret scan of the full history, the root lint and typecheck, the package borders, the red fixture of the command reference and the dependency audit |
-| `workspace` | One job for each folder: `lint:strict`, typecheck, tests, coverage, the mutation of the changed files (not in `read/`), and for a published folder `build`, `check:docs` and `check:packed`. Auth and write also run their bundle smoke here. The `cli` job builds the four folders and runs the packed check of the facade. |
-| `mutation` | The mutation of the changed files of `read/`, in 8 shards |
+| `workspace` | One job for each folder: `lint:strict`, typecheck, tests, coverage, the mutation of the changed lines (not in `read/`), and for a published folder `build`, `check:docs` and `check:packed`. Auth and write also run their bundle smoke here. The `cli` job builds the four folders and runs the packed check of the facade. |
+| `mutation` | The mutation of the changed lines of `read/`, in 8 shards |
 | `smoke` | The build of `read/`, its bundle smoke and its packed-install smoke |
 | `windows-helper` | The token helper round trip on Windows, then the tests of `core/`, `auth/`, `read/`, `write/` and `cli/`, then the build of `auth/`, `read/`, `write/` and `cli/`, then the packed check of the facade |
 
@@ -178,8 +178,14 @@ not pinned at a full commit SHA (`scripts/check-action-pins.ts`): a tag can
 move, a SHA cannot. Write the release in a comment after the SHA
 (`# v4.4.0`), and keep the same major when you raise a pin.
 
+The mutation stops by itself after 25 minutes. The summary of the job names the
+lines that did not fit, which is no failure. A changed file is red when less than
+90% of what was measured is caught, and the message names each missed fault with
+its line. When only a test changed, nothing is mutated: run
+`bun run mutate:changed` in the folder.
+
 `.github/workflows/mutation.yml` runs once a week and by hand: the mutation of
-all the files, because `ci.yml` mutates only the changed ones. When it is red,
+all the files, because `ci.yml` mutates only the changed lines. When it is red,
 the page of the run names each file under 90% with its score. Write the missing
 tests for it.
 
