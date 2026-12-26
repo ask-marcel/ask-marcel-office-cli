@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 /*
- * The weekly full mutation sweep (.github/workflows/mutation.yml) covers every
+ * The full mutation sweep (.github/workflows/mutation.yml) covers every
  * workspace folder, with all its shards. A folder or a shard that the matrix
  * forgets is a set of files that nobody sweeps, and the run is still green.
- * The check also holds that the sweep runs once a week and by hand, only
+ * The check also holds that the sweep starts only by hand, only
  * reads, and leaves machines for the checks of pull requests.
  *
  *   --selftest  proves a missing folder, a missing shard, a folder that is no
- *               workspace, a daily schedule, a write permission, too many
+ *               workspace, a schedule, a write permission, too many
  *               machines, and no sweep step are rejected, and a right workflow
  *               passes (rule 15.10).
  *
@@ -22,13 +22,12 @@ type Job = {
   readonly steps?: ReadonlyArray<Step>;
 };
 type Workflow = {
-  readonly on?: { readonly schedule?: ReadonlyArray<{ readonly cron?: string }>; readonly workflow_dispatch?: unknown };
+  readonly on?: { readonly schedule?: unknown; readonly workflow_dispatch?: unknown };
   readonly permissions?: unknown;
   readonly jobs?: { readonly sweep?: Job };
 };
 
 const FILE = '.github/workflows/mutation.yml';
-const WEEKLY = /^\d+ \d+ \* \* [0-6]$/;
 const MAX_MACHINES = 8;
 const SHARD_ENV = { SHARD_INDEX: '${{ matrix.shard }}', SHARD_COUNT: '${{ matrix.count }}' };
 
@@ -49,10 +48,9 @@ const matrixProblems = (workspaces: ReadonlyArray<string>, shards: ReadonlyArray
 
 const problems = (workspaces: ReadonlyArray<string>, workflow: Workflow): ReadonlyArray<string> => {
   const sweep = workflow.jobs?.sweep;
-  const [timer, ...more] = workflow.on?.schedule ?? [];
   const step = sweep?.steps?.find((one) => one.run === 'bun run mutate:sweep');
   return [
-    ...(WEEKLY.test(timer?.cron ?? '') && more.length === 0 ? [] : ['the sweep must have one schedule, once a week']),
+    ...(workflow.on?.schedule === undefined ? [] : ['the sweep must have no schedule: no very long test starts by itself']),
     ...(workflow.on !== undefined && 'workflow_dispatch' in workflow.on ? [] : ['the sweep cannot be started by hand']),
     ...(Bun.deepEquals(workflow.permissions, { contents: 'read' }) && sweep?.permissions === undefined ? [] : ['the sweep must hold its permissions to contents: read']),
     ...((sweep?.strategy?.['max-parallel'] ?? Infinity) <= MAX_MACHINES ? [] : [`the sweep must take ${MAX_MACHINES} machines at a time or fewer`]),
@@ -72,7 +70,7 @@ const selftest = (): number => {
     strategy: { 'max-parallel': machines, matrix: { include } },
     steps,
   });
-  const good: Workflow = { on: { schedule: [{ cron: '23 19 * * 6' }], workflow_dispatch: null }, permissions: { contents: 'read' }, jobs: { sweep: sweep(shards) } };
+  const good: Workflow = { on: { workflow_dispatch: null }, permissions: { contents: 'read' }, jobs: { sweep: sweep(shards) } };
   const withSweep = (job: Job): Workflow => ({ ...good, jobs: { sweep: job } });
   const cases: ReadonlyArray<readonly [string, Workflow, number]> = [
     ['a right workflow', good, 0],
@@ -80,8 +78,8 @@ const selftest = (): number => {
     ['a missing shard', withSweep(sweep(shards.slice(0, 2))), 1],
     ['a shard two times', withSweep(sweep([shards[0]!, shards[1]!, shards[1]!])), 1],
     ['a folder that is no workspace', withSweep(sweep([...shards, { folder: 'old', shard: 0, count: 1 }])), 1],
-    ['a daily schedule', { ...good, on: { schedule: [{ cron: '23 19 * * *' }], workflow_dispatch: null } }, 1],
-    ['no start by hand', { ...good, on: { schedule: [{ cron: '23 19 * * 6' }] } }, 1],
+    ['a schedule', { ...good, on: { schedule: [{ cron: '23 19 * * 6' }], workflow_dispatch: null } }, 1],
+    ['no start by hand', { ...good, on: {} }, 1],
     ['a write permission', { ...good, permissions: { contents: 'write' } }, 1],
     ['a job with its own permissions', withSweep({ ...sweep(shards), permissions: { contents: 'write' } }), 1],
     ['too many machines', withSweep(sweep(shards, 20)), 1],
@@ -102,7 +100,7 @@ const main = async (): Promise<number> => {
   const found = (await file.exists()) ? problems(workspaces, Bun.YAML.parse(await file.text()) as Workflow) : [`${FILE} is missing`];
   for (const problem of found) process.stderr.write(`check-mutation-workflow: ${problem}\n`);
   if (found.length > 0) return 1;
-  process.stdout.write(`check-mutation-workflow: ${FILE} sweeps ${workspaces.join(', ')} once a week, all shards, read-only.\n`);
+  process.stdout.write(`check-mutation-workflow: ${FILE} sweeps ${workspaces.join(', ')} when started by hand, all shards, read-only.\n`);
   return 0;
 };
 
