@@ -1,15 +1,11 @@
 /**
  * Encode raw bytes to standard base64.
  *
- * Built byte-by-byte into a Latin-1 binary string so every value stays in
- * `btoa`'s 0x00-0xFF input range — `btoa` throws on any code unit above 0xFF,
- * and the char-at-a-time loop avoids the call-stack blow-up of
- * `String.fromCharCode(...bytes)` on large inputs.
+ * No text is built letter by letter: that took about 38 bytes of memory for
+ * each byte, and a large CSV that Microsoft sends as text comes through here.
+ * The buffer is only looked at, not copied, and the offset keeps a view into a
+ * larger buffer right.
  *
  * Callers that need base64url apply the `+`/`/`/`=` transform themselves.
  */
-export const bytesToBase64 = (bytes: Uint8Array): string => {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-};
+export const bytesToBase64 = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
