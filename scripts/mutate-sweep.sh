@@ -3,7 +3,7 @@
 # The full mutation sweep of one workspace folder, or of one shard of it
 # (SHARD_INDEX and SHARD_COUNT, see scope_shard in mutation-scope.sh). Run it
 # from the folder: `bun run mutate:sweep`. .github/workflows/mutation.yml runs
-# it once a week for each folder.
+# it for each folder when somebody starts it.
 #
 # mutate:changed sees only the files that a pull request changes. A test that
 # goes weak for another file, or a file that was weak before the gate came,

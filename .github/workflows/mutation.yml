@@ -1,4 +1,4 @@
-# .github/workflows/mutation.yml - the weekly full mutation sweep (atelier references/workflow.md,
+# .github/workflows/mutation.yml - the full mutation sweep, started by hand (atelier references/workflow.md,
 # Mutation testing). Not a merge gate: ci.yml mutates only the files that a pull request changes,
 # so a file that was weak before, or that a changed test of another file left weak, shows up in no
 # pull request. The first full sweep (2026-12-23) found 20 such files.
@@ -6,15 +6,13 @@
 # Red means: the page of the run names each file below the break score, with its score, as an error
 # and in the summary. Write the missing tests; never lower the score.
 #
-# It takes about 28,500 mutants, some 9 hours of machine time. So it runs one time a week, at night
-# between Saturday and Sunday in most of Europe and Asia, in shards. `max-parallel` leaves more than
+# It takes about 28,500 mutants, some 9 hours of machine time. So it has no schedule (the owner wants
+# no very long test on GitHub), and it runs in shards. `max-parallel` leaves more than
 # half of the 20 machines that GitHub gives at a time to the checks of pull requests.
 # scripts/check-mutation-workflow.ts holds this shape: each workspace folder, all its shards.
 # Actions are pinned at a full commit SHA, as in ci.yml (scripts/check-action-pins.ts).
 name: mutation
 on:
-  schedule:
-    - cron: '23 19 * * 6' # Saturday, not at a full hour: GitHub starts late then
   workflow_dispatch: # by hand, for example after new tests
 permissions:
   contents: read

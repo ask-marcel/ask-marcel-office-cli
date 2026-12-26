@@ -19,7 +19,7 @@
 #      not BASE=HEAD~1: a push of several commits mutated only the last one's
 #      files, so on 2026-08-30 two of three commits were never mutated at all
 #      and the survivors they added surfaced a push later. The full sweep runs
-#      once a week, in shards (mutation.yml). The pushed
+#      when somebody starts it, in shards (mutation.yml). The pushed
 #      range can still be large (241 commits on 2026-10-15 ran past the job
 #      limit), so read's mutation runs in its own `mutation` job, in 8
 #      parallel shards, and every mutation step tests the CHANGED LINES only
@@ -176,7 +176,7 @@ jobs:
         run: bun scripts/check-mutation-score.ts --selftest
       - name: mutation of the changed lines (which lines count, the time limit, a miss, a crash and a Stryker that stands still; with the real Stryker on a small project)
         run: bun test ./scripts/
-      - name: weekly mutation sweep (the shards cover each file of each folder one time, a weak file is named, a crash fails)
+      - name: full mutation sweep (the shards cover each file of each folder one time, a weak file is named, a crash fails)
         run: |
           bash scripts/mutate-sweep-selftest.sh
           bun scripts/check-mutation-workflow.ts --selftest
