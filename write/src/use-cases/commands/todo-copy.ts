@@ -6,6 +6,7 @@ import type { GraphReads } from '@ask-marcel/office-core/use-cases/commands/writ
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { GraphId } from '../../domain/graph-id.ts';
 import { graphIdSchema, isGraphId } from '../../domain/graph-id.ts';
+import { isNotThere } from './mail-folder-reader.ts';
 import type { TodoTask } from './todo-reader.ts';
 import { readTask, readZoneDates, taskPath, unreadable } from './todo-reader.ts';
 
@@ -150,37 +151,65 @@ const partCopy = async (graph: WriteGraph, listId: GraphId, taskId: GraphId, cau
   return { type: 'validation_error', code: 'todo_copy_failed', message: `The copy of the task failed: ${cause.message} ${after}` };
 };
 
+/** Hears of the new task of a copy: when it is made (`full` false), and when it has all its items. */
+export type CopyWatch = (copyId: GraphId, full: boolean) => Promise<unknown>;
+
+const NO_WATCH: CopyWatch = async () => undefined;
+
 /** A new task in the list `listId` made from the copy; its id and its stamp. If a part of the copy fails, the new task is deleted again. */
-export const createFromCopy = async (graph: WriteGraph, listId: GraphId, copy: TaskCopy): Promise<Result<TodoTask, GraphError>> => {
+export const createFromCopy = async (graph: WriteGraph, listId: GraphId, copy: TaskCopy, watch: CopyWatch = NO_WATCH): Promise<Result<TodoTask, GraphError>> => {
   const created = await graph.post(`/me/todo/lists/${listId}/tasks`, copy.fields);
   if (!created.ok) return created;
   const made = createdSchema.safeParse(created.value);
   if (!made.success) return err(unreadable('the task it created'));
   const id = made.data.id;
+  await watch(id, false);
   const children = await addChildren(graph, listId, id, copy);
   if (!children.ok) return err(await partCopy(graph, listId, id, children.error));
+  await watch(id, true);
   return readTask(graph, listId, id);
+};
+
+type Deleted = { readonly state: 'gone' } | { readonly state: 'there' | 'unknown'; readonly error: GraphError };
+
+/**
+ * Deletes the original of a copy. An error does not prove that the task is
+ * still there: the answer can be lost, and an undo that was thought dead can
+ * have deleted it. So after an error a read says it.
+ */
+export const deleteOriginal = async (graph: WriteGraph, task: TodoTask): Promise<Deleted> => {
+  const deleted = await graph.delete(taskPath(task.listId, task.id));
+  if (deleted.ok) return { state: 'gone' };
+  const read = await readTask(graph, task.listId, task.id);
+  if (read.ok) return { state: 'there', error: deleted.error };
+  return isNotThere(read.error) ? { state: 'gone' } : { state: 'unknown', error: deleted.error };
+};
+
+// What the answer says of the copy when the original is there, or can be there.
+const copyAfter = async (graph: WriteGraph, copy: TodoTask, state: 'there' | 'unknown'): Promise<string> => {
+  const where = `(task ${copy.id} in list ${copy.listId})`;
+  if (state === 'unknown') return `The CLI cannot read if the original is still there, so it keeps the copy ${where}. Look in both lists, and delete one of the two in To Do.`;
+  const removed = await graph.delete(taskPath(copy.listId, copy.id));
+  if (removed.ok) return 'The CLI deleted the copy again, so the task stays in its list.';
+  return `The CLI could not delete the copy ${where}: the task is now in both lists. Delete one in To Do.`;
 };
 
 /**
  * Moves the task to the list `toListId`: a full copy there, then the delete of
- * the original. If the copy fails, or the delete of the original fails, the
- * copy is deleted again and the original stays: the answer is the error.
+ * the original. If the copy fails, or the original is still there after its
+ * delete, the copy is deleted again and the original stays: the answer is the
+ * error.
  */
-export const moveTask = async (graph: WriteGraph, task: TodoTask, toListId: GraphId): Promise<Result<TodoTask, GraphError>> => {
+export const moveTask = async (graph: WriteGraph, task: TodoTask, toListId: GraphId, watch: CopyWatch = NO_WATCH): Promise<Result<TodoTask, GraphError>> => {
   const copy = await readCopy(graph, task);
   if (!copy.ok) return copy;
-  const created = await createFromCopy(graph, toListId, copy.value);
+  const created = await createFromCopy(graph, toListId, copy.value, watch);
   if (!created.ok) return created;
-  const deleted = await graph.delete(taskPath(task.listId, task.id));
-  if (deleted.ok) return created;
-  const removed = await graph.delete(taskPath(toListId, created.value.id));
-  const after = removed.ok
-    ? 'The CLI deleted the copy again, so the task stays in its list.'
-    : `The CLI could not delete the copy (task ${created.value.id} in list ${toListId}): the task is now in both lists. Delete one in To Do.`;
+  const deleted = await deleteOriginal(graph, task);
+  if (deleted.state === 'gone') return created;
   return err({
     type: 'validation_error',
     code: 'todo_move_failed',
-    message: `The copy of the task is made, but the delete of the original failed: ${deleted.error.message} ${after}`,
+    message: `The copy of the task is made, but the delete of the original failed: ${deleted.error.message} ${await copyAfter(graph, created.value, deleted.state)}`,
   });
 };
