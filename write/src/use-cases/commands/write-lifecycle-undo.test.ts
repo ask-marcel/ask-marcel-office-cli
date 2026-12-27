@@ -43,3 +43,9 @@ describe('the undo entry of the write package', () => {
     expect(WRITE_LIFECYCLE_ENTRIES.find((entry) => entry.name === 'mcp')?.summary).toContain('and the undo tools undo and undo-apply');
   });
 });
+
+describe('the help of undo', () => {
+  it('names the refusal of a second undo that runs at the same time', () => {
+    expect(UNDO?.responseShape).toContain('`undo_running`');
+  });
+});
