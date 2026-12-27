@@ -144,13 +144,28 @@ describe('the undo of a deleted task when it is not known if the task was made',
     expect((await undo(listing(todo, [older]), journal, 10)).status).toBe('undone');
   });
 
-  it('takes each task of that title for its copy when the run is of a version that kept no date', async () => {
-    const { todo, journal } = await killedAtCreate();
-    const record = journal.records.get(RUN_ID) as { changes: Array<{ undo: { data: Record<string, unknown> } }> };
-    const [change] = record.changes;
-    if (change !== undefined) change.undo.data = { listId: change.undo.data['listId'], copy: change.undo.data['copy'] };
-    const older = { id: 'old', title: 'Send the report', createdDateTime: '2026-11-01T08:00:00Z' };
-    expect((await undo(listing(todo, [older]), journal, 10)).reason).toBe(found('old'));
+  // A deleted task in a run of version 3.2.0, with a task of the same title made at `createdDateTime`.
+  const undoOld = async (createdDateTime: string, startedAt?: string): Promise<UndoReport['changes'][number]> => {
+    const { todo, journal } = await deleted();
+    const record = journal.records.get(RUN_ID) as { version: number; startedAt: string; changes: Array<{ undo: { data: Record<string, unknown>; keepsProgress?: boolean } }> };
+    record.version = 1;
+    record.startedAt = startedAt ?? record.startedAt;
+    for (const { undo: step } of record.changes) {
+      delete step.keepsProgress;
+      delete step.data['stamp'];
+    }
+    return undo(listing(todo, [{ id: 'other', title: 'Send the report', createdDateTime }]), journal, 0);
+  };
+
+  it('of version 3.2.0, passes over a task of the same title that is more than one day older than the run', async () => {
+    expect((await undoOld('2026-10-01T08:00:00Z')).status).toBe('undone');
+    expect((await undoOld('2026-11-17T09:05:06.999Z')).status).toBe('undone');
+    expect((await undoOld('2026-11-17T09:05:07.000Z')).reason).toContain('(task other in list list-a)');
+    expect((await undoOld('2026-11-18T09:06:00.000Z')).reason).toContain('(task other in list list-a)');
+  });
+
+  it('takes each task of that title for its copy when the start of the run is not a date', async () => {
+    expect((await undoOld('2026-10-01T08:00:00Z', 'yesterday')).reason).toContain('(task other in list list-a)');
   });
 
   it('looks for the task when the run is of version 3.2.0, whose undo kept no progress', async () => {
