@@ -19,6 +19,12 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   cut at the `;` or the tab: the comma counts as a decimal sign.
 - A file that has more than 50 000 cells only with this separator keeps the form it had.
 
+### Fixed: a text in another character set lost its accents, or was not read
+
+- A text file in Windows-1252 or UTF-16 (Excel and Notepad on Windows write them) is now
+  read right, also inside a zip, in a saved mail (`.msg`, `.eml`) and in an attached mail.
+  An HTML or XML file can name its own character set.
+
 ## 1.2.0
 
 ### Added: an answer names the parts that it does not hold
