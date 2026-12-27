@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import type { GraphError } from '../../domain/graph-error.ts';
+import type { Result } from '../../domain/result.ts';
 import { err, ok } from '../../domain/result.ts';
 import { createRunJournalFake } from '../../test-helpers/run-journal-fake.ts';
 import type { RunJournal, RunLockError, WorkNote } from '../ports/run-journal.ts';
@@ -22,7 +24,7 @@ const notes = (journal: RunJournal): WorkNotes => {
 
 const refusing = (error: RunLockError): RunJournal => ({ ...createRunJournalFake(), work: async () => err(error) });
 
-const seen = async (progress: WorkProgress): Promise<ReturnType<typeof ok<unknown>>> => ok([progress.complete, 'kept' in progress, progress.kept, progress.now()]) as never;
+const seen = async (progress: WorkProgress): Promise<Result<unknown, GraphError>> => ok([progress.complete, 'kept' in progress, progress.kept, progress.now()]);
 
 describe('the notes of a command', () => {
   it('are not there for a journal that keeps none', () => {
