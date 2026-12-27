@@ -3,6 +3,7 @@ import type { Result } from '../../domain/result.ts';
 import { ok } from '../../domain/result.ts';
 import { newRunId } from '../../domain/run-id.ts';
 import type { RunJournal } from '../ports/run-journal.ts';
+import { notesOf } from './work-notes.ts';
 import type { AppliedChange, BoundPlan } from './write-plan.ts';
 
 /*
@@ -68,7 +69,7 @@ const shown = (changes: ReadonlyArray<AppliedChange>): ReadonlyArray<Omit<Applie
 export const recordRun = async (recorder: RunRecorder, command: string, planned: Result<BoundPlan, GraphError>): Promise<Result<unknown, GraphError>> => {
   if (!planned.ok) return planned;
   const startedAt = recorder.now();
-  const applied = await planned.value.apply();
+  const applied = await planned.value.apply(notesOf(recorder.journal, recorder.now));
   if (!applied.ok) return applied;
   const { value, changes } = applied.value;
   if (changes.length === 0) return ok({ ...asObject(value), changes: [] });

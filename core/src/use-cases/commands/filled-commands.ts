@@ -34,7 +34,7 @@ const filledWrite = (applied: Outcome<AppliedWrite>, names: NameSource): Outcome
   applied.ok ? ok({ ...applied.value, value: filledAnswer(applied.value.value, names) }) : err(filledError(applied.error, names));
 
 const filledPlan = (planned: Outcome<BoundPlan>, names: NameSource): Outcome<BoundPlan> =>
-  planned.ok ? ok({ ...planned.value, apply: async () => filledWrite(await planned.value.apply(), names) }) : err(filledError(planned.error, names));
+  planned.ok ? ok({ ...planned.value, apply: async (notes) => filledWrite(await planned.value.apply(notes), names) }) : err(filledError(planned.error, names));
 
 const filledCommand = <G>(command: Command<G>, names: NameSource): Command<G> => {
   const { executeLocal, plan } = command;

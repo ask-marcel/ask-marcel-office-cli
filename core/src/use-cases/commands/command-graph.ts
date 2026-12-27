@@ -88,7 +88,7 @@ const bindPlan = async (plan: PlanWrite, graph: WriteGraph, params: Record<strin
   const planned = await plan(readsOf(graph), params, files);
   if (!planned.ok) return planned;
   const { changes, skipped } = planned.value;
-  return ok({ changes, ...(skipped === undefined ? {} : { skipped }), apply: () => planned.value.apply(graph) });
+  return ok({ changes, ...(skipped === undefined ? {} : { skipped }), apply: (notes) => planned.value.apply(graph, notes) });
 };
 
 /** A write command that runs on the write view of any write graph it is given, its plan too. */
