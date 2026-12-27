@@ -341,7 +341,10 @@ ask-marcel-office-write apply-todo-ops --file ./ops.json --dry-run
   command deletes the copy and the original stays (`todo_copy_failed`). If the
   delete of the original fails, it deletes the copy too (`todo_move_failed`).
   When Microsoft gives no answer to that delete, it keeps both tasks and names
-  them: the delete can still happen a moment later.
+  them: the delete can still happen a moment later. Run the same command again to
+  end a move that was stopped or that kept both tasks: it makes no second copy.
+  If it cannot be sure (`todo_move_not_finished`), it changes nothing and names
+  the two tasks to look at.
   The task gets a new id: the output shows it in `after.taskId`. The dates of
   creation and the date a step was checked are not kept.
 - A task with more steps, linked resources or attachments than Graph gives in
