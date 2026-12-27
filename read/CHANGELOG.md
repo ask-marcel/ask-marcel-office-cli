@@ -12,9 +12,11 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   sign. Such a file, and one with tabs, is now a table with its real columns. A first line
   `sep=;` is obeyed and left out of the table.
 - The comma stays the separator when the rows do not prove another one, so a file with
-  commas and a `;` in its texts does not change. One exception that no program can see: a
-  list of one column with a `;` in each row and no name above it looks like a table with
-  two columns, and is now read as one.
+  commas and a `;` in its texts does not change. Two kinds of file without a row of names
+  are the exceptions, because nothing in them shows the difference. A list of one column
+  with a `;` in each row is now read as a table with two columns. And a comma file where
+  each comma stands between two digits, with a `;` or a tab in each row (`1;2,50`), is now
+  cut at the `;` or the tab: the comma counts as a decimal sign.
 - A file that has more than 50 000 cells only with this separator keeps the form it had.
 
 ## 1.2.0
