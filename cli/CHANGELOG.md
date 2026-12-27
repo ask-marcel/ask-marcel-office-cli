@@ -17,11 +17,15 @@ program, the reading of CSV and text files, and the search for a person.
    old program that still runs refuses to undo a move or a delete that this version made
    (`run_unreadable`).
 3. If a script or an agent of yours moves To Do tasks or uses `undo-run`, know the new
-   error codes. Each one changed nothing at this try, and its message says what to do:
-   - `undo_not_finished`, `todo_undo_not_finished` and `todo_move_not_finished`: an
-     earlier try was stopped, and it is not sure what it left. The message names what to
-     look at.
-   - `undo_running` and `work_running`: another program does the same work at this moment.
+   error codes. Read the whole message before a new try: it says what is there now and
+   what to do.
+   - `undo_not_finished`, `todo_undo_not_finished` and `todo_move_not_finished`: the work
+     is not complete, or it is not sure what an earlier try left. No second copy is made.
+     A task can be in both lists for now.
+   - `undo_running` and `work_running`: another program does the same work at this moment,
+     so this one changed nothing.
+   - `work_unreadable`: the note of an earlier try cannot be read, so this one changed
+     nothing. The message names the file.
 4. If a script of yours reads the table of a CSV file, look at one file with `;` or tabs
    between its cells. It came out as one column before, and is now a table. Two rare
    kinds of file with commas are cut in another way too: the changelog of read names them.
@@ -29,7 +33,7 @@ program, the reading of CSV and text files, and the search for a person.
 ### Added
 
 - The undo of a move or a delete keeps how far it is. When it is stopped, the next one
-  ends the work.
+  ends the work, or changes nothing and names what to look at.
 - Two undos of the same run cannot work at the same time.
 
 ### Changed
@@ -50,7 +54,10 @@ program, the reading of CSV and text files, and the search for a person.
 - A text, CSV or HTML file in Windows-1252 or UTF-16 lost its accents, or was refused.
 - A large file and the pictures of a long scanned PDF needed very much memory, which
   could end the program on a computer with little free memory.
-- `install-browser` takes no settings file from the folder where you start it.
+- With Bun as the runtime, the installer of `install-browser` and the token helper no
+  longer read settings files of Bun (`bunfig.toml`, `.env`) in the folder where you start
+  the program. When you start the package itself with Bun, Bun still reads them: use Node,
+  or start it in a folder of your own. On Node nothing was wrong.
 
 The full list of changes of each program:
 [auth 1.2.1](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
