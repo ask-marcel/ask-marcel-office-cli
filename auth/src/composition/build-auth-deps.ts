@@ -2,7 +2,6 @@ import { homedir } from 'node:os';
 import type { AuthLadder, LoginAuthFactory } from '../infra/auth.ts';
 import { createAuthManager } from '../infra/auth-browser.ts';
 import { createBrowserInstaller } from '../infra/browser-installer.ts';
-import { startingIn } from '../infra/start-folder.ts';
 import { ownPlaywrightCore } from '../infra/playwright-browsers.ts';
 import { isCompiled } from '../infra/compiled.ts';
 import type { BrowserInstaller } from '../use-cases/ports/browser-installer.ts';
@@ -12,6 +11,7 @@ import { createNodeFileSystem } from '@ask-marcel/office-core/infra/filesystem-n
 import { createWinstonLogger } from '@ask-marcel/office-core/infra/logger.ts';
 import { createBunProcessRunner } from '@ask-marcel/office-core/infra/process-runner-bun.ts';
 import { createNodeProcessRunner } from '@ask-marcel/office-core/infra/process-runner-node.ts';
+import { startingIn } from '@ask-marcel/office-core/infra/start-folder.ts';
 import type { ProcessRunner } from '@ask-marcel/office-core/use-cases/ports/process-runner.ts';
 import type { AtomicFileWrites, FileSystem, FolderListing, FolderSize } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';

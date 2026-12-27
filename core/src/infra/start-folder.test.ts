@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { ok } from '@ask-marcel/office-core/domain/result.ts';
-import { createBunProcessRunner } from '@ask-marcel/office-core/infra/process-runner-bun.ts';
-import { createProcessRunnerFake } from '@ask-marcel/office-core/test-helpers/process-runner-fake.ts';
-import type { ProcessRunOptions } from '@ask-marcel/office-core/use-cases/ports/process-runner.ts';
-import { startingIn } from './start-folder.ts';
+import { join, resolve } from 'node:path';
+import { ok } from '../domain/result.ts';
+import { createBunProcessRunner } from './process-runner-bun.ts';
+import { createProcessRunnerFake } from '../test-helpers/process-runner-fake.ts';
+import type { ProcessRunOptions } from '../use-cases/ports/process-runner.ts';
+import { startingAtScript, startingIn } from './start-folder.ts';
 
 const OPTIONS: ProcessRunOptions = { stdin: 'ignore', timeoutMs: 20_000, maxStdoutBytes: 10_000 };
 const OWN = { INIT_CWD: '/user', BUN_OPTIONS: '--tsconfig-override=package.json' };
@@ -32,6 +32,17 @@ describe('a child that starts in the folder of its own program', () => {
     expect((await optionsWith({ BUN_OPTIONS: '--smol' }, '/core'))?.env).toEqual({ ...OWN, BUN_OPTIONS: '--smol --tsconfig-override=package.json' });
   });
 
+  it('gets the whole path of a variable that holds a relative one', async () => {
+    const env = { ASKMARCEL_BROWSER_PROFILE: 'profile', NODE_EXTRA_CA_CERTS: '' };
+    expect((await optionsWith(env, '/core'))?.env).toEqual({ ...OWN, ASKMARCEL_BROWSER_PROFILE: resolve('/user', 'profile') });
+  });
+
+  it.each(['/usr/bin/node', 'node.exe', 'nodejs'])('is started as it was with Node as %s, which reads no such files', async (command) => {
+    const runner = createProcessRunnerFake(() => DONE);
+    await startingIn('/core', runner, '/user', {}).run(command, ['x'], OPTIONS);
+    expect(runner.calls).toEqual([{ command, args: ['x'], options: OPTIONS }]);
+  });
+
   it('is started as it was when there is no such folder', async () => {
     expect(await optionsWith({}, undefined)).toEqual(OPTIONS);
   });
@@ -55,4 +66,17 @@ describe('a child that starts in the folder of its own program', () => {
     expect(await inUserFolder.run(process.execPath, [script], OPTIONS)).toMatchObject({ value: { stdout: expect.stringContaining('read') } });
     expect(existsSync(mark)).toBe(true);
   }, 30_000);
+});
+
+describe('a child that runs a script', () => {
+  it('starts in the folder of the script, and as it was when it runs a program', async () => {
+    const runner = createProcessRunnerFake(() => DONE);
+    const script = resolve('/auth', 'dist', 'token.js');
+    const starting = startingAtScript(runner, '/user', {});
+    await starting.run('/usr/bin/bun', [script, '--tier', 'basic'], OPTIONS);
+    await starting.run('/opt/auth', ['token', '--tier', 'basic'], OPTIONS);
+    await starting.run('/opt/auth', [], OPTIONS);
+    const env = { ...OWN, BUN_OPTIONS: '--tsconfig-override=../package.json' };
+    expect(runner.calls.map((call) => call.options)).toEqual([{ ...OPTIONS, cwd: resolve('/auth', 'dist'), env }, OPTIONS, OPTIONS]);
+  });
 });
