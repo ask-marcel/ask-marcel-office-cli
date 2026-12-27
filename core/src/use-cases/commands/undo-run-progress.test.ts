@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { ok } from '../../domain/result.ts';
+import { err, ok } from '../../domain/result.ts';
 import type { RunJournalFake } from '../../test-helpers/run-journal-fake.ts';
 import { createRunJournalFake } from '../../test-helpers/run-journal-fake.ts';
 import { fakeWriteGraph } from '../../test-helpers/write-graph-fake.ts';
 import type { RunRecord } from './record-run.ts';
+import { recordRun } from './record-run.ts';
 import type { UndoHandler, UndoReport } from './undo-run.ts';
 import { undoRun } from './undo-run.ts';
 
@@ -64,5 +65,54 @@ describe('the progress of an undo', () => {
       { ...moved('w1'), undoProgress: { at, data: { of: 'w1' } }, undoneAt: at },
       { ...moved('w2'), undoProgress: { at, data: { of: 'w2' } }, undoneAt: at },
     ]);
+  });
+
+  it('is complete only for a change whose undo has kept it since the run', async () => {
+    const journal = seeded();
+    const [first = moved('w1'), second = moved('w2')] = changesOf(journal);
+    const record = journal.records.get(RUN) as RunRecord;
+    journal.records.set(RUN, { ...record, version: 2, changes: [{ ...first, undo: { ...first.undo, keepsProgress: true } }, second] });
+    const seen: unknown[] = [];
+    await undo(journal, FIRST, async (_graph, data, progress) => {
+      seen.push([data['id'], progress?.complete]);
+      return ok(undefined);
+    });
+    expect(seen).toEqual([
+      ['w2', false],
+      ['w1', true],
+    ]);
+  });
+});
+
+describe('the record of a run', () => {
+  const versionOf = async (...keepsProgress: ReadonlyArray<boolean | undefined>): Promise<number> => {
+    const journal = createRunJournalFake();
+    const changes = keepsProgress.map((keeps, index) => {
+      const change = moved(`w${index}`);
+      return keeps === undefined ? change : { ...change, undo: { ...change.undo, keepsProgress: keeps } };
+    });
+    const plan = { changes: [], apply: async () => ok({ value: {}, changes }) };
+    await recordRun({ journal, now: () => FIRST, randomSuffix: () => '0a1b2c3d' }, 'move-widget', ok(plan));
+    return ([...journal.records.values()][0] as RunRecord).version;
+  };
+
+  it('has version 2 when the undo of one of its changes keeps its progress, and version 1 when none does', async () => {
+    expect([await versionOf(undefined, true), await versionOf(true, undefined), await versionOf(undefined, false)]).toEqual([2, 2, 1]);
+  });
+
+  it('is not written again by an undo that reversed nothing', async () => {
+    const journal = seeded();
+    const saves: unknown[] = [];
+    const counted: RunJournalFake = {
+      ...journal,
+      save: async (runId, record) => {
+        saves.push(record);
+        return journal.save(runId, record);
+      },
+    };
+    await undo(counted, FIRST, async () => err({ type: 'network_error', message: 'x' }));
+    expect(saves).toEqual([]);
+    await undo(counted, FIRST, async () => ok(undefined));
+    expect(saves).toHaveLength(1);
   });
 });
