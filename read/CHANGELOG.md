@@ -6,6 +6,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## Unreleased
 
+### Fixed: get-user said "not found" when only its second search failed
+
+- `get-user` with a mail address asks by the sign-in name and then by the mail address.
+  When the second request failed, for example because Microsoft was busy, the answer was
+  the 404 of the first. It is now the error of the second one. A 404 comes only when both
+  requests answered.
+
 ### Fixed: a CSV file with semicolons came out as one column
 
 - Excel writes `;` between the cells in the countries where the comma is the decimal

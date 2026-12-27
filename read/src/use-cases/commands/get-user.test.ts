@@ -346,13 +346,13 @@ describe('get-user', () => {
     if (!result.ok && result.error.type === 'api_error') expect(result.error.status).toBe(500);
   });
 
-  it('surfaces the original 404 when the mail-eq fallback query itself errors', async () => {
+  it('surfaces the error of the mail-eq fallback query when it fails, not the 404 of the direct path', async () => {
     const graph = fakeGraphClient({
       get: async (p) => (p.includes('$filter=mail eq') ? { ok: false as const, error: { type: 'api_error' as const, status: 500, message: 'filter boom' } } : notFound),
     });
     const result = await execute(graph, { userId: 'guest@home.com' });
     expect(result.ok).toBe(false);
-    if (!result.ok && result.error.type === 'api_error') expect(result.error.status).toBe(404); // the direct 404, not the fallback's 500
+    if (!result.ok && result.error.type === 'api_error') expect(result.error.status).toBe(500); // the fallback did not answer, so the person can be there
   });
 
   it('percent-encodes the mail-eq filter value so a plus-addressed email resolves (a raw + decodes back to a space server-side and matches nobody)', async () => {
