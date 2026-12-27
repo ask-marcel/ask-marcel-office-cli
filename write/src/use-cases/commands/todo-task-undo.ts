@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { UndoHandlers } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
 import { graphIdSchema } from '../../domain/graph-id.ts';
-import { createFromCopy, moveTask, taskCopySchema } from './todo-copy.ts';
-import { readTask, taskPath } from './todo-reader.ts';
+import { createFromCopy, taskCopySchema } from './todo-copy.ts';
+import { moveTaskBack } from './todo-move-back.ts';
+import { taskPath } from './todo-reader.ts';
 import { canonical, checkTask, createTodoUndoHandler, listThere } from './todo-undo-handler.ts';
 
 /*
@@ -48,11 +49,6 @@ export const TASK_UNDO_HANDLERS: UndoHandlers = {
       if (!target.ok || target.value !== 'ready') return target;
       return checkTask(reads, data.listId, data.taskId, (task) => task.stamp === data.stamp);
     },
-    async (graph, data) => {
-      const task = await readTask(graph, data.listId, data.taskId);
-      if (!task.ok) return task;
-      const moved = await moveTask(graph, task.value, data.backTo);
-      return moved.ok ? ok({ now: { listId: data.backTo, taskId: moved.value.id } }) : moved;
-    }
+    moveTaskBack
   ),
 };

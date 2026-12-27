@@ -340,6 +340,7 @@ ask-marcel-office-write apply-todo-ops --file ./ops.json --dry-run
   original only after the full copy is made. If a part of the copy fails, the
   command deletes the copy and the original stays (`todo_copy_failed`). If the
   delete of the original fails, it deletes the copy too (`todo_move_failed`).
+  It keeps both when it cannot read if the original is still there, and says so.
   The task gets a new id: the output shows it in `after.taskId`. The dates of
   creation and the date a step was checked are not kept.
 - A task with more steps, linked resources or attachments than Graph gives in
@@ -670,7 +671,11 @@ What the undo does:
   still has the value that the run set.
 - The undo of `move-todo-task` moves the task back with a new copy, only if it
   did not change after the run. The task gets a new id again: the undo shows it
-  in `now`.
+  in `now`. When this undo is stopped before its end, run it again: it ends the
+  work and makes no second copy. If it cannot be sure
+  (`An earlier undo of this move did not finish`), it changes nothing and names
+  the two tasks to look at. If the first undo can still be at work, it asks you
+  to wait 10 minutes.
 - The undo of `delete-todo-task`, `delete-todo-task-step` and
   `remove-todo-task-attachment` makes the item again from the copy in the run
   journal. It is a new item with a new id (shown in `now`), and the dates of

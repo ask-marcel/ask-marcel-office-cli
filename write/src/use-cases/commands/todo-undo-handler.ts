@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
-import type { UndoCheck, UndoHandler } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
+import type { UndoCheck, UndoHandler, UndoProgress } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
 import type { GraphReads } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { GraphId } from '../../domain/graph-id.ts';
@@ -29,7 +29,7 @@ export const canonical = (value: unknown): string =>
   );
 
 type Check<T> = (reads: GraphReads, data: T) => Promise<Result<UndoCheck, GraphError>>;
-type Apply<T> = (graph: WriteGraph, data: T) => Promise<Result<unknown, GraphError>>;
+type Apply<T> = (graph: WriteGraph, data: T, progress?: UndoProgress) => Promise<Result<unknown, GraphError>>;
 
 /** An undo handler whose data has the shape `schema`: data of another shape is refused, never sent to Graph. */
 export const createTodoUndoHandler = <T>(schema: z.ZodType<T>, check: Check<T>, apply: Apply<T>): UndoHandler => ({
@@ -37,9 +37,9 @@ export const createTodoUndoHandler = <T>(schema: z.ZodType<T>, check: Check<T>, 
     const step = schema.safeParse(data);
     return step.success ? check(reads, step.data) : err(badJournal);
   },
-  apply: async (graph, data) => {
+  apply: async (graph, data, progress) => {
     const step = schema.safeParse(data);
-    return step.success ? apply(graph, step.data) : err(badJournal);
+    return step.success ? apply(graph, step.data, progress) : err(badJournal);
   },
 });
 

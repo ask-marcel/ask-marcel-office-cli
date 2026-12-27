@@ -4,6 +4,16 @@ All notable changes to `@ask-marcel/office-write` are documented here. The histo
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: the undo of a moved To Do task could make a second copy
+
+- An undo that was stopped between its copy and its delete left two tasks, and the
+  next undo made a third. The undo now keeps in the run journal how far it is. The next
+  one ends the work, or changes nothing and names the two tasks to look at.
+- A move, and its undo, no longer lose the task when Microsoft deletes the original but
+  the answer is lost: they look if the original is there before they delete the copy.
+
 ## 1.2.0
 
 ### Fixed: a reply or a forward left an empty draft after an error
