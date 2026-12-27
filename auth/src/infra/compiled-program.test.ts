@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
  */
 
 const LIMIT_MS = 120_000;
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'compiled-program-')));
+// The long form of the path: Windows can give a short one for the folder of temporary files.
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'compiled-program-')));
 const [project, start, bin, mark] = [join(root, 'project'), join(root, 'project', 'start'), join(root, 'project', 'bin'), join(root, 'mark')];
 const program = join(bin, process.platform === 'win32' ? 'program.exe' : 'program');
 const core = join(bin, 'node_modules', 'playwright-core');
@@ -64,6 +65,7 @@ describe('a compiled program in a folder with a Playwright and settings of its o
   it(
     'has no Playwright when none lies beside it',
     () => {
+      rmSync(join(bin, 'node_modules'), { recursive: true, force: true });
       expect(found()).toEqual({ core: 'none', loaded: 'none', installed: 'none', marked: false });
     },
     LIMIT_MS
