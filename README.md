@@ -115,4 +115,4 @@ git config core.hooksPath .githooks
 
 ## License
 
-MIT © Vincent Delacourt
+MIT © vdelacou
