@@ -7,7 +7,7 @@ import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.t
 import { graphIdSchema } from '../../domain/graph-id.ts';
 import { createFromCopy, taskCopySchema } from './todo-copy.ts';
 import type { SoughtCopy } from './todo-earlier-undo.ts';
-import { earlierCopy, makeKept, NO_PROGRESS } from './todo-earlier-undo.ts';
+import { earlierCopy, makeKept, NO_PROGRESS, sinceRun } from './todo-earlier-undo.ts';
 
 /*
  * The undo of a delete of a task: the task is made again from the copy in the
@@ -20,18 +20,10 @@ export const recreateSchema = z.object({ listId: graphIdSchema, copy: taskCopySc
 
 type Recreate = z.infer<typeof recreateSchema>;
 
-const DAY_MS = 86_400_000;
-
-// A copy is not older than the run. One day less, because the clock of this computer can be wrong.
-const dayBefore = (ranAt: string | undefined): string | undefined => {
-  const time = Date.parse(ranAt ?? '');
-  return Number.isNaN(time) ? undefined : new Date(time - DAY_MS).toISOString();
-};
-
-const soughtOf = ({ listId, copy, stamp }: Recreate, ranAt: string | undefined): SoughtCopy => ({
+const soughtOf = ({ listId, copy, stamp }: Recreate, progress: UndoProgress): SoughtCopy => ({
   listId,
   title: String(copy.fields['title']),
-  since: stamp ?? dayBefore(ranAt),
+  since: stamp ?? sinceRun(progress),
   work: 'undo of this delete',
   code: 'todo_undo_not_finished',
   found: (copyId, known) =>
@@ -40,11 +32,9 @@ const soughtOf = ({ listId, copy, stamp }: Recreate, ranAt: string | undefined):
 
 /** Makes the deleted task again, or names the one that an earlier undo made. The answer gives the new ids. */
 export const recreateTask = async (graph: WriteGraph, data: Recreate, progress: UndoProgress = NO_PROGRESS): Promise<Result<unknown, GraphError>> => {
-  const earlier = await earlierCopy(graph, soughtOf(data, progress.ranAt), progress);
+  const earlier = await earlierCopy(graph, soughtOf(data, progress), progress);
   if (!earlier.ok) return earlier;
   const made =
-    earlier.value === undefined
-      ? await makeKept(progress, soughtOf(data, progress.ranAt), async (watch) => createFromCopy(graph, data.listId, data.copy, watch))
-      : ok(earlier.value);
+    earlier.value === undefined ? await makeKept(progress, soughtOf(data, progress), async (watch) => createFromCopy(graph, data.listId, data.copy, watch)) : ok(earlier.value);
   return made.ok ? ok({ now: { listId: data.listId, taskId: made.value.id } }) : made;
 };

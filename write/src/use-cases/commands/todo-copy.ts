@@ -170,8 +170,11 @@ export const createFromCopy = async (graph: WriteGraph, listId: GraphId, copy: T
 
 type Deleted = { readonly state: 'gone' } | { readonly state: 'there' | 'unknown'; readonly error: GraphError };
 
-/** No answer, or an error of the server: Microsoft can still do the request a moment later. */
-export const canStillHappen = (error: GraphError): boolean => error.type === 'network_error' || (error.type === 'api_error' && (error.status === 408 || error.status >= 500));
+/** No answer, or the answer of a gateway: Microsoft can still be at work on the request. */
+export const isUnanswered = (error: GraphError): boolean => error.type === 'network_error' || (error.type === 'api_error' && (error.status === 408 || error.status > 500));
+
+// A plain server error (500) does not prove either that a delete is not done.
+const canStillHappen = (error: GraphError): boolean => isUnanswered(error) || (error.type === 'api_error' && error.status === 500);
 
 /**
  * Deletes the original of a copy. An error does not prove that the task is
