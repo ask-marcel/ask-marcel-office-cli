@@ -116,30 +116,74 @@ const renderCsvCapped = (csv: string, maxCells: number = DEFAULT_MAX_CELLS, sepa
 };
 
 // Excel writes a CSV with the list separator of the country: a `;` where the comma is the decimal sign.
-// On a tie the later one loses: `1,50;2,50` has a `;` in each record, and a file with commas has almost none.
-const SEPARATORS = [';', '\t', ','] as const;
+// The comma stays the separator on any doubt: a file with commas can have a `;` in the text of each row.
+const OTHER_SEPARATORS = [';', '\t'] as const;
 const SAMPLE_LETTERS = 65_536;
-const SAMPLE_RECORDS = 50;
+const SAMPLE_ROWS = 50;
+const QUOTED = /"[^"]*(?:"|$)/g;
+const HTML_SIGN = /&#?\w{1,9};/g;
+// `1,50`, `-3,5`, `1.234,50`, `12,5 %` and `1,234,567`: a comma that is a part of a number.
+const isNumberWithComma = (cell: string): boolean => {
+  const parts = cell.split(',');
+  const digitsAround = parts.every((part, index) => (index === 0 || /^\d/.test(part)) && (index === parts.length - 1 || /\d$/.test(part)));
+  return digitsAround && !/\p{L}/u.test(cell) && parts.slice(1, -1).every((part) => /^\d{3}$/.test(part));
+};
 
-// How many of the records have the most frequent number of cells, when that is more than one.
-const evenRecords = (sample: string, separator: string): number => {
-  const counts = new Map<number, number>();
-  for (const { length } of parseNonEmptyRecords(sample, separator).slice(0, SAMPLE_RECORDS)) if (length > 1) counts.set(length, (counts.get(length) ?? 0) + 1);
-  return Math.max(0, ...counts.values());
+// The first rows, with one letter for each text in quotes and each HTML sign (`&amp;`): they say nothing of the separator.
+const sampleRows = (csv: string): ReadonlyArray<string> => {
+  const text = csv.slice(0, SAMPLE_LETTERS).replaceAll(QUOTED, 'q').replaceAll(HTML_SIGN, 'q').trimEnd();
+  return text.split(/\r?\n/).slice(0, SAMPLE_ROWS);
+};
+
+const mostFrequent = (widths: ReadonlyArray<number>): number => Math.max(0, ...widths.map((width) => widths.filter((other) => other === width).length));
+
+// A `;` with a space behind it is a sign of a sentence, not of a table.
+const isSentence = (cells: ReadonlyArray<ReadonlyArray<string>>): boolean => {
+  const behind = cells.flatMap((row) => row.slice(1));
+  return behind.filter((cell) => cell.startsWith(' ')).length * 2 > behind.length;
+};
+
+// Whether the commas in the rows are of numbers or of texts, so that they are no separators. A table of three columns or
+// more, with the same width in each row and no comma in its names, can have commas in its texts.
+const commasAreText = (cells: ReadonlyArray<ReadonlyArray<string>>, names: ReadonlyArray<string>): boolean => {
+  if (cells.flat().every((cell) => !cell.includes(',') || isNumberWithComma(cell))) return true;
+  return names.length > 2 && !names.some((cell) => cell.includes(',')) && cells.every((row) => row.length === names.length);
+};
+
+// The rows above the first one with the separator. One word right above it can be the name of a list of one column, which
+// has the separator in its texts. So a title has a comma, with no comma in the names of the columns, or an empty row below it.
+const areTitles = (above: ReadonlyArray<string>, names: ReadonlyArray<string>): boolean => {
+  if (above.some((row) => row.includes(','))) return !names.some((cell) => cell.includes(','));
+  return above.length === 0 || above.at(-1) === '';
+};
+
+// How many rows have the same width with this separator; 0 when the rows do not prove that it is the separator.
+const proofOf = (rows: ReadonlyArray<string>, separator: string): number => {
+  const first = rows.findIndex((row) => row.includes(separator));
+  if (first === -1) return 0;
+  const below = rows.slice(first).filter((row) => row !== '');
+  const cells = below.filter((row) => row.includes(separator)).map((row) => row.split(separator));
+  const even = mostFrequent(cells.map((row) => row.length));
+  const [names = []] = cells;
+  // One row without the separator can be a note under the table.
+  const others = below.filter((row) => !row.includes(separator));
+  const isTable = even * 2 > below.length && others.length < 2 && !others.some((row) => row.includes(','));
+  const isProved = isTable && areTitles(rows.slice(0, first), names) && !isSentence(cells) && commasAreText(cells, names);
+  return isProved ? even : 0;
 };
 
 const separatorOf = (csv: string): string => {
-  const sample = csv.slice(0, SAMPLE_LETTERS);
-  const scores = SEPARATORS.map((separator) => evenRecords(sample, separator));
-  const best = Math.max(...scores);
-  return best === 0 ? ',' : (SEPARATORS[scores.indexOf(best)] ?? ',');
+  const rows = sampleRows(csv);
+  const proofs = OTHER_SEPARATORS.map((separator) => proofOf(rows, separator));
+  const best = Math.max(...proofs);
+  return best === 0 ? ',' : (OTHER_SEPARATORS[proofs.indexOf(best)] ?? ',');
 };
 
 // `sep=;` as the first line tells Excel the separator. It is no row of the table.
 const SEP_LINE = /^sep=([^\r\n])\r?\n/i;
 
 /**
- * A CSV file as a table: the separator is the one that the file names, or the one that gives the most records of the same width.
+ * A CSV file as a table: the separator is the one that the file names, the one that its rows prove, or the comma.
  * A file with more cells than the cap, but not when it is cut at its commas, keeps its text: it is given cut at its commas.
  */
 const renderCsvFile = (csv: string, maxCells?: number): string => {
