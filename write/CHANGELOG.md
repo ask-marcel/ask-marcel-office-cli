@@ -11,8 +11,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - An undo that was stopped between its copy and its delete left two tasks, and the
   next undo made a third. The undo now keeps in the run journal how far it is. The next
   one ends the work, or changes nothing and names the two tasks to look at.
-- A move, and its undo, no longer lose the task when Microsoft deletes the original but
-  the answer is lost: they look if the original is there before they delete the copy.
+- A move, and its undo, no longer lose the task when the answer to the delete of the
+  original is lost or late: both tasks stay, and the message names them.
+- Two undos of the same run cannot work at the same time: the second one says so
+  (`undo_running`) and changes nothing. The lock of a killed undo holds nobody back.
+- After an undo of 1.2.0 that was stopped, this version makes no second copy: it names the
+  two tasks. Version 1.2.0 refuses the undo of a move that this version made
+  (`run_unreadable`).
 
 ## 1.2.0
 
