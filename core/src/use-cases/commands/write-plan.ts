@@ -2,6 +2,7 @@ import type { GraphError } from '../../domain/graph-error.ts';
 import type { Result } from '../../domain/result.ts';
 import type { WriteGraph } from '../ports/graph.ts';
 import type { LocalFileReader } from './read-local-file.ts';
+import type { WorkNotes } from './work-notes.ts';
 
 /*
  * The contract of a write that can run as a dry-run and be undone (step 2 of
@@ -51,7 +52,7 @@ export type WritePlan = {
   readonly changes: ReadonlyArray<PlannedChange>;
   /** The items of a batch that the plan passes over. The apply reports them again in its own answer. */
   readonly skipped?: ReadonlyArray<SkippedItem>;
-  readonly apply: (graph: WriteGraph) => Promise<Result<AppliedWrite, GraphError>>;
+  readonly apply: (graph: WriteGraph, notes?: WorkNotes) => Promise<Result<AppliedWrite, GraphError>>;
 };
 
 /**
@@ -65,7 +66,7 @@ export type PlanWrite = (reads: GraphReads, params: Record<string, string>, file
 export type BoundPlan = {
   readonly changes: ReadonlyArray<PlannedChange>;
   readonly skipped?: ReadonlyArray<SkippedItem>;
-  readonly apply: () => Promise<Result<AppliedWrite, GraphError>>;
+  readonly apply: (notes?: WorkNotes) => Promise<Result<AppliedWrite, GraphError>>;
 };
 
 /** The plan as the shells see it, on the graph `G` they hold. */
