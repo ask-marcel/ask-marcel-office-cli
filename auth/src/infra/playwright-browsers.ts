@@ -11,6 +11,7 @@
  * The order: the folder that the user names in PLAYWRIGHT_BROWSERS_PATH, then our
  * own when it holds the browsers of this version, then the shared one.
  */
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { FileSystem, FolderListing } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
@@ -30,10 +31,7 @@ const BROWSER_FOLDER = /^(?:chromium|chromium_headless_shell|ffmpeg)-\d+$/;
 
 type Descriptor = { readonly name?: string; readonly revision?: string; readonly revisionOverrides?: Readonly<Record<string, string>> };
 
-/**
- * The folder of playwright-core, from the first place that finds it. A program
- * that we compiled holds no Playwright: there it lies in `node_modules` beside it.
- */
+/** The folder of playwright-core, from the first place that finds it. */
 export const findPlaywrightCore = (places: ReadonlyArray<string>): string | undefined => {
   for (const place of places) {
     try {
@@ -46,7 +44,16 @@ export const findPlaywrightCore = (places: ReadonlyArray<string>): string | unde
   return undefined;
 };
 
-export const playwrightPlaces = (): ReadonlyArray<string> => [import.meta.url, join(dirname(process.execPath), 'program.js')];
+/**
+ * The Playwright of this program, and never one of the folder where it starts. A
+ * program that we compiled holds none: there it lies in `node_modules` beside the
+ * program, and only that folder counts, with no search in the folders above.
+ */
+export const ownPlaywrightCore = (compiled: boolean, execPath: string): string | undefined => {
+  if (!compiled) return findPlaywrightCore([import.meta.url]);
+  const core = join(dirname(execPath), 'node_modules', 'playwright-core');
+  return existsSync(join(core, 'package.json')) ? core : undefined;
+};
 
 const readDescriptors = async (fs: FileSystem, playwrightCore: string): Promise<ReadonlyArray<Descriptor>> => {
   const listed = await fs.readJson<{ readonly browsers?: ReadonlyArray<Descriptor> }>(join(playwrightCore, 'browsers.json'));
