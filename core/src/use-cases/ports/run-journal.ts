@@ -14,6 +14,15 @@ export type JournalError = { readonly type: 'not_found' } | JournalIoError;
 /** Why a task did not get the run for itself: another process holds it, by its lock file, or the disk failed. */
 export type RunLockError = { readonly type: 'busy'; readonly file: string } | JournalIoError;
 
+/** The note of a change that is at work, with what an earlier run that was stopped left in it (`kept`). */
+export type WorkNote = {
+  readonly file: string;
+  readonly kept?: unknown;
+  readonly keep: (data: unknown) => Promise<Result<void, JournalIoError>>;
+  /** Removes the note: the change is made, or nothing of it is left. */
+  readonly end: () => Promise<unknown>;
+};
+
 export type RunJournal = {
   /** Writes the record of `runId`, whole; a second save of the same id replaces the first. */
   readonly save: (runId: RunId, record: unknown) => Promise<Result<void, JournalIoError>>;
@@ -25,6 +34,8 @@ export type RunJournal = {
    * of the journal at a time.
    */
   readonly exclusively?: <T>(runId: RunId, task: () => Promise<T>) => Promise<Result<T, RunLockError>>;
-  /** Removes every run that started before `cutoff`. */
+  /** Runs `task` with the note of the change `key`, while no other process has that note. */
+  readonly work?: <T>(key: string, task: (note: WorkNote) => Promise<T>) => Promise<Result<T, RunLockError>>;
+  /** Removes every run that started before `cutoff`, and every note that is older. */
   readonly removeOlderThan: (cutoff: Date) => Promise<Result<void, JournalIoError>>;
 };

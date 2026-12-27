@@ -5,6 +5,7 @@ import { parseRunId, runIdTime } from '../domain/run-id.ts';
 import type { AtomicFileWrites, FileSystem, FileSystemError, FolderListing } from '../use-cases/ports/filesystem.ts';
 import type { JournalIoError, RunJournal } from '../use-cases/ports/run-journal.ts';
 import { createRunLock } from './run-lock-files.ts';
+import { createWorkNotes, removeOldNotes } from './work-note-files.ts';
 
 /*
  * The run journal on disk: one JSON file for each run, `<runId>.json`, in one
@@ -42,6 +43,7 @@ const removeOld = async (disk: JournalDisk, folder: string, names: ReadonlyArray
 };
 
 export const createRunJournal = (folder: string, disk: JournalDisk): RunJournal => ({
+  work: createWorkNotes(folder, disk),
   save: async (runId, record) => {
     const written = await disk.writeTextAtomic(join(folder, `${runId}.json`), `${JSON.stringify(record, null, 2)}\n`, 0o600);
     return written.ok ? written : err(ioFailed(written.error));
@@ -56,6 +58,8 @@ export const createRunJournal = (folder: string, disk: JournalDisk): RunJournal 
   exclusively: createRunLock(folder, disk),
   removeOlderThan: async (cutoff) => {
     const listed = await disk.list(folder);
-    return listed.ok ? removeOld(disk, folder, listed.value, cutoff) : err(ioFailed(listed.error));
+    if (!listed.ok) return err(ioFailed(listed.error));
+    await removeOldNotes(disk, folder, listed.value, cutoff);
+    return removeOld(disk, folder, listed.value, cutoff);
   },
 });

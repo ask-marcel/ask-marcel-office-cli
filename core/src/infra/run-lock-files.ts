@@ -2,7 +2,6 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
-import type { RunId } from '../domain/run-id.ts';
 import type { AtomicFileWrites, FileSystem, FileSystemError, FolderListing } from '../use-cases/ports/filesystem.ts';
 import type { RunLockError } from '../use-cases/ports/run-journal.ts';
 
@@ -51,7 +50,7 @@ const isHolder = (value: unknown): value is Holder => {
 
 const messageOf = (error: FileSystemError): string => (error.type === 'not_found' ? 'not found' : error.message);
 
-const lastNumber = (names: ReadonlyArray<string>, runId: RunId): number => {
+const lastNumber = (names: ReadonlyArray<string>, runId: string): number => {
   const numbers = names.flatMap((name) => {
     const [, run, number] = LOCK_FILE.exec(name) ?? [];
     return run === runId ? [Number(number)] : [];
@@ -59,7 +58,7 @@ const lastNumber = (names: ReadonlyArray<string>, runId: RunId): number => {
   return Math.max(0, ...numbers);
 };
 
-/** Runs a task while this process holds the lock of the run; `busy` when another one holds it, or can hold it. */
+/** `runId`: the id of a run, or another name for a file. Runs a task while this process holds the lock of the run; `busy` when another one holds it, or can hold it. */
 export const createRunLock = (folder: string, disk: LockDisk, self: LockSelf = THIS_PROCESS) => {
   const holder: Holder = { pid: self.pid, host: self.host, session: self.session };
   const runs = (other: Holder): boolean => (other.pid === self.pid ? other.session === self.session : self.isAlive(other.pid));
@@ -70,7 +69,7 @@ export const createRunLock = (folder: string, disk: LockDisk, self: LockSelf = T
     return read.ok && isHolder(read.value) && read.value.host === self.host && !runs(read.value);
   };
 
-  const take = async (runId: RunId): Promise<Result<string, RunLockError>> => {
+  const take = async (runId: string): Promise<Result<string, RunLockError>> => {
     const listed = await disk.list(folder);
     if (!listed.ok) return err({ type: 'io_failed', message: messageOf(listed.error) });
     const pathOf = (number: number): string => join(folder, `${runId}.${number}.lock`);
@@ -82,7 +81,7 @@ export const createRunLock = (folder: string, disk: LockDisk, self: LockSelf = T
     return err(created.error.type === 'already_exists' ? { type: 'busy', file: path } : { type: 'io_failed', message: messageOf(created.error) });
   };
 
-  return async <T>(runId: RunId, task: () => Promise<T>): Promise<Result<T, RunLockError>> => {
+  return async <T>(runId: string, task: () => Promise<T>): Promise<Result<T, RunLockError>> => {
     const path = await take(runId);
     if (!path.ok) return path;
     try {
