@@ -21,32 +21,37 @@ import { taskPath } from './todo-reader.ts';
 
 const NO_NOTE: WorkProgress = { ...NO_PROGRESS, complete: true, end: async () => undefined };
 
-const noteSchema = z.object({ toListId: graphIdSchema, stamp: z.string() });
+// `stamp` and `title` are those of the task when its copy was made.
+const noteSchema = z.object({ toListId: graphIdSchema, stamp: z.string(), title: z.string() });
 
-const soughtOf = (task: TodoTask, listId: GraphId): SoughtCopy => ({
+const soughtOf = (task: TodoTask, listId: GraphId, copied: Pick<TodoTask, 'title' | 'stamp'>): SoughtCopy => ({
   listId,
-  title: task.title,
-  since: task.stamp,
+  title: copied.title,
+  since: copied.stamp,
   work: 'move of this task',
   code: 'todo_move_not_finished',
   found: (copyId) =>
     `An earlier move of this task did not finish, and its copy can be there already (task ${copyId} in list ${listId}). This command changed nothing. The task is still there as task ${task.id} in list ${task.listId}. Look at the two tasks in To Do. If the copy is not complete, delete it and run this command again. If it is complete, delete the other one: then the task is moved. If it is another task, move the task by hand.`,
 });
 
-// The copy that an earlier move of the task made. A copy for another list, or from before a change of the task, does not end this move.
+// The copy that an earlier move of the task made. The task can be changed since: the copy has the title of before, and is older than the change. A copy for another list, or from before a change of the task, does not end this move.
 const earlierMove = async (graph: WriteGraph, task: TodoTask, toListId: GraphId, progress: WorkProgress): Promise<Result<TodoTask | undefined, GraphError>> => {
   const note = noteSchema.safeParse(progress.kept?.data);
   const listId = note.success ? note.data.toListId : toListId;
   const isSame = note.success && listId === toListId && note.data.stamp === task.stamp;
   const { kept } = progress;
-  return earlierCopy(graph, soughtOf(task, listId), kept === undefined || isSame ? progress : { ...progress, kept: { ...kept, data: { ...kept.data, full: false } } });
+  return earlierCopy(
+    graph,
+    soughtOf(task, listId, note.success ? note.data : task),
+    kept === undefined || isSame ? progress : { ...progress, kept: { ...kept, data: { ...kept.data, full: false } } }
+  );
 };
 
 const newCopy = async (graph: WriteGraph, task: TodoTask, toListId: GraphId, progress: WorkProgress): Promise<Result<TodoTask, GraphError>> => {
   const copy = await readCopy(graph, task);
   if (!copy.ok) return copy;
-  const keep: WorkProgress['keep'] = async (data) => progress.keep({ ...data, toListId, stamp: task.stamp });
-  return makeKept({ ...progress, keep }, soughtOf(task, toListId), async (watch) => createFromCopy(graph, toListId, copy.value, watch));
+  const keep: WorkProgress['keep'] = async (data) => progress.keep({ ...data, toListId, stamp: task.stamp, title: task.title });
+  return makeKept({ ...progress, keep }, soughtOf(task, toListId, task), async (watch) => createFromCopy(graph, toListId, copy.value, watch));
 };
 
 // What the answer says of the copy when the original is there, or can be there.

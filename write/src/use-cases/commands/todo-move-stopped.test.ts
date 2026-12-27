@@ -126,6 +126,23 @@ describe('a move that was killed, and is run again', () => {
     expect(ends).toEqual(new Set(['0 1 0', '1 1 0']));
   });
 
+  it('makes no second copy when the task was changed after the first run was killed, whatever step it was killed at', async () => {
+    const whole = killedAt(await world(), -1, 'before');
+    await move(whole.graph, whole.journal);
+    for (const change of [{ importance: 'high' }, { title: 'Send the new report' }]) {
+      for (let at = 0; at < whole.count(); at += 1) {
+        for (const when of ['before', 'after'] as const) {
+          const one = await world();
+          const first = killedAt(one, at, when);
+          await move(first.graph, first.journal).catch(() => undefined);
+          one.todo.edit('task-a', change);
+          for (const minutes of [1, 30, 31]) await move(one.todo.graph, one.journal, minutes);
+          expect([change, at, when, ['0 1 0', '1 1 0'].includes(counts(one.todo).join(' '))]).toEqual([change, at, when, true]);
+        }
+      }
+    }
+  });
+
   it('ends the work when the copy is complete, with a run that the undo reverses', async () => {
     const one = await killedAtDelete();
     const calls = one.todo.calls.length;
