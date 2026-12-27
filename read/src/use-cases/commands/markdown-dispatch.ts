@@ -1,6 +1,7 @@
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, map, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
+import { utf8Bytes } from '../../domain/utf8-bytes.ts';
 import { docToMarkdown } from './doc-to-markdown.ts';
 import { docxToMarkdown, stripInlineImages } from './docx-to-markdown.ts';
 import { emlToMarkdown } from './eml-to-markdown.ts';
@@ -133,12 +134,13 @@ const legacyToMarkdown = async (
 
 const bytesToMarkdown = async (
   converters: Converters,
-  bytes: Uint8Array,
+  fileBytes: Uint8Array,
   filename: string,
   opts: BytesToMarkdownOptions,
   hints: ConversionHints
 ): Promise<Result<unknown, GraphError>> => {
   const ext = extensionOf(filename);
+  const bytes = utf8Bytes(fileBytes, ext);
   if (opts.sheet !== undefined && !XLSX_FAMILY.has(ext) && ext !== 'xls') return refuseSheet(`this file is a .${ext}`);
   const document = (await documentToMarkdown(converters, ext, bytes, opts, hints)) ?? (await legacyToMarkdown(converters, ext, bytes, opts, hints));
   if (document !== undefined) return document;
