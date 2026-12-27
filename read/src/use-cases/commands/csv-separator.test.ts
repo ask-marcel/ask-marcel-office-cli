@@ -56,6 +56,11 @@ describe('a CSV file', () => {
     ['numbers of too many commas', '1,2,3;4\n5,6,7;8\n', '| 1 | 2 | 3;4 |'],
     ['a text below names of two columns', 'name;place\nKim;Main Road, North\n', '| name;place |  |'],
     ['a row of another width below names of three columns', 'a;b;c\n1;x, y;2\n3;z\n', '| a;b;c |  |'],
+    ['a word beside a number', 'a;b\n1,5;Oslo 2,5\n', '| a;b |  |  |'],
+    ['a comma with no digit before it', 'a;b\n-,5;2\n', '| a;b |  |'],
+    ['a comma with no digit behind it', 'a;b\n5,;2\n', '| a;b |  |'],
+    ['a group of two digits between commas', 'a;b\n1,23,456;2\n', '| a;b |  |  |'],
+    ['a group of four digits between commas', 'a;b\n1,2345,678;2\n', '| a;b |  |  |'],
     ['a comma in one of three names', 'a;b, c;d\n1;2;3\n', '| a;b |  c;d |'],
   ])('with commas and %s is read at its commas', async (_name, csv, first) => {
     expect((await tableOf(csv))[0]).toBe(first);
@@ -64,6 +69,13 @@ describe('a CSV file', () => {
   it.each([
     ['sentences', 'first; second\nthird; fourth\n', '| first; second |'],
     ['a list with a semicolon in the texts below its name', 'colours\nred;blue\ngreen;grey\n', '| colours |'],
+    ['texts in quotes', '"red;blue"\n"green;grey"\n', '| red;blue |'],
+    ['an HTML sign', 'Tom &amp;Kim\nA &amp;B\n', '| Tom &amp;Kim |'],
+    ['a number sign of HTML', 'Tom &#38;Kim\nA &#38;B\n', '| Tom &#38;Kim |'],
+    ['a name in quotes', '"colours"\nred;blue\ngreen;grey\n', '| colours |'],
+    ['an HTML sign for a name', '&amp;\nred;blue\ngreen;grey\n', '| &amp; |'],
+    ['a name below two other rows', 'Shop\n\ncolours\nred;blue\ngreen;grey\n', '| Shop |'],
+    ['a semicolon in rows of two widths', 'a;b\n1;2;3\n', '| a;b |'],
     ['a semicolon in some rows', 'red;blue\ngreen\ngrey\nred;grey\nblue;grey\nred;blue\n', '| red;blue |'],
     ['a semicolon in rows of many widths', 'a;b\n1;2;3\n4;5;6;7\n', '| a;b |'],
   ])('of one column with %s stays one column', async (_name, csv, first) => {
@@ -72,6 +84,11 @@ describe('a CSV file', () => {
 
   it.each([
     ['an empty row below a title', 'Sales\n\na;b\n1;2\n', '| a | b |'],
+    ['empty rows in it', 'a;b\n\n1;2\n\n3;4\n', '| a | b |'],
+    ['a comma in a quoted text', 'a;b\n"x, y";2\n', '| x, y | 2 |'],
+    ['a last text whose quote does not close', 'a;b\n1;2\n"x, y', '| a | b |'],
+    ['a space behind half of them', 'a; b\n1;2\n', '| 1 | 2 |'],
+    ['a note under a table of three columns with a comma in a text', 'a;b;c\n1;Main Road, North;2\n3;4;5\nEnd\n', '| 1 | Main Road, North | 2 |'],
     ['a note under the table', 'a;b\n1;2\n3;4\nEnd\n', '| a | b |'],
     ['numbers with commas of all kinds', 'a;b;c;d\n1.234,50;-3,5;12,5 %;1,234,567\n', '| 1.234,50 | -3,5 | 12,5 % | 1,234,567 |'],
     ['a text with a comma in a table of three columns', 'a;b;c\n1;Main Road, North;2\n', '| 1 | Main Road, North | 2 |'],
@@ -80,6 +97,12 @@ describe('a CSV file', () => {
     ['more tabs than semicolons', 'a\tb;c\n1\t2\n3\t4;5\n', '| a | b;c |'],
   ])('with semicolons or tabs and %s is a table', async (_name, csv, row) => {
     expect(await tableOf(csv)).toContain(row);
+  });
+
+  it('is judged by its first 65 536 letters', async () => {
+    const after = 'x,y\nx,y\nx,y\n';
+    expect((await tableOf(`a;b\n1;${'z'.repeat(65_536)}\n${after}`))[0]).toBe('| a | b |');
+    expect((await tableOf(`a;b\n1;z\n${after}`))[0]).toBe('| a;b |  |');
   });
 
   it('is judged by its first 50 rows', async () => {
