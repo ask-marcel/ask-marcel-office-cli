@@ -27,6 +27,8 @@ import type { GraphReads, ItemIds } from './write-plan.ts';
 export type UndoProgress = {
   /** Each undo of this change kept its progress; false for a run of version 3.2.0 or older, whose undo can have left a copy with no word in the journal. */
   readonly complete: boolean;
+  /** When the run started, by the clock of its computer. Not there for a caller that has no run. */
+  readonly ranAt?: string;
   readonly kept?: { readonly at: string; readonly data: Readonly<Record<string, unknown>> };
   readonly keep: (data: Readonly<Record<string, unknown>>) => Promise<Result<void, JournalIoError>>;
   readonly now: () => Date;
@@ -126,6 +128,7 @@ const undoChanges = async (deps: UndoDeps, run: LoadedRun, apply: boolean): Prom
   let record = run.record;
   const progressOf = (change: Change, index: number): UndoProgress => ({
     complete: change.undo.keepsProgress === true,
+    ranAt: run.record.startedAt,
     ...(change.undoProgress === undefined ? {} : { kept: change.undoProgress }),
     keep: async (data) => {
       const undoProgress = { at: deps.now().toISOString(), data };
