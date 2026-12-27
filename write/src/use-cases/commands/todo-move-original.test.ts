@@ -38,6 +38,20 @@ describe('the delete of the original of a moved task, when its answer is an erro
     }
   });
 
+  it('keeps both tasks and names them after a server error (500), but deletes the copy after a clear refusal (403)', async () => {
+    const left = async (status: number): Promise<{ readonly message: string; readonly lists: unknown[] }> => {
+      const todo = createSeededTodoStore();
+      const run = await move({ ...todo.graph, delete: async (path) => (path.endsWith('/task-a') ? err({ type: 'api_error', status, message: 'x' }) : todo.graph.delete(path)) });
+      return { message: (run['error'] as { message: string }).message, lists: [...todo.tasks.values()].map((task) => task['listId']) };
+    };
+    const after500 = await left(500);
+    expect(after500.message).toContain('Microsoft can still delete the original (task task-a in list list-a), so the CLI keeps the copy (task task-1 in list list-b).');
+    expect(after500.lists).toEqual(['list-a', 'list-b']);
+    const after403 = await left(403);
+    expect(after403.message).toEndWith('The CLI deleted the copy again, so the task stays in its list.');
+    expect(after403.lists).toEqual(['list-a']);
+  });
+
   it('keeps both tasks, and says so, when it cannot read if the original is there', async () => {
     const todo = createSeededTodoStore();
     let deleted = false;

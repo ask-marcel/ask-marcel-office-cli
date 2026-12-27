@@ -339,9 +339,9 @@ ask-marcel-office-write apply-todo-ops --file ./ops.json --dry-run
   list (its fields, steps, linked resources and attachments), and deletes the
   original only after the full copy is made. If a part of the copy fails, the
   command deletes the copy and the original stays (`todo_copy_failed`). If the
-  delete of the original fails, it deletes the copy too (`todo_move_failed`).
-  When Microsoft gives no answer to that delete, it keeps both tasks and names
-  them: the delete can still happen a moment later. Run the same command again to
+  delete of the original is refused, it deletes the copy too (`todo_move_failed`).
+  When Microsoft gives no answer to that delete, or a server error (5xx), it keeps
+  both tasks and names them: the delete can still happen a moment later. Run the same command again to
   end a move that was stopped or that kept both tasks: it makes no second copy.
   If it cannot be sure (`todo_move_not_finished`), it changes nothing and names
   the two tasks to look at.

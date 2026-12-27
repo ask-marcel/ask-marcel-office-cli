@@ -16,7 +16,7 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   The next one now ends the work, or changes nothing and names the two tasks to look at.
 - The undo of a deleted task had the same fault, and has the same repair.
 - A move, and its undo, no longer lose the task when the answer to the delete of the
-  original is lost or late: both tasks stay, and the message names them.
+  original is lost, late or a server error: both tasks stay, and the message names them.
 - Two undos of the same run cannot work at the same time: the second one says so
   (`undo_running`) and changes nothing. The lock of a killed undo holds nobody back.
 - After an undo of 1.2.0 that was stopped, this version makes no second copy: it names the
