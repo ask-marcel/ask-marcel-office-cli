@@ -115,4 +115,13 @@ describe('the record of a run', () => {
     await undo(counted, FIRST, async () => ok(undefined));
     expect(saves).toHaveLength(1);
   });
+
+  it('comes with the start of the run, for a change that kept no date of its own', async () => {
+    const seen: unknown[] = [];
+    await undo(seeded(), FIRST, async (_graph, _data, progress) => {
+      seen.push(progress?.ranAt);
+      return ok(undefined);
+    });
+    expect(seen).toEqual(['2026-11-18T09:05:07.250Z', '2026-11-18T09:05:07.250Z']);
+  });
 });
