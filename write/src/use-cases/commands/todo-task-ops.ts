@@ -10,7 +10,8 @@ import type { OpOutcome, TodoOp } from './todo-batch.ts';
 import { outcomeOf } from './todo-batch.ts';
 import { sameTask, taskBefore } from './todo-command.ts';
 import type { TaskChildren } from './todo-copy.ts';
-import { moveTask, readCopy } from './todo-copy.ts';
+import { readCopy } from './todo-copy.ts';
+import { moveTask } from './todo-move.ts';
 import type { TodoList, TodoTask } from './todo-reader.ts';
 import { readZoneDates, taskPath, unreadable } from './todo-reader.ts';
 import { addStepWrite } from './todo-step-ops.ts';
@@ -107,8 +108,8 @@ export const moveTaskOp = (list: TodoList, task: TodoTask, to: TodoList, childre
   return {
     change,
     recheck: async (reads) => sameTask(reads, task),
-    write: async (graph): Promise<OpOutcome> => {
-      const moved = await moveTask(graph, task, to.id);
+    write: async (graph, notes): Promise<OpOutcome> => {
+      const moved = await moveTask(graph, task, to.id, notes);
       if (!moved.ok) return outcomeOf(moved);
       const { id, stamp } = moved.value;
       return outcomeOf(

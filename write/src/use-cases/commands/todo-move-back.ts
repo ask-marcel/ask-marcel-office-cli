@@ -25,7 +25,8 @@ const soughtOf = (task: TodoTask, data: MoveBack): SoughtCopy => ({
   listId: data.backTo,
   title: task.title,
   since: data.stamp,
-  change: 'move',
+  work: 'undo of this move',
+  code: 'todo_undo_not_finished',
   found: (copyId, known) => {
     const what = known
       ? `An earlier undo of this move did not finish, and its copy can be there already (task ${copyId} in list ${data.backTo}). This undo makes no second copy.`
@@ -36,7 +37,7 @@ const soughtOf = (task: TodoTask, data: MoveBack): SoughtCopy => ({
 
 const copyBack = async (graph: WriteGraph, task: TodoTask, backTo: GraphId, progress: UndoProgress): Promise<Result<TodoTask, GraphError>> => {
   const copy = await readCopy(graph, task);
-  return copy.ok ? makeKept(progress, async (watch) => createFromCopy(graph, backTo, copy.value, watch)) : copy;
+  return copy.ok ? makeKept(progress, { work: 'undo of this move', code: 'todo_undo_not_finished' }, async (watch) => createFromCopy(graph, backTo, copy.value, watch)) : copy;
 };
 
 // The copy stays when the delete fails: the journal says that it is full, so the next undo does the delete only.
@@ -44,6 +45,7 @@ const endMove = async (graph: WriteGraph, task: TodoTask, copy: TodoTask): Promi
   const deleted = await deleteOriginal(graph, task);
   if (deleted.state === 'gone') return ok(copy);
   return stopped(
+    'todo_undo_not_finished',
     `The task is back in its list (task ${copy.id} in list ${copy.listId}), but the delete of the moved task (task ${task.id} in list ${task.listId}) failed: ${deleted.error.message} Both stay for now. Run this undo again in some minutes: it deletes the moved task if it is still there.`
   );
 };

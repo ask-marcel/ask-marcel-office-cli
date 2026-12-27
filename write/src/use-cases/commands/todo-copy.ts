@@ -188,33 +188,3 @@ export const deleteOriginal = async (graph: WriteGraph, task: TodoTask): Promise
   if (!read.ok && isNotThere(read.error)) return { state: 'gone' };
   return { state: read.ok && !canStillHappen(deleted.error) ? 'there' : 'unknown', error: deleted.error };
 };
-
-// What the answer says of the copy when the original is there, or can be there.
-const copyAfter = async (graph: WriteGraph, task: TodoTask, copy: TodoTask, state: 'there' | 'unknown'): Promise<string> => {
-  const where = `(task ${copy.id} in list ${copy.listId})`;
-  if (state === 'unknown')
-    return `Microsoft can still delete the original (task ${task.id} in list ${task.listId}), so the CLI keeps the copy ${where}. Look in both lists in some minutes. If the task is in both, delete one in To Do.`;
-  const removed = await graph.delete(taskPath(copy.listId, copy.id));
-  if (removed.ok) return 'The CLI deleted the copy again, so the task stays in its list.';
-  return `The CLI could not delete the copy ${where}: the task is now in both lists. Delete one in To Do.`;
-};
-
-/**
- * Moves the task to the list `toListId`: a full copy there, then the delete of
- * the original. If the copy fails, or Microsoft refuses the delete of the
- * original, the copy is deleted again and the original stays: the answer is
- * the error.
- */
-export const moveTask = async (graph: WriteGraph, task: TodoTask, toListId: GraphId): Promise<Result<TodoTask, GraphError>> => {
-  const copy = await readCopy(graph, task);
-  if (!copy.ok) return copy;
-  const created = await createFromCopy(graph, toListId, copy.value);
-  if (!created.ok) return created;
-  const deleted = await deleteOriginal(graph, task);
-  if (deleted.state === 'gone') return created;
-  return err({
-    type: 'validation_error',
-    code: 'todo_move_failed',
-    message: `The copy of the task is made, but the delete of the original failed: ${deleted.error.message} ${await copyAfter(graph, task, created.value, deleted.state)}`,
-  });
-};

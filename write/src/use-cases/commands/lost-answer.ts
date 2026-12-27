@@ -92,7 +92,7 @@ export const withLookFirst = (name: string, command: WriteCommand): WriteCommand
       : {
           plan: async (reads, params, files) => {
             const planned = await plan(reads, params, files);
-            return planned.ok ? ok({ ...planned.value, apply: async (graph) => planned.value.apply(lookingGraph(graph, look)) }) : planned;
+            return planned.ok ? ok({ ...planned.value, apply: async (graph, notes) => planned.value.apply(lookingGraph(graph, look), notes) }) : planned;
           },
         }),
   };

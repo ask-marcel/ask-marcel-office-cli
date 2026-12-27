@@ -28,7 +28,9 @@ export type SoughtCopy = {
   readonly listId: GraphId;
   readonly title: string;
   readonly since: string | undefined;
-  readonly change: 'move' | 'delete';
+  /** The words for the work that makes the copy, and the code of its refusal. */
+  readonly work: 'undo of this move' | 'undo of this delete' | 'move of this task';
+  readonly code: 'todo_undo_not_finished' | 'todo_move_not_finished';
   /** The words for a copy of an earlier undo that is not known to be complete; not `known` when it is not sure that there was an earlier undo. */
   readonly found: (copyId: string, known: boolean) => string;
 };
@@ -46,8 +48,8 @@ const tasksSchema = z.object({
   '@odata.nextLink': z.string().optional(),
 });
 
-/** The refusal of an undo that cannot end the work of an earlier one. */
-export const stopped = (message: string): Result<never, GraphError> => err({ type: 'validation_error', code: 'todo_undo_not_finished', message });
+/** The refusal of a work that cannot end the work of an earlier one. */
+export const stopped = (code: SoughtCopy['code'], message: string): Result<never, GraphError> => err({ type: 'validation_error', code, message });
 
 // A task with no date is not known to be older. The dates are both of Graph, so the clock of this computer does not count.
 const isBefore = (made: string | undefined, since: string | undefined): boolean => made !== undefined && since !== undefined && Date.parse(made) < Date.parse(since);
@@ -69,16 +71,17 @@ const findTwin = async (graph: WriteGraph, sought: SoughtCopy): Promise<Result<s
   return ok(undefined);
 };
 
-const wait = (change: SoughtCopy['change']): Result<never, GraphError> =>
+const wait = ({ work, code }: SoughtCopy): Result<never, GraphError> =>
   stopped(
-    `An earlier undo of this ${change} started less than ${AT_WORK_MINUTES} minutes ago, and Microsoft can still be at work on it. Nothing changed now. Wait ${AT_WORK_MINUTES} minutes, then run this undo again.`
+    code,
+    `An earlier ${work} started less than ${AT_WORK_MINUTES} minutes ago, and Microsoft can still be at work on it. Nothing changed now. Wait ${AT_WORK_MINUTES} minutes, then run ${work.startsWith('undo') ? 'this undo' : 'this command'} again.`
   );
 
 const afterCopy = async (graph: WriteGraph, sought: SoughtCopy, copyId: GraphId, kept: Kept): Promise<Result<TodoTask | undefined, GraphError>> => {
   const copy = await readTask(graph, sought.listId, copyId);
   if (!copy.ok) return isNotThere(copy.error) ? ok(undefined) : copy;
   if (kept.full === true) return copy;
-  return kept.recent ? wait(sought.change) : stopped(sought.found(copyId, true));
+  return kept.recent ? wait(sought) : stopped(sought.code, sought.found(copyId, true));
 };
 
 // `recent`: Microsoft can still be at work on a request of the earlier undo.
@@ -100,18 +103,22 @@ export const earlierCopy = async (graph: WriteGraph, sought: SoughtCopy, progres
   const kept = keptOf(progress);
   if (!kept.ok) return kept;
   if (kept.value?.copyId !== undefined) return afterCopy(graph, sought, kept.value.copyId, kept.value);
-  if (kept.value?.recent === true) return wait(sought.change);
+  if (kept.value?.recent === true) return wait(sought);
   if (kept.value === undefined && progress.complete) return ok(undefined);
   // It is not known if an earlier undo made the copy.
   const twin = await findTwin(graph, sought);
   if (!twin.ok) return twin;
-  return twin.value === undefined ? ok(undefined) : stopped(sought.found(twin.value, kept.value !== undefined));
+  return twin.value === undefined ? ok(undefined) : stopped(sought.code, sought.found(twin.value, kept.value !== undefined));
 };
 
 /** Makes the copy with `make`, and keeps in the run journal how far it is. */
-export const makeKept = async (progress: UndoProgress, make: (watch: CopyWatch) => Promise<Result<TodoTask, GraphError>>): Promise<Result<TodoTask, GraphError>> => {
+export const makeKept = async (
+  progress: UndoProgress,
+  { work, code }: Pick<SoughtCopy, 'work' | 'code'>,
+  make: (watch: CopyWatch) => Promise<Result<TodoTask, GraphError>>
+): Promise<Result<TodoTask, GraphError>> => {
   const asked = await progress.keep({});
-  if (!asked.ok) return stopped(`The run journal could not be written, so this undo did not start: ${asked.error.message}`);
+  if (!asked.ok) return stopped(code, `The run journal could not be written, so ${work.startsWith('undo') ? 'this undo' : 'this command'} did not start: ${asked.error.message}`);
   let made = false;
   const copy = await make(async (copyId, full) => {
     made = true;
