@@ -143,7 +143,7 @@ export const deleteDraftOp = (draft: CalendarDraft): TodoOp => {
     recheck: async (reads) => sameDraft(reads, draft),
     write: async (graph) => {
       const deleted = await graph.delete(change.target);
-      return outcomeOf(deleted.ok ? ok({ ...change, after: {}, undo: { kind: 'recreate-calendar-draft', data: { copy: copyOf(draft) } } }) : deleted);
+      return outcomeOf(deleted.ok ? ok({ ...change, after: {}, undo: { kind: 'recreate-calendar-draft', data: { copy: copyOf(draft) }, keepsProgress: true } }) : deleted);
     },
   };
 };

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
-import type { UndoCheck, UndoHandlers } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
+import type { UndoCheck, UndoHandlers, UndoProgress } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
 import type { GraphReads } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import { graphIdSchema } from '../../domain/graph-id.ts';
@@ -10,9 +10,11 @@ import type { GraphId } from '../../domain/graph-id.ts';
 import { hintBetween } from '../../domain/planner-fields.ts';
 import { snapshotOf, withNewKeys } from '../../domain/planner-snapshot.ts';
 import type { PlannerItem, PlannerResource } from './planner-reader.ts';
-import { countBucketTasks, idField, readBuckets, readPlannerItem } from './planner-reader.ts';
+import { countBucketTasks, idField, plannerPath, readBuckets, readPlannerItem } from './planner-reader.ts';
 import { deletePlanner, patchPlanner } from './planner-patch.ts';
 import { canonical, createTodoUndoHandler, notThere } from './todo-undo-handler.ts';
+import type { LostThing } from './undo-make-again.ts';
+import { madeOf, makeAgain, RENAME } from './undo-make-again.ts';
 
 /*
  * The undo of the Planner changes. A check reads the item and compares the
@@ -81,13 +83,24 @@ const applyCreated = async (graph: WriteGraph, data: z.infer<typeof createdSchem
 
 const bucketSchema = z.object({ planId: graphIdSchema, name: z.string().min(1), place: neighboursSchema });
 
-const applyBucket = async (graph: WriteGraph, data: z.infer<typeof bucketSchema>): Promise<Result<unknown, GraphError>> => {
+const lostBucket = (graph: WriteGraph, { planId, name }: z.infer<typeof bucketSchema>, orderHint: string): LostThing => ({
+  noun: 'bucket',
+  place: `plan ${planId}`,
+  ifOther: RENAME,
+  pathOf: (id) => plannerPath('bucket', id),
+  listed: { path: `${plannerPath('plan', planId)}/buckets`, items: 'buckets', of: 'a Planner plan', same: (bucket) => bucket['name'] === name },
+  make: async () => {
+    const created = await graph.post('/planner/buckets', { name, planId, orderHint });
+    return created.ok ? ok(madeOf(valuesSchema.catch({}).parse(created.value)['id'])) : created;
+  },
+});
+
+const applyBucket = async (graph: WriteGraph, data: z.infer<typeof bucketSchema>, progress: UndoProgress | undefined): Promise<Result<unknown, GraphError>> => {
   const hint = await hintOfPlace(graph, data.planId, data.place);
   if (!hint.ok) return hint;
-  const created = await graph.post('/planner/buckets', { name: data.name, planId: data.planId, orderHint: hint.value });
-  if (!created.ok) return created;
-  const id = idField(valuesSchema.catch({}).parse(created.value), 'id');
-  return id === undefined ? ok({}) : ok({ now: { bucketId: id } });
+  const made = await makeAgain(graph, lostBucket(graph, data, hint.value), progress);
+  if (!made.ok) return made;
+  return ok(made.value.id === undefined ? {} : { now: { bucketId: made.value.id } });
 };
 
 /** The handler of each kind of undo of the Planner changes, the task copies and the files aside. */

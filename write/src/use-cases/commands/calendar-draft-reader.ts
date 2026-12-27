@@ -42,6 +42,11 @@ const SELECT =
 
 const MARK_FILTER = encodeURI(`singleValueExtendedProperties($filter=id eq '${DRAFT_MARK.id}')`);
 
+const MARKED = encodeURI(`singleValueExtendedProperties/Any(ep: ep/id eq '${DRAFT_MARK.id}' and ep/value eq '${DRAFT_MARK.value}')`);
+
+/** The path of the list of the events with the mark, a series as one event. */
+export const MARKED_EVENTS = `/me/events?$filter=${MARKED}&$select=id,subject,createdDateTime&$top=100`;
+
 const eventSchema = z
   .object({
     subject: z.string(),

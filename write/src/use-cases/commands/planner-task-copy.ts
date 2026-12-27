@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
-import type { UndoHandlers } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
+import type { UndoHandlers, UndoProgress } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import { checklistValue } from '../../domain/planner-checklist.ts';
 import type { ChecklistItem } from '../../domain/planner-checklist.ts';
@@ -12,11 +12,13 @@ import { ASSIGNMENT, byHint, hintBetween, labelsOn } from '../../domain/planner-
 import { isWebUrl, urlOfReferenceKey } from '../../domain/planner-reference.ts';
 import { checklistItemOf, recordOf, referenceOf, referenceValue } from '../../domain/planner-snapshot.ts';
 import type { PlannerItem } from './planner-reader.ts';
-import { readPlannerItem } from './planner-reader.ts';
+import { plannerPath, readPlannerItem } from './planner-reader.ts';
 import { readMe } from './planner-people.ts';
 import { patchPlanner } from './planner-patch.ts';
 import { unreadable } from './todo-reader.ts';
 import { createTodoUndoHandler, notThere } from './todo-undo-handler.ts';
+import type { LostThing } from './undo-make-again.ts';
+import { madeOf, makeAgain, RENAME } from './undo-make-again.ts';
 
 /*
  * The copy of a deleted Planner task, which the run journal keeps, and the
@@ -130,11 +132,11 @@ const readNewDetails = async (graph: WriteGraph, id: GraphId): Promise<Result<Pl
   return read;
 };
 
-const writeDetails = async (graph: WriteGraph, id: GraphId, details: Copy['details']): Promise<Record<string, string>> => {
-  if (!hasDetails(details)) return {};
+const writeDetails = async (graph: WriteGraph, id: GraphId, details: Copy['details']): Promise<Record<string, string> | undefined> => {
+  if (!hasDetails(details)) return undefined;
   const read = await readNewDetails(graph, id);
   const written = read.ok ? await patchPlanner(graph, 'details', id, detailsBody(details), read.value.etag) : read;
-  return written.ok ? {} : { details: `not written: ${written.error.message}` };
+  return written.ok ? undefined : { details: `not written: ${written.error.message}` };
 };
 
 const assignmentsOf = (copy: Copy, meId: string): Record<string, unknown> => ({
@@ -142,14 +144,28 @@ const assignmentsOf = (copy: Copy, meId: string): Record<string, unknown> => ({
   ...(copy.notifyOthers ? Object.fromEntries(copy.others.map((id) => [id, ASSIGNMENT])) : {}),
 });
 
-const recreate = async (graph: WriteGraph, copy: Copy): Promise<Result<unknown, GraphError>> => {
+const lostTask = (graph: WriteGraph, copy: Copy, meId: string): LostThing => ({
+  noun: 'task',
+  place: `plan ${copy.task.planId}`,
+  ifOther: RENAME,
+  pathOf: (id) => plannerPath('task', id),
+  listed: { path: `${plannerPath('plan', copy.task.planId)}/tasks`, items: 'tasks', of: 'a Planner plan', same: (task) => task['title'] === copy.task.title },
+  make: async (watch) => {
+    const created = await graph.post('/planner/tasks', { ...copy.task, assignments: assignmentsOf(copy, meId) });
+    if (!created.ok) return created;
+    const { id } = madeOf(recordOf(created.value)['id']);
+    if (id === undefined) return err(unreadable('the Planner task it made again'));
+    await watch(id, false);
+    const more = await writeDetails(graph, id, copy.details);
+    return ok({ id, ...(more === undefined ? {} : { more }) });
+  },
+});
+
+const recreate = async (graph: WriteGraph, copy: Copy, progress: UndoProgress | undefined): Promise<Result<unknown, GraphError>> => {
   const me = await readMe(graph);
   if (!me.ok) return me;
-  const created = await graph.post('/planner/tasks', { ...copy.task, assignments: assignmentsOf(copy, me.value.id) });
-  if (!created.ok) return created;
-  const id = String(recordOf(created.value)['id'] ?? '');
-  if (!isGraphId(id)) return err(unreadable('the Planner task it made again'));
-  return ok({ now: { taskId: id, ...(await writeDetails(graph, id, copy.details)) } });
+  const made = await makeAgain(graph, lostTask(graph, copy, me.value.id), progress);
+  return made.ok ? ok({ now: { taskId: made.value.id, ...made.value.more } }) : made;
 };
 
 /** The handler of the undo of a deleted task. */
