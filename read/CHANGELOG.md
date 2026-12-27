@@ -11,6 +11,9 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - A text file in Windows-1252 or UTF-16 (Excel and Notepad on Windows write them) is now
   read right, also inside a zip, in a saved mail (`.msg`, `.eml`) and in an attached mail.
   An HTML or XML file can name its own character set.
+- This is for the names that end in `.csv`, `.htm`, `.html`, `.ics`, `.json`, `.log`,
+  `.md`, `.sarif`, `.txt`, `.xml`, `.yaml` or `.yml`. Another text file in such a character
+  set, for example `.sql`, `.tsv` or `.ini`, is refused with `unsupported_format` as before.
 
 ## 1.2.0
 
