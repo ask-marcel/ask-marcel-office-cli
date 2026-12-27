@@ -93,7 +93,7 @@ export const removeDraftFileOp = (host: DraftHost, file: DraftFile): TodoOp => {
       if (!deleted.ok) return outcomeOf(deleted);
       const { contentBytes, contentType } = content.data;
       const saved = { name: file.name, contentBytes, ...(typeof contentType === 'string' ? { contentType } : {}) };
-      return outcomeOf(ok({ ...change, after: {}, undo: { kind: host.undoKinds.removed, data: { ...host.ids, file: saved } } }));
+      return outcomeOf(ok({ ...change, after: {}, undo: { kind: host.undoKinds.removed, data: { ...host.ids, file: saved }, keepsProgress: true } }));
     },
   };
 };
