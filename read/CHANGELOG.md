@@ -11,6 +11,10 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - Excel writes `;` between the cells in the countries where the comma is the decimal
   sign. Such a file, and one with tabs, is now a table with its real columns. A first line
   `sep=;` is obeyed and left out of the table.
+- The comma stays the separator when the rows do not prove another one, so a file with
+  commas and a `;` in its texts does not change. One exception that no program can see: a
+  list of one column with a `;` in each row and no name above it looks like a table with
+  two columns, and is now read as one.
 - A file that has more than 50 000 cells only with this separator keeps the form it had.
 
 ## 1.2.0
