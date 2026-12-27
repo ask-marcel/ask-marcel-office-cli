@@ -4,6 +4,13 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: the pictures of a long scanned PDF needed very much memory
+
+- The commands that give the images of a PDF kept the pixels of every page in memory to
+  the end. They now keep those of one page at a time. The images are the same.
+
 ## 1.2.0
 
 ### Added: an answer names the parts that it does not hold
