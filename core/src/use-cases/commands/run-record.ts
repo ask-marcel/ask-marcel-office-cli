@@ -15,7 +15,7 @@ import type { RunRecord } from './record-run.ts';
 const idsSchema = z.record(z.string(), z.string());
 
 const recordSchema = z.object({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   runId: z.string(),
   command: z.string(),
   startedAt: z.string(),
@@ -26,7 +26,7 @@ const recordSchema = z.object({
         target: z.string(),
         before: idsSchema,
         after: idsSchema,
-        undo: z.object({ kind: z.string(), data: z.record(z.string(), z.unknown()) }),
+        undo: z.object({ kind: z.string(), data: z.record(z.string(), z.unknown()), keepsProgress: z.boolean().optional() }),
         undoneAt: z.string().optional(),
         undoProgress: z.object({ at: z.string(), data: z.record(z.string(), z.unknown()) }).optional(),
       })

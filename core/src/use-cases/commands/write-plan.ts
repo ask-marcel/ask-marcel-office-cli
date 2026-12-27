@@ -26,8 +26,10 @@ export type PlannedChange = {
 /**
  * How to reverse one change: the `kind` of an undo handler (undo-run.ts) and
  * the data that handler needs, plain JSON. The journal keeps it as it is.
+ * `keepsProgress` is for an undo of more than one write, which also keeps in
+ * the journal how far it is (undo-run.ts).
  */
-export type UndoStep = { readonly kind: string; readonly data: Readonly<Record<string, unknown>> };
+export type UndoStep = { readonly kind: string; readonly data: Readonly<Record<string, unknown>>; readonly keepsProgress?: boolean };
 
 /** One change a command made: the ids before and after it, and how to reverse it. */
 export type AppliedChange = PlannedChange & { readonly after: ItemIds; readonly undo: UndoStep };

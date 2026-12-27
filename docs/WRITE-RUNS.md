@@ -61,6 +61,9 @@ plan and the undo handlers of its kinds.
    `apply` gets `progress` as its third argument: `keep(data)` puts how far it
    is into the run journal at once, and the next undo of the run gets it in
    `kept`, with its time (`write/src/use-cases/commands/todo-move-back.ts`).
+   Give its undo step `keepsProgress: true`, so that the record gets version 2.
+   Delete nothing when it is not proved that the copy is there and the old item
+   is gone: an error on a delete proves nothing when Microsoft gave no answer.
 8. Write the tests with fakes: the dry-run makes no write, the run gives a run
    id, the undo reverses the change, and the undo passes over an item that
    changed. `write/src/test-helpers/mailbox-fake.ts` and
@@ -291,7 +294,9 @@ effect `delete`, and it is on that tool.
 | File | `<runId>.json`, one for each run, mode 0600, written whole (a temp file, then a rename) |
 | Run id | `YYYYMMDDTHHMMSSZ-<8 hex>`: the UTC second of the run, then 8 random hex digits (`core/src/domain/run-id.ts`) |
 | Time kept | 30 days (`RUN_RETENTION_DAYS`). Each recorded run removes the older runs by their file names |
-| Record | `{ version: 1, runId, command, startedAt, changes: [{ action, target, before, after, undo: { kind, data }, undoneAt?, undoProgress?: { at, data } }] }` |
+| Record | `{ version: 1 or 2, runId, command, startedAt, changes: [{ action, target, before, after, undo: { kind, data, keepsProgress? }, undoneAt?, undoProgress?: { at, data } }] }` |
+| Version 2 | A record with an undo that keeps its progress. CLI 3.2.0 (write 1.2.0) and older refuse it with `run_unreadable`: they do not know the progress. A record of version 1 stays usable here |
+| Lock | `<runId>.<n>.lock`, only while an undo with `--apply` works (`core/src/infra/run-lock-files.ts`). The highest number is the lock. One of a process that no longer runs holds nobody back: the next undo takes the next number |
 
 The journal holds tenant data (ids, subjects, bodies, and the bytes of a
 removed attachment, the copy of a deleted calendar draft or Planner task). No code writes it to a
@@ -305,6 +310,7 @@ log.
 | `invalid_run_id` | The run id does not have the form of a run id |
 | `run_expired` | The run is older than 30 days |
 | `run_not_found` | The journal has no such run |
+| `undo_running` | Another undo of the run is at work, or the holder of the lock cannot be known (another computer, a file that is not readable). The message names the lock file |
 | `run_unreadable` | The record does not have the record shape |
 | `run_already_undone` | Each change of the run is undone |
 | `journal_failed` | The journal could not be read |

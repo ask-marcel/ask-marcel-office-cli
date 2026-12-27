@@ -33,9 +33,12 @@ export type RunChangeState = {
   readonly undoProgress?: { readonly at: string; readonly data: Readonly<Record<string, unknown>> };
 };
 
-/** The record format that the journal keeps (version 1). */
+/**
+ * The record format that the journal keeps. Version 2 is a run with an undo that keeps its progress in the record: a
+ * CLI of version 3.2.0 or older does not know the progress and could make a second copy, but it refuses a version 2.
+ */
 export type RunRecord = {
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly runId: string;
   readonly command: string;
   readonly startedAt: string;
@@ -70,7 +73,8 @@ export const recordRun = async (recorder: RunRecorder, command: string, planned:
   const { value, changes } = applied.value;
   if (changes.length === 0) return ok({ ...asObject(value), changes: [] });
   const runId = newRunId(startedAt, recorder.randomSuffix());
-  const record: RunRecord = { version: 1, runId, command, startedAt: startedAt.toISOString(), changes };
+  const version = changes.some((change) => change.undo.keepsProgress === true) ? 2 : 1;
+  const record: RunRecord = { version, runId, command, startedAt: startedAt.toISOString(), changes };
   const saved = await recorder.journal.save(runId, record);
   await recorder.journal.removeOlderThan(retentionCutoff(startedAt));
   if (saved.ok) return ok({ ...asObject(value), runId, changes: shown(changes) });
