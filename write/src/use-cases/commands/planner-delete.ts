@@ -31,7 +31,7 @@ export type BucketPlace = { readonly after?: GraphId; readonly before?: GraphId 
 /** The op that deletes the empty bucket. `place` names the buckets next to it, so the undo makes it again there. */
 export const deleteBucketOp = (bucket: PlannerItem, planId: GraphId, name: string, place: BucketPlace, before: ItemIds): TodoOp => {
   const change: PlannedChange = { action: 'delete-planner-bucket', target: plannerPath('bucket', bucket.id), before };
-  const undo: UndoStep = { kind: 'recreate-planner-bucket', data: { planId, name, place } };
+  const undo: UndoStep = { kind: 'recreate-planner-bucket', data: { planId, name, place }, keepsProgress: true };
   return {
     change,
     recheck: async (reads) => sameEmptyBucket(reads, bucket),
@@ -53,7 +53,7 @@ export const deleteTaskOp = (task: PlannerItem, details: PlannerItem, copy: Read
     },
     write: async (graph) => {
       const deleted = await deletePlanner(graph, 'task', task.id, task.etag);
-      return outcomeOf(deleted.ok ? ok({ ...change, after: {}, undo: { kind: 'recreate-planner-task', data: copy } }) : deleted);
+      return outcomeOf(deleted.ok ? ok({ ...change, after: {}, undo: { kind: 'recreate-planner-task', data: copy, keepsProgress: true } }) : deleted);
     },
   };
 };
