@@ -122,16 +122,13 @@ const SAMPLE_LETTERS = 65_536;
 const SAMPLE_ROWS = 50;
 const QUOTED = /"[^"]*(?:"|$)/g;
 const HTML_SIGN = /&#?\w{1,9};/g;
-// `1,50`, `-3,5`, `1.234,50`, `12,5 %` and `1,234,567`: a comma that is a part of a number.
-const isNumberWithComma = (cell: string): boolean => {
-  const parts = cell.split(',');
-  const digitsAround = parts.every((part, index) => (index === 0 || /^\d/.test(part)) && (index === parts.length - 1 || /\d$/.test(part)));
-  return digitsAround && !/\p{L}/u.test(cell) && parts.slice(1, -1).every((part) => /^\d{3}$/.test(part));
-};
+// `1,50`, `-3,5`, `1.234,50`, `12,5 %` and `1,234,567` are numbers: a letter, a comma with no digit beside it, or a group
+// between two commas that has not three digits says that the cell is something else.
+const NO_NUMBER = /\p{L}|(?<!\d),|,(?!\d)|,(?!\d{3},)\d+,/u;
 
 // The first rows, with one letter for each text in quotes and each HTML sign (`&amp;`): they say nothing of the separator.
 const sampleRows = (csv: string): ReadonlyArray<string> => {
-  const text = csv.slice(0, SAMPLE_LETTERS).replaceAll(QUOTED, 'q').replaceAll(HTML_SIGN, 'q').trimEnd();
+  const text = csv.slice(0, SAMPLE_LETTERS).replaceAll(QUOTED, 'q').replaceAll(HTML_SIGN, 'q');
   return text.split(/\r?\n/).slice(0, SAMPLE_ROWS);
 };
 
@@ -146,7 +143,7 @@ const isSentence = (cells: ReadonlyArray<ReadonlyArray<string>>): boolean => {
 // Whether the commas in the rows are of numbers or of texts, so that they are no separators. A table of three columns or
 // more, with the same width in each row and no comma in its names, can have commas in its texts.
 const commasAreText = (cells: ReadonlyArray<ReadonlyArray<string>>, names: ReadonlyArray<string>): boolean => {
-  if (cells.flat().every((cell) => !cell.includes(',') || isNumberWithComma(cell))) return true;
+  if (cells.flat().every((cell) => !cell.includes(',') || !NO_NUMBER.test(cell))) return true;
   return names.length > 2 && !names.some((cell) => cell.includes(',')) && cells.every((row) => row.length === names.length);
 };
 
@@ -160,7 +157,6 @@ const areTitles = (above: ReadonlyArray<string>, names: ReadonlyArray<string>): 
 // How many rows have the same width with this separator; 0 when the rows do not prove that it is the separator.
 const proofOf = (rows: ReadonlyArray<string>, separator: string): number => {
   const first = rows.findIndex((row) => row.includes(separator));
-  if (first === -1) return 0;
   const below = rows.slice(first).filter((row) => row !== '');
   const cells = below.filter((row) => row.includes(separator)).map((row) => row.split(separator));
   const even = mostFrequent(cells.map((row) => row.length));
@@ -175,8 +171,8 @@ const proofOf = (rows: ReadonlyArray<string>, separator: string): number => {
 const separatorOf = (csv: string): string => {
   const rows = sampleRows(csv);
   const proofs = OTHER_SEPARATORS.map((separator) => proofOf(rows, separator));
-  const best = Math.max(...proofs);
-  return best === 0 ? ',' : (OTHER_SEPARATORS[proofs.indexOf(best)] ?? ',');
+  const best = Math.max(1, ...proofs);
+  return OTHER_SEPARATORS.find((_separator, index) => proofs[index] === best) ?? ',';
 };
 
 // `sep=;` as the first line tells Excel the separator. It is no row of the table.
