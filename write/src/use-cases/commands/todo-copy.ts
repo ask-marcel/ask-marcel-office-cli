@@ -154,10 +154,8 @@ const partCopy = async (graph: WriteGraph, listId: GraphId, taskId: GraphId, cau
 /** Hears of the new task of a copy: when it is made (`full` false), and when it has all its items. */
 export type CopyWatch = (copyId: GraphId, full: boolean) => Promise<unknown>;
 
-const NO_WATCH: CopyWatch = async () => undefined;
-
 /** A new task in the list `listId` made from the copy; its id and its stamp. If a part of the copy fails, the new task is deleted again. */
-export const createFromCopy = async (graph: WriteGraph, listId: GraphId, copy: TaskCopy, watch: CopyWatch = NO_WATCH): Promise<Result<TodoTask, GraphError>> => {
+export const createFromCopy = async (graph: WriteGraph, listId: GraphId, copy: TaskCopy, watch: CopyWatch): Promise<Result<TodoTask, GraphError>> => {
   const created = await graph.post(`/me/todo/lists/${listId}/tasks`, copy.fields);
   if (!created.ok) return created;
   const made = createdSchema.safeParse(created.value);
