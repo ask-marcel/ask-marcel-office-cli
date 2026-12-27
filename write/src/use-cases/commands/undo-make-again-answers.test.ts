@@ -110,3 +110,15 @@ describe('the undo of a removed file', () => {
     }
   });
 });
+
+describe('the undo of a deleted Planner bucket', () => {
+  it('names the buckets that it cannot read when it looks for its copy, after a good read for the place', async () => {
+    const world = await WORLDS['bucket in plan plan-1']?.();
+    if (world === undefined) throw new Error('no world');
+    recordOf(world).changes.forEach((change) => delete (change.undo as { keepsProgress?: boolean }).keepsProgress);
+    let reads = 0;
+    const graph: WriteGraph = { ...world.graph, get: async (path, headers) => (path === world.list && ++reads === 2 ? ok({ bogus: true }) : world.graph.get(path, headers)) };
+    expect((await undo(graph, world.journal))?.reason).toBe('Graph gave the buckets of a Planner plan in a shape that this CLI cannot read.');
+    expect([reads, world.there()]).toEqual([2, []]);
+  });
+});
