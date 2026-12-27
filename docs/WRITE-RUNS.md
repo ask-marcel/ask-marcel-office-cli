@@ -60,7 +60,7 @@ plan and the undo handlers of its kinds.
 7. An undo that makes an item and then writes again can be killed in between.
    `apply` gets `progress` as its third argument: `keep(data)` puts how far it
    is into the run journal at once, and the next undo of the run gets it in
-   `kept`, with its time (`write/src/use-cases/commands/todo-move-back.ts`).
+   `kept`, with its time (`write/src/use-cases/commands/todo-earlier-undo.ts`).
    Give its undo step `keepsProgress: true`, so that the record gets version 2.
    Delete nothing when it is not proved that the copy is there and the old item
    is gone: an error on a delete proves nothing when Microsoft gave no answer.
@@ -91,7 +91,7 @@ the item and asks for the item in the answer (`planner-patch.ts`,
 | `delete-created-todo-task` | create a task | `lastModifiedDateTime` | deletes the task |
 | `restore-todo-task-fields` | update, complete | the fields that the run set | writes the fields of before back |
 | `move-todo-task-back` | move a task | `lastModifiedDateTime`, and the list of before is there | copies the task back, then deletes the moved task (new id). It keeps its progress in the journal, so a killed undo leaves no second copy |
-| `recreate-todo-task` | delete a task | the list is there | creates the task again from the copy in the journal (new id) |
+| `recreate-todo-task` | delete a task | the list is there | creates the task again from the copy in the journal (new id). It keeps its progress in the journal, as the undo of a move does |
 | `delete-created-todo-step` | add a step | the text and the check mark | deletes the step |
 | `restore-todo-step` | update a step | the text and the check mark | writes them back |
 | `recreate-todo-step` | delete a step | the task is there | adds the step again, at the end (new id) |
