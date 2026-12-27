@@ -58,8 +58,8 @@ const lastNumber = (names: ReadonlyArray<string>, runId: string): number => {
   return Math.max(0, ...numbers);
 };
 
-/** `runId`: the id of a run, or another name for a file. Runs a task while this process holds the lock of the run; `busy` when another one holds it, or can hold it. */
-export const createRunLock = (folder: string, disk: LockDisk, self: LockSelf = THIS_PROCESS) => {
+/** `runId`: the id of a run, or another name for a file. Runs a task while this process holds the lock of the run; `busy` when another one holds it, or can hold it. `more` goes in the file too: it never says who holds the lock. */
+export const createRunLock = (folder: string, disk: LockDisk, self: LockSelf = THIS_PROCESS, more: () => Readonly<Record<string, string>> = () => ({})) => {
   const holder: Holder = { pid: self.pid, host: self.host, session: self.session };
   const runs = (other: Holder): boolean => (other.pid === self.pid ? other.session === self.session : self.isAlive(other.pid));
 
@@ -76,7 +76,7 @@ export const createRunLock = (folder: string, disk: LockDisk, self: LockSelf = T
     const last = lastNumber(listed.value, runId);
     if (last > 0 && !(await isLeft(pathOf(last)))) return err({ type: 'busy', file: pathOf(last) });
     const path = pathOf(last + 1);
-    const created = await disk.createExclusive(path, JSON.stringify(holder), 0o600);
+    const created = await disk.createExclusive(path, JSON.stringify({ ...holder, ...more() }), 0o600);
     if (created.ok) return ok(path);
     return err(created.error.type === 'already_exists' ? { type: 'busy', file: path } : { type: 'io_failed', message: messageOf(created.error) });
   };

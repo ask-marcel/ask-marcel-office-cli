@@ -16,14 +16,16 @@ import { createRunLock } from './run-lock-files.ts';
 
 export type NoteDisk = LockDisk & Pick<AtomicFileWrites, 'writeTextAtomic'>;
 
-const NOTE_FILE = /^work-[0-9a-f]{32}\.json$/;
+// A note, or a lock that a killed command left.
+const NOTE_FILE = /^work-[0-9a-f]{32}(?:\.json|\.\d+\.lock)$/;
 
 const nameOf = (key: string): string => `work-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
 
 const ioFailed = (error: Exclude<FileSystemError, { type: 'not_found' }>): JournalIoError => ({ type: 'io_failed', message: error.message });
 
 export const createWorkNotes = (folder: string, disk: NoteDisk): NonNullable<RunJournal['work']> => {
-  const lock = createRunLock(folder, disk);
+  // A left lock has no record that says its time, so it holds the time itself.
+  const lock = createRunLock(folder, disk, undefined, () => ({ at: new Date().toISOString() }));
   return async (key, task) => {
     const file = join(folder, `${nameOf(key)}.json`);
     const done = await lock(nameOf(key), async () => {
@@ -46,7 +48,7 @@ const timeOf = (note: unknown): number => {
   return typeof at === 'string' ? Date.parse(at) : Number.NaN;
 };
 
-/** Removes the notes from before `cutoff`: their run was killed, and nobody ran it again. */
+/** Removes the notes and the locks from before `cutoff`: their run was killed, and nobody ran it again. */
 export const removeOldNotes = async (disk: NoteDisk, folder: string, names: ReadonlyArray<string>, cutoff: Date): Promise<void> => {
   for (const name of names.filter((one) => NOTE_FILE.test(one))) {
     const read = await disk.readJson<unknown>(join(folder, name));

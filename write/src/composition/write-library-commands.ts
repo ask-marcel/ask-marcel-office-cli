@@ -39,7 +39,7 @@ const behindGate = async <T>(name: string, options: WriteSwitchesOptions, run: (
 
 // The plan as it is, with its write behind the gate: the gate is asked when the program calls `apply`.
 const withGatedApply = (name: string, options: WriteSwitchesOptions, planned: Result<BoundPlan, GraphError>): Result<BoundPlan, GraphError> =>
-  planned.ok ? ok({ ...planned.value, apply: async () => behindGate(name, options, planned.value.apply) }) : planned;
+  planned.ok ? ok({ ...planned.value, apply: async (notes) => behindGate(name, options, async () => planned.value.apply(notes)) }) : planned;
 
 const gatedCommand = (name: string, command: WriteCommand, options: WriteSwitchesOptions): WriteCommand => {
   const { plan } = command;

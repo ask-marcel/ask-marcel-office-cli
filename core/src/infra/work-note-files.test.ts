@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { err, ok } from '../domain/result.ts';
@@ -63,6 +63,24 @@ describe('the note of a change', () => {
     expect(await notesIn(scratch(), { writeTextAtomic: async () => err(failed) })('move a', async (note) => note.keep(1))).toEqual(
       ok(err({ type: 'io_failed', message: 'the disk is full' }))
     );
+  });
+
+  it('has a lock, which goes with the runs of its time when a killed command left it', async () => {
+    const folder = scratch();
+    const kept: string[] = [];
+    await notesIn(folder)('move a', async () => {
+      for (const name of readdirSync(folder)) kept.push(name, readFileSync(join(folder, name), 'utf8'));
+    });
+    const [name = '', text = ''] = kept;
+    expect(name).toMatch(/^work-[0-9a-f]{32}\.1\.lock$/);
+    expect(readdirSync(folder)).toEqual([]);
+    writeFileSync(join(folder, name), text);
+    const made = Date.parse((JSON.parse(text) as { at: string }).at);
+    const journal = createRunJournal(folder, createNodeFileSystem());
+    await journal.removeOlderThan(new Date(made));
+    expect(readdirSync(folder)).toEqual([name]);
+    await journal.removeOlderThan(new Date(made + 1));
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it('is removed with the runs of its time, and any other file of that kind stays', async () => {
