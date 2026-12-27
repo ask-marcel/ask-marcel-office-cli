@@ -16,8 +16,8 @@ program, the reading of CSV and text files, and the search for a person.
 2. Restart all programs that use Ask Marcel, also your AI app with its MCP servers. An
    old program that still runs refuses to undo a move or a delete that this version made
    (`run_unreadable`).
-3. If a script or an agent of yours moves To Do tasks or uses `undo-run`, know the new
-   error codes. Read the whole message before a new try: it says what is there now and
+3. If a script or an agent of yours moves To Do tasks or uses `undo`, know the new error
+   codes. Read the whole message before a new try: it says what is there now and
    what to do.
    - `undo_not_finished`, `todo_undo_not_finished` and `todo_move_not_finished`: the work
      is not complete, or it is not sure what an earlier try left. No second copy is made.
