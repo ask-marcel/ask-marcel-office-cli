@@ -14,7 +14,7 @@ export type RunId = string & { readonly __brand: 'RunId' };
 
 /** Why a run cannot be read, recorded or undone. `code` is the machine-readable part. */
 export type RunError = {
-  readonly code: 'invalid_run_id' | 'run_not_found' | 'run_expired' | 'run_already_undone' | 'run_unreadable' | 'journal_failed' | 'dry_run_unsupported';
+  readonly code: 'invalid_run_id' | 'run_not_found' | 'run_expired' | 'run_already_undone' | 'run_unreadable' | 'journal_failed' | 'undo_running' | 'dry_run_unsupported';
   readonly message: string;
 };
 

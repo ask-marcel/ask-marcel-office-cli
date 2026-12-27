@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type { GraphError } from '../../domain/graph-error.ts';
 import type { Result } from '../../domain/result.ts';
-import { ok } from '../../domain/result.ts';
-import type { RunError } from '../../domain/run-id.ts';
+import { err, ok } from '../../domain/result.ts';
+import type { RunError, RunId } from '../../domain/run-id.ts';
 import type { WriteGraph } from '../ports/graph.ts';
-import type { JournalIoError, RunJournal } from '../ports/run-journal.ts';
+import type { JournalIoError, RunJournal, RunLockError } from '../ports/run-journal.ts';
 import { readsOf, writeGraphOf } from './command-graph.ts';
 import type { RunRecord } from './record-run.ts';
 import type { LoadedRun } from './run-record.ts';
@@ -25,6 +25,8 @@ import type { GraphReads, ItemIds } from './write-plan.ts';
  * the next undo of the run finds what a killed undo left (`kept`).
  */
 export type UndoProgress = {
+  /** Each undo of this change kept its progress; false for a run of version 3.2.0 or older, whose undo can have left a copy with no word in the journal. */
+  readonly complete: boolean;
   readonly kept?: { readonly at: string; readonly data: Readonly<Record<string, unknown>> };
   readonly keep: (data: Readonly<Record<string, unknown>>) => Promise<Result<void, JournalIoError>>;
   readonly now: () => Date;
@@ -123,10 +125,11 @@ const undoChanges = async (deps: UndoDeps, run: LoadedRun, apply: boolean): Prom
   const outcomes: UndoOutcome[] = [];
   let record = run.record;
   const progressOf = (change: Change, index: number): UndoProgress => ({
+    complete: change.undo.keepsProgress === true,
     ...(change.undoProgress === undefined ? {} : { kept: change.undoProgress }),
     keep: async (data) => {
       const undoProgress = { at: deps.now().toISOString(), data };
-      record = { ...record, changes: record.changes.map((one, at) => (at === index ? { ...one, undoProgress } : one)) };
+      record = { ...record, version: 2, changes: record.changes.map((one, at) => (at === index ? { ...one, undoProgress } : one)) };
       return deps.journal.save(run.runId, record);
     },
     now: deps.now,
@@ -141,18 +144,36 @@ const markUndone = (record: RunRecord, outcomes: ReadonlyArray<UndoOutcome>, at:
   changes: record.changes.map((change, index) => (outcomes[index]?.status === 'undone' ? { ...change, undoneAt: at } : change)),
 });
 
-/**
- * Shows (`apply` false) or makes (`apply` true) the undo of the run `rawRunId`.
- * After an undo that reversed a change, the journal records it, so that change
- * is never reversed twice.
- */
-export const undoRun = async (deps: UndoDeps, rawRunId: string, apply: boolean): Promise<Result<UndoReport, RunError>> => {
-  const loaded = await loadRun(deps.journal, deps.now(), rawRunId);
-  if (!loaded.ok) return loaded;
-  const { runId } = loaded.value;
-  const { record, outcomes } = await undoChanges(deps, loaded.value, apply);
+const undoLoaded = async (deps: UndoDeps, loaded: LoadedRun, apply: boolean): Promise<Result<UndoReport, RunError>> => {
+  const { runId } = loaded;
+  const { record, outcomes } = await undoChanges(deps, loaded, apply);
   const report: UndoReport = { runId, command: record.command, startedAt: record.startedAt, applied: apply, changes: outcomes };
   if (!outcomes.some((change) => change.status === 'undone')) return ok(report);
   const saved = await deps.journal.save(runId, markUndone(record, outcomes, deps.now().toISOString()));
   return ok(saved.ok ? report : { ...report, warning: `The undo is done, but the run journal could not record it: ${saved.error.message}` });
+};
+
+const notAlone = (runId: RunId, error: RunLockError): RunError =>
+  error.type === 'busy'
+    ? {
+        code: 'undo_running',
+        message: `Another undo of run ${runId} is at work, so this undo changed nothing. Wait until the other undo is done, then run this undo again. If you are sure that no other undo runs, delete the file ${error.file} first.`,
+      }
+    : { code: 'journal_failed', message: `The run journal could not be locked, so this undo did not start: ${error.message}` };
+
+/**
+ * Shows (`apply` false) or makes (`apply` true) the undo of the run `rawRunId`.
+ * After an undo that reversed a change, the journal records it, so that change
+ * is never reversed twice. Two undos of one run never write at the same time.
+ */
+export const undoRun = async (deps: UndoDeps, rawRunId: string, apply: boolean): Promise<Result<UndoReport, RunError>> => {
+  const loaded = await loadRun(deps.journal, deps.now(), rawRunId);
+  if (!loaded.ok) return loaded;
+  if (!apply || deps.journal.exclusively === undefined) return undoLoaded(deps, loaded.value, apply);
+  // Read again under the lock: another undo can have come to its end since.
+  const alone = await deps.journal.exclusively(loaded.value.runId, async () => {
+    const latest = await loadRun(deps.journal, deps.now(), rawRunId);
+    return latest.ok ? undoLoaded(deps, latest.value, apply) : latest;
+  });
+  return alone.ok ? alone.value : err(notAlone(loaded.value.runId, alone.error));
 };
