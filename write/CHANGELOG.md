@@ -27,6 +27,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   two tasks. Version 1.2.0 refuses the undo of a move or of a delete that this version made
   (`run_unreadable`).
 
+### Fixed: the token helper reads no settings files of your folder
+
+- After a sign-in with Bun, this program starts the token helper with Bun. It now starts
+  in its own folder, so `bunfig.toml` and `.env` in your folder do not count for it.
+- When you start this program itself with Bun, Bun still reads these files, before our
+  program runs. Use Node, or start it in a folder of your own.
+
 ## 1.2.0
 
 ### Fixed: a reply or a forward left an empty draft after an error

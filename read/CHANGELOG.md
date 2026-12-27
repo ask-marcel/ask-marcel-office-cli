@@ -40,6 +40,13 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - The commands that give the images of a PDF kept the pixels of every page in memory to
   the end. They now keep those of one page at a time. The images are the same.
 
+### Fixed: the token helper reads no settings files of your folder
+
+- After a sign-in with Bun, this program starts the token helper with Bun. It now starts
+  in its own folder, so `bunfig.toml` and `.env` in your folder do not count for it.
+- When you start this program itself with Bun, Bun still reads these files, before our
+  program runs. Use Node, or start it in a folder of your own.
+
 ## 1.2.0
 
 ### Added: an answer names the parts that it does not hold
