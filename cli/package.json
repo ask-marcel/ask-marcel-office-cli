@@ -3,6 +3,7 @@
   "version": "3.2.0",
   "description": "All the ask-marcel-office commands in one install: the auth, read and write packages, with their three bins.",
   "license": "MIT",
+  "author": "vdelacou",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ask-marcel/ask-marcel-office-cli.git",

@@ -11,7 +11,7 @@
   ],
   "description": "Microsoft Graph CLI + library — typed Bun/TypeScript wrapper around 200+ Graph operations (read + on-the-fly PDF/markdown conversion + federated Microsoft Search) reachable from a Teams browser-OAuth token.",
   "license": "MIT",
-  "author": "Vincent Delacourt <vincent.delacourt@adama-development.com>",
+  "author": "vdelacou",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ask-marcel/ask-marcel-office-cli.git"

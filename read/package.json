@@ -3,7 +3,7 @@
   "version": "1.2.0",
   "description": "Microsoft Graph read commands for agents: every command that changes nothing in the tenant, with on-the-fly markdown conversion.",
   "license": "MIT",
-  "author": "Vincent Delacourt <vincent.delacourt@adama-development.com>",
+  "author": "vdelacou",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ask-marcel/ask-marcel-office-cli.git",
