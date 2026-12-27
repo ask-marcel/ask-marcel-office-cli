@@ -4,6 +4,7 @@ import pkg from '../package.json' with { type: 'json' };
 import type { BuiltAuthDeps } from './composition/build-auth-deps.ts';
 import { crashText, isCommanderError, isTokenInvocation } from './composition/crash-text.ts';
 import { tokenHelperLocation } from './composition/token-helper-location.ts';
+import { isCompiled } from './infra/compiled.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import { tokenHelperLocatorPath } from '@ask-marcel/office-core/infra/token-helper-locator.ts';
 
@@ -28,9 +29,7 @@ import { tokenHelperLocatorPath } from '@ask-marcel/office-core/infra/token-help
 
 const isMcpInvocation = (argv: ReadonlyArray<string>): boolean => argv[2] === 'mcp';
 
-// Bun sets `isStandaloneExecutable` in a program built with `bun build
-// --compile`. Its types do not declare it, and Node has no `Bun` global.
-const compiled = typeof globalThis.Bun !== 'undefined' && Reflect.get(globalThis.Bun, 'isStandaloneExecutable') === true;
+const compiled = isCompiled();
 const TOKEN_HELPER = tokenHelperLocation({ execPath: process.execPath, selfPath: fileURLToPath(import.meta.url), version: pkg.version, compiled });
 
 // Best effort: a failed write is ignored.

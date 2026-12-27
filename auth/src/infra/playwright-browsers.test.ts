@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
 import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
-import { findPlaywrightCore, holdsBrowsers, loadWithBrowsers, otherVersions, ownBrowsersFolder } from './playwright-browsers.ts';
+import { findPlaywrightCore, holdsBrowsers, loadWithBrowsers, otherVersions, ownBrowsersFolder, ownPlaywrightCore } from './playwright-browsers.ts';
 
 const HOME = join('/home', 'robin');
 const CORE = join('/app', 'node_modules', 'playwright-core');
@@ -110,5 +110,29 @@ describe('the folder of Playwright', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the Playwright of this program', () => {
+  it('is, for a compiled program, only the one beside it, and never one in a folder above', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'own-playwright-')));
+    try {
+      const program = join(root, 'bin', 'program');
+      const place = (folder: string): string => join(folder, 'node_modules', 'playwright-core');
+      const put = (folder: string): void => {
+        mkdirSync(place(folder), { recursive: true });
+        writeFileSync(join(place(folder), 'package.json'), '{}');
+      };
+      put(root);
+      expect(ownPlaywrightCore(true, program)).toBeUndefined();
+      put(join(root, 'bin'));
+      expect(ownPlaywrightCore(true, program)).toBe(place(join(root, 'bin')));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('is, for an installed one, that of its package', () => {
+    expect(ownPlaywrightCore(false, '/no/such/program')).toBe(findPlaywrightCore([import.meta.url]) ?? 'none');
   });
 });

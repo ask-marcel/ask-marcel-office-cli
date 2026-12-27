@@ -2,7 +2,9 @@ import { homedir } from 'node:os';
 import type { AuthLadder, LoginAuthFactory } from '../infra/auth.ts';
 import { createAuthManager } from '../infra/auth-browser.ts';
 import { createBrowserInstaller } from '../infra/browser-installer.ts';
-import { findPlaywrightCore, playwrightPlaces } from '../infra/playwright-browsers.ts';
+import { startingIn } from '../infra/start-folder.ts';
+import { ownPlaywrightCore } from '../infra/playwright-browsers.ts';
+import { isCompiled } from '../infra/compiled.ts';
 import type { BrowserInstaller } from '../use-cases/ports/browser-installer.ts';
 import { resolveAuthPaths } from '@ask-marcel/office-core/infra/auth-paths.ts';
 import { createBunFileSystem } from '@ask-marcel/office-core/infra/filesystem-bun.ts';
@@ -70,10 +72,10 @@ export const buildAuthDeps = (config: BuildAuthDepsConfig = {}): BuiltAuthDeps =
     acquireBasicViaBrowser: interactive,
   });
   const makeLoginAuth: LoginAuthFactory = () => makeAuth({ ...location, logger, fs });
-  const playwrightCore = findPlaywrightCore(playwrightPlaces());
+  const playwrightCore = ownPlaywrightCore(isCompiled(), process.execPath);
   const installBrowser = createBrowserInstaller({
     fs: defaultFileSystem(),
-    runner: config.runner ?? defaultRunner(),
+    runner: startingIn(playwrightCore, config.runner ?? defaultRunner(), process.cwd(), env),
     home,
     env,
     playwrightCore,

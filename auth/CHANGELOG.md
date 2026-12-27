@@ -4,6 +4,18 @@ All notable changes to `@ask-marcel/office-auth` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: the program takes nothing from the folder where it starts
+
+- `install-browser` starts the installer of Playwright in the folder of Playwright, so
+  that settings files in your own folder do not count. A relative
+  `PLAYWRIGHT_BROWSERS_PATH` is still taken from your folder.
+- A compiled program uses only the Playwright beside it, for the sign-in and for
+  `install-browser`. When none is there, it says so.
+- The programs that `scripts/deploy-local.ts` compiles read no `.env` and no
+  `bunfig.toml`. Give a value to them in the environment.
+
 ## 1.2.0
 
 ### Added: a browser of its own, with `install-browser`

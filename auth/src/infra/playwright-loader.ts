@@ -13,11 +13,17 @@
  */
 
 import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { PlaywrightLoader } from './browser-auth.ts';
-import { findPlaywrightCore, loadWithBrowsers, playwrightPlaces } from './playwright-browsers.ts';
+import { isCompiled } from './compiled.ts';
+import { loadWithBrowsers, ownPlaywrightCore } from './playwright-browsers.ts';
 
 export const playwrightLoader = (fs: FileSystem): PlaywrightLoader => {
-  const load: PlaywrightLoader = async () => import('playwright');
-  return async () => loadWithBrowsers({ fs, home: homedir(), env: process.env, playwrightCore: findPlaywrightCore(playwrightPlaces()) }, load);
+  const compiled = isCompiled();
+  // A compiled program names the file: by its name alone, Playwright would be looked for in the folder where the program starts.
+  const beside = pathToFileURL(join(dirname(process.execPath), 'node_modules', 'playwright-core', 'index.mjs')).href;
+  const load: PlaywrightLoader = async () => (compiled ? import(beside) : import('playwright'));
+  return async () => loadWithBrowsers({ fs, home: homedir(), env: process.env, playwrightCore: ownPlaywrightCore(compiled, process.execPath) }, load);
 };
