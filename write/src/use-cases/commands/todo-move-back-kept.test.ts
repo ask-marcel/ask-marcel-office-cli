@@ -21,6 +21,7 @@ const undoKeeping = async (
       return ok(undefined);
     },
     now: () => NOW,
+    complete: true,
   });
   return { answer, kept };
 };

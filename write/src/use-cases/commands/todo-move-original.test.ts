@@ -28,6 +28,16 @@ describe('the delete of the original of a moved task, when its answer is an erro
     expect([...todo.tasks.values()].map((task) => task['listId'])).toEqual(['list-b']);
   });
 
+  it('keeps both tasks when no answer came and the original is still there, because Microsoft can delete it a moment later', async () => {
+    const late = [LOST, ...[408, 501, 504].map((status): GraphError => ({ type: 'api_error', status, message: 'x' }))];
+    for (const error of late) {
+      const todo = createSeededTodoStore();
+      const run = await move({ ...todo.graph, delete: async () => err(error) });
+      expect((run['error'] as { message: string }).message).toContain('so the CLI keeps the copy');
+      expect(todo.tasks.size).toBe(2);
+    }
+  });
+
   it('keeps both tasks, and says so, when it cannot read if the original is there', async () => {
     const todo = createSeededTodoStore();
     let deleted = false;
@@ -44,7 +54,7 @@ describe('the delete of the original of a moved task, when its answer is an erro
     expect(run['error']).toEqual({
       source: 'validation',
       code: 'todo_move_failed',
-      message: `The copy of the task is made, but the delete of the original failed: The answer was lost. The CLI cannot read if the original is still there, so it keeps the copy (task ${copy} in list list-b). Look in both lists, and delete one of the two in To Do.`,
+      message: `The copy of the task is made, but the delete of the original failed: The answer was lost. Microsoft can still delete the original (task task-a in list list-a), so the CLI keeps the copy (task ${copy} in list list-b). Look in both lists in some minutes. If the task is in both, delete one in To Do.`,
     });
     expect([...todo.tasks.keys()]).toEqual(['task-a', copy ?? '']);
   });

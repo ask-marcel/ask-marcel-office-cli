@@ -156,6 +156,7 @@ export const createTodoStoreFake = (
     if (raw.startsWith('/me/mailboxSettings/timeZone')) return ok({ value: TIME_ZONE });
     const path = parse(raw);
     if (path.list === undefined) return ok({ value: [...store.lists.values()] });
+    if (/\/tasks(\?|$)/.test(raw) && store.lists.has(path.list)) return ok({ value: [...store.tasks.values()].filter((task) => task['listId'] === path.list) });
     if (path.task === undefined) return found(store.lists.get(path.list));
     if (path.child === undefined) return getTask(path, headers);
     return path.item === undefined ? getChildren(path, path.child) : found(childOf(path));
