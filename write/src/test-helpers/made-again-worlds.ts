@@ -17,7 +17,7 @@ import { createSeededTodoStore } from './todo-store-fake.ts';
  * `drop` deletes one as a person would. The list of the things (`LIST`) gives
  * those of the store as made after the run, and those of `more`.
  */
-export type Listed = { readonly id: string; readonly createdDateTime?: string; readonly lastModifiedDateTime?: string };
+export type Listed = { readonly id: string; readonly createdDateTime?: string; readonly lastModifiedDateTime?: string; readonly [name: string]: string | undefined };
 
 export type World = {
   readonly graph: WriteGraph;
