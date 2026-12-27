@@ -4,6 +4,15 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: a CSV file with semicolons came out as one column
+
+- Excel writes `;` between the cells in the countries where the comma is the decimal
+  sign. Such a file, and one with tabs, is now a table with its real columns. A first line
+  `sep=;` is obeyed and left out of the table.
+- A file that has more than 50 000 cells only with this separator keeps the form it had.
+
 ## 1.2.0
 
 ### Added: an answer names the parts that it does not hold

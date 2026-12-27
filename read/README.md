@@ -168,7 +168,7 @@ an Outlook attachment, a `.zip` archive, and a file on your disk
 | Source | What comes back |
 |---|---|
 | docx, docm, dotx | Markdown. `--include-metadata true` adds the comments, the tracked changes, the hidden text and a flag for VBA macros. |
-| xlsx, xlsm, csv | One markdown table for each sheet. A sheet above 50 000 cells gives a plan to read it in bands. |
+| xlsx, xlsm, csv | One markdown table for each sheet. A CSV can have `,`, `;` or a tab between its cells. A sheet above 50 000 cells gives a plan to read it in bands. |
 | pptx, pptm | The text of each slide, with the speaker notes (`## Slide N`). When the layout is important, use the PDF of the deck and a vision model. |
 | pdf | The text layer. A scanned PDF gives a pointer to the vision route. |
 | odt, ods, odp | Headings, lists, tables, the text of each slide, and the comments |

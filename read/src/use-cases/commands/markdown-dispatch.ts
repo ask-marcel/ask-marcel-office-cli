@@ -10,7 +10,7 @@ import { DOCX_FAMILY, ODF_FAMILY, PPTX_FAMILY, XLSX_FAMILY } from '@ask-marcel/o
 import { pdfToMarkdown } from './pdf-to-markdown.ts';
 import { pptxToMarkdown } from './pptx-to-markdown.ts';
 import { decodeUtf8Text, extensionOf } from '@ask-marcel/office-core/use-cases/commands/text-passthrough.ts';
-import { refuseSheet, renderCsvCapped, xlsxToMarkdown } from './xlsx-to-markdown.ts';
+import { refuseSheet, renderCsvFile, xlsxToMarkdown } from './xlsx-to-markdown.ts';
 import type { Converters } from '../ports/converters.ts';
 
 // Image extensions that have no markdown text representation. NOTE: `svg` is NOT
@@ -65,7 +65,7 @@ const markdownEnvelope = (md: string): { contentType: 'text/markdown'; size: num
 });
 
 const csvEnvelope = (bytes: Uint8Array, maxCells: number | undefined): Result<unknown, GraphError> =>
-  ok(markdownEnvelope(renderCsvCapped(new TextDecoder().decode(bytes), maxCells)));
+  ok(markdownEnvelope(renderCsvFile(new TextDecoder().decode(bytes), maxCells)));
 
 // The <head> (title, meta, stylesheets, scripts) is page chrome; turndown would print
 // the title as a stray first line. `[\s>]` keeps a body <header> element.
