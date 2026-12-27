@@ -3,7 +3,7 @@
   "version": "1.2.0",
   "description": "Microsoft 365 sign-in for the ask-marcel-office packages: browser sign-in, token cache, silent refresh and the token helper.",
   "license": "MIT",
-  "author": "Vincent Delacourt <vincent.delacourt@adama-development.com>",
+  "author": "vdelacou",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ask-marcel/ask-marcel-office-cli.git",
