@@ -89,6 +89,6 @@ export const WRITE_LIFECYCLE_ENTRIES: ReadonlyArray<CommandManifestEntry> = [
     positionalArguments: [{ name: 'runId', required: true, description: 'The runId field of the output of the write to reverse, for example 20261118T090507Z-0a1b2c3d.' }],
     example: 'undo 20261118T090507Z-0a1b2c3d --apply',
     responseShape:
-      '`{ runId, command, startedAt, applied, changes: [{ action, target, after, undo, status, reason? }], warning? }`. `status` is `will-undo`, `undone`, `already-undone`, `changed`, `missing` or `failed`. A refusal has the error code `invalid_run_id`, `run_not_found`, `run_expired`, `run_unreadable`, `run_already_undone` or `journal_failed`.',
+      '`{ runId, command, startedAt, applied, changes: [{ action, target, after, undo, status, reason? }], warning? }`. `status` is `will-undo`, `undone`, `already-undone`, `changed`, `missing` or `failed`. A refusal has the error code `invalid_run_id`, `run_not_found`, `run_expired`, `run_unreadable`, `run_already_undone`, `undo_running` or `journal_failed`.',
   },
 ];
