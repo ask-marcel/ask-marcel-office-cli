@@ -64,7 +64,12 @@ plan and the undo handlers of its kinds.
    Give its undo step `keepsProgress: true`, so that the record gets version 2.
    Delete nothing when it is not proved that the copy is there and the old item
    is gone: an error on a delete proves nothing when Microsoft gave no answer.
-8. Write the tests with fakes: the dry-run makes no write, the run gives a run
+8. A command that makes an item and then writes again can be killed too, before
+   its run has a record. `apply` gets `notes` as its second argument: a note for
+   each change, one process at a time, with the same progress
+   (`core/src/use-cases/commands/work-notes.ts`, `todo-move.ts`). End the note
+   when the change is made or nothing of it is left.
+9. Write the tests with fakes: the dry-run makes no write, the run gives a run
    id, the undo reverses the change, and the undo passes over an item that
    changed. `write/src/test-helpers/mailbox-fake.ts` and
    `core/src/test-helpers/run-journal-fake.ts` help.
@@ -296,6 +301,7 @@ effect `delete`, and it is on that tool.
 | Time kept | 30 days (`RUN_RETENTION_DAYS`). Each recorded run removes the older runs by their file names |
 | Record | `{ version: 1 or 2, runId, command, startedAt, changes: [{ action, target, before, after, undo: { kind, data, keepsProgress? }, undoneAt?, undoProgress?: { at, data } }] }` |
 | Version 2 | A record with an undo that keeps its progress. CLI 3.2.0 (write 1.2.0) and older refuse it with `run_unreadable`: they do not know the progress. A record of version 1 stays usable here |
+| Note | `work-<hash of the change>.json`, only while a command with `notes` works, and after it was killed. The next run of the same change reads it. Removed after 30 days with the runs |
 | Lock | `<runId>.<n>.lock`, only while an undo with `--apply` works (`core/src/infra/run-lock-files.ts`). The highest number is the lock. One of a process that no longer runs holds nobody back: the next undo takes the next number |
 
 The journal holds tenant data (ids, subjects, bodies, and the bytes of a
