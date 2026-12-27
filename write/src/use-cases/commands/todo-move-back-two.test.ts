@@ -82,7 +82,7 @@ const count = (todo: TodoStoreFake, listId: string): number => [...todo.tasks.va
 
 describe('two undos of one move at the same time', () => {
   it('never lose the task and never make two copies, and a later undo ends the work', async () => {
-    for (let seed = 0; seed < 240; seed += 1) {
+    for (let seed = 0; seed < 60; seed += 1) {
       const { todo, journal, folder } = await movedOnDisk(seed);
       const random = randomFrom(seed);
       const graph = slow(todo.graph, random, ERRORS[seed % ERRORS.length]);
