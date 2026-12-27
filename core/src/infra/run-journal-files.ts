@@ -4,6 +4,7 @@ import { err, ok } from '../domain/result.ts';
 import { parseRunId, runIdTime } from '../domain/run-id.ts';
 import type { AtomicFileWrites, FileSystem, FileSystemError, FolderListing } from '../use-cases/ports/filesystem.ts';
 import type { JournalIoError, RunJournal } from '../use-cases/ports/run-journal.ts';
+import { createRunLock } from './run-lock-files.ts';
 
 /*
  * The run journal on disk: one JSON file for each run, `<runId>.json`, in one
@@ -16,9 +17,10 @@ import type { JournalIoError, RunJournal } from '../use-cases/ports/run-journal.
 export const runJournalFolder = (home: string): string => join(home, '.ask-marcel', 'runs');
 
 /** What the journal needs of the disk. */
-export type JournalDisk = Pick<FileSystem, 'readJson' | 'deleteIfExists'> & Pick<AtomicFileWrites, 'writeTextAtomic'> & FolderListing;
+export type JournalDisk = Pick<FileSystem, 'readJson' | 'deleteIfExists'> & Pick<AtomicFileWrites, 'writeTextAtomic' | 'createExclusive'> & FolderListing;
 
-const RUN_FILE = /^(.+)\.json$/;
+// A record, or a lock that a killed undo left.
+const RUN_FILE = /^(.+?)(?:\.json|\.\d+\.lock)$/;
 
 const ioFailed = (error: FileSystemError): JournalIoError => ({ type: 'io_failed', message: error.type === 'not_found' ? 'not found' : error.message });
 
@@ -51,6 +53,7 @@ export const createRunJournal = (folder: string, disk: JournalDisk): RunJournal 
     // A file that is not JSON is a record the undo cannot read: its check refuses null.
     return read.error.type === 'parse_failed' ? ok(null) : err(ioFailed(read.error));
   },
+  exclusively: createRunLock(folder, disk),
   removeOlderThan: async (cutoff) => {
     const listed = await disk.list(folder);
     return listed.ok ? removeOld(disk, folder, listed.value, cutoff) : err(ioFailed(listed.error));

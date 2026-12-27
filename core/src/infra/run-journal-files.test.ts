@@ -83,6 +83,13 @@ describe('the run journal on disk', () => {
     expect(readdirSync(folder).toSorted((a, b) => a.localeCompare(b))).toEqual(['20261001T000000Z-zzzzzzzz.json', '20261019T090507Z-00000000.json', 'notes.txt', 'old.json']);
   });
 
+  it('removes the lock files of old runs too, and keeps those of newer runs', async () => {
+    const folder = scratch();
+    for (const name of ['20261019T090506Z-00000000.12.lock', '20261019T090507Z-00000000.1.lock', '20261019T090506Z-00000000.x.lock']) writeFileSync(join(folder, name), '{}');
+    expect(await createRunJournal(folder, createNodeFileSystem()).removeOlderThan(new Date('2026-10-19T09:05:07.000Z'))).toEqual(ok(undefined));
+    expect(readdirSync(folder).toSorted((x, y) => x.localeCompare(y))).toEqual(['20261019T090506Z-00000000.x.lock', '20261019T090507Z-00000000.1.lock']);
+  });
+
   it('removes nothing, with no error, when the folder is not there yet', async () => {
     expect(await createRunJournal(join(scratch(), 'runs'), createNodeFileSystem()).removeOlderThan(new Date())).toEqual(ok(undefined));
   });
