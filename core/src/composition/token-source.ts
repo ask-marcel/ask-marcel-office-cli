@@ -5,6 +5,7 @@ import { resolveAuthPaths } from '../infra/auth-paths.ts';
 import { locateTokenHelper, tokenHelperLocatorPath } from '../infra/token-helper-locator.ts';
 import type { SecondaryTokenCommands } from '../infra/token-source-needed-by.ts';
 import { NO_SECONDARY_TOKEN_COMMANDS, withNeededBy } from '../infra/token-source-needed-by.ts';
+import { startingAtScript } from '../infra/start-folder.ts';
 import { runTokenHelper } from '../infra/token-helper-run.ts';
 import type { FileExistence, FileSystem } from '../use-cases/ports/filesystem.ts';
 import type { ProcessRunner } from '../use-cases/ports/process-runner.ts';
@@ -40,7 +41,8 @@ export type EnvThenHelperOptions = {
 export type TokenSourceOptions = { readonly interactive?: boolean };
 
 const helperSource = (options: EnvThenHelperOptions): TokenSource & SharePointTokenSource => {
-  const { env, fs, runner, interactive } = options;
+  const { env, fs, interactive } = options;
+  const runner = startingAtScript(options.runner, process.cwd(), env);
   const locatorPath = tokenHelperLocatorPath(resolveAuthPaths(options.home, env));
   const platform = options.platform ?? process.platform;
   const execPath = options.execPath ?? process.execPath;

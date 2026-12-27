@@ -22,7 +22,7 @@ import { createBunProcessRunner } from ${pathOf('@ask-marcel/office-core/infra/p
 import { isCompiled } from ${pathOf('./compiled.ts')};
 import { ownPlaywrightCore } from ${pathOf('./playwright-browsers.ts')};
 import { playwrightLoader } from ${pathOf('./playwright-loader.ts')};
-import { startingIn } from ${pathOf('./start-folder.ts')};
+import { startingIn } from ${pathOf('@ask-marcel/office-core/infra/start-folder.ts')};
 const core = ownPlaywrightCore(isCompiled(), process.execPath);
 const loaded = await playwrightLoader(createBunFileSystem())().then(({ chromium }) => chromium, () => 'none');
 const runner = startingIn(core, createBunProcessRunner(), process.cwd(), {});
