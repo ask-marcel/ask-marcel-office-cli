@@ -27,13 +27,19 @@ const DAY_MS = 86_400_000;
 /** The time before which a run is too old to keep or to undo. */
 export const retentionCutoff = (now: Date): Date => new Date(now.getTime() - RUN_RETENTION_DAYS * DAY_MS);
 
+/** What an undo adds to a change: when it was undone, and how far an undo that is not at its end came (undo-run.ts). */
+export type RunChangeState = {
+  readonly undoneAt?: string;
+  readonly undoProgress?: { readonly at: string; readonly data: Readonly<Record<string, unknown>> };
+};
+
 /** The record format that the journal keeps (version 1). */
 export type RunRecord = {
   readonly version: 1;
   readonly runId: string;
   readonly command: string;
   readonly startedAt: string;
-  readonly changes: ReadonlyArray<AppliedChange & { readonly undoneAt?: string }>;
+  readonly changes: ReadonlyArray<AppliedChange & RunChangeState>;
 };
 
 export const noDryRun = (command: string): GraphError => ({

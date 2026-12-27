@@ -57,7 +57,11 @@ plan and the undo handlers of its kinds.
    keeps them for the undo (`write/src/use-cases/commands/mail-batch.ts`).
 6. An undo that gives the item new ids (a mail message that moves back) answers
    `{ now: { ... } }` from `apply`, and the undo outcome shows `now`.
-7. Write the tests with fakes: the dry-run makes no write, the run gives a run
+7. An undo that makes an item and then writes again can be killed in between.
+   `apply` gets `progress` as its third argument: `keep(data)` puts how far it
+   is into the run journal at once, and the next undo of the run gets it in
+   `kept`, with its time (`write/src/use-cases/commands/todo-move-back.ts`).
+8. Write the tests with fakes: the dry-run makes no write, the run gives a run
    id, the undo reverses the change, and the undo passes over an item that
    changed. `write/src/test-helpers/mailbox-fake.ts` and
    `core/src/test-helpers/run-journal-fake.ts` help.
@@ -83,7 +87,7 @@ the item and asks for the item in the answer (`planner-patch.ts`,
 |:--|:--|:--|:--|
 | `delete-created-todo-task` | create a task | `lastModifiedDateTime` | deletes the task |
 | `restore-todo-task-fields` | update, complete | the fields that the run set | writes the fields of before back |
-| `move-todo-task-back` | move a task | `lastModifiedDateTime`, and the list of before is there | copies the task back, then deletes the copy (new id) |
+| `move-todo-task-back` | move a task | `lastModifiedDateTime`, and the list of before is there | copies the task back, then deletes the moved task (new id). It keeps its progress in the journal, so a killed undo leaves no second copy |
 | `recreate-todo-task` | delete a task | the list is there | creates the task again from the copy in the journal (new id) |
 | `delete-created-todo-step` | add a step | the text and the check mark | deletes the step |
 | `restore-todo-step` | update a step | the text and the check mark | writes them back |
@@ -287,7 +291,7 @@ effect `delete`, and it is on that tool.
 | File | `<runId>.json`, one for each run, mode 0600, written whole (a temp file, then a rename) |
 | Run id | `YYYYMMDDTHHMMSSZ-<8 hex>`: the UTC second of the run, then 8 random hex digits (`core/src/domain/run-id.ts`) |
 | Time kept | 30 days (`RUN_RETENTION_DAYS`). Each recorded run removes the older runs by their file names |
-| Record | `{ version: 1, runId, command, startedAt, changes: [{ action, target, before, after, undo: { kind, data }, undoneAt? }] }` |
+| Record | `{ version: 1, runId, command, startedAt, changes: [{ action, target, before, after, undo: { kind, data }, undoneAt?, undoProgress?: { at, data } }] }` |
 
 The journal holds tenant data (ids, subjects, bodies, and the bytes of a
 removed attachment, the copy of a deleted calendar draft or Planner task). No code writes it to a

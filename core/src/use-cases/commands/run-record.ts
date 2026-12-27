@@ -28,6 +28,7 @@ const recordSchema = z.object({
         after: idsSchema,
         undo: z.object({ kind: z.string(), data: z.record(z.string(), z.unknown()) }),
         undoneAt: z.string().optional(),
+        undoProgress: z.object({ at: z.string(), data: z.record(z.string(), z.unknown()) }).optional(),
       })
     )
     .min(1),

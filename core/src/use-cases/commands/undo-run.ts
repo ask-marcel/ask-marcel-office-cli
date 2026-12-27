@@ -4,9 +4,10 @@ import type { Result } from '../../domain/result.ts';
 import { ok } from '../../domain/result.ts';
 import type { RunError } from '../../domain/run-id.ts';
 import type { WriteGraph } from '../ports/graph.ts';
-import type { RunJournal } from '../ports/run-journal.ts';
+import type { JournalIoError, RunJournal } from '../ports/run-journal.ts';
 import { readsOf, writeGraphOf } from './command-graph.ts';
 import type { RunRecord } from './record-run.ts';
+import type { LoadedRun } from './run-record.ts';
 import { loadRun } from './run-record.ts';
 import type { GraphReads, ItemIds } from './write-plan.ts';
 
@@ -17,6 +18,17 @@ import type { GraphReads, ItemIds } from './write-plan.ts';
  * undo only shows what it would do. An item that changed after the run, or
  * that is gone, is passed over and reported, never reversed.
  */
+
+/**
+ * How far the undo of one change is, for an undo that makes more than one
+ * write. `keep` puts it into the run journal at once, with the time, so that
+ * the next undo of the run finds what a killed undo left (`kept`).
+ */
+export type UndoProgress = {
+  readonly kept?: { readonly at: string; readonly data: Readonly<Record<string, unknown>> };
+  readonly keep: (data: Readonly<Record<string, unknown>>) => Promise<Result<void, JournalIoError>>;
+  readonly now: () => Date;
+};
 
 /** Whether an item is as the run left it (`ready`), changed after the run, or gone. */
 export type UndoCheck = 'ready' | 'changed' | 'missing';
@@ -29,7 +41,7 @@ export type UndoHandler = {
    * that gives the item new ids (a mail message moved back) answers them as
    * `{ now: { messageId: ... } }`, and the outcome shows them.
    */
-  readonly apply: (graph: WriteGraph, data: Readonly<Record<string, unknown>>) => Promise<Result<unknown, GraphError>>;
+  readonly apply: (graph: WriteGraph, data: Readonly<Record<string, unknown>>, progress?: UndoProgress) => Promise<Result<unknown, GraphError>>;
 };
 
 /** The handler of each kind of undo step, by kind (`UndoStep.kind`). */
@@ -90,7 +102,7 @@ const nowOf = (value: unknown): { readonly now?: ItemIds } => {
 };
 
 // Checks one change and, with `apply`, reverses it.
-const undoChange = async (deps: UndoDeps, change: Change, apply: boolean): Promise<UndoOutcome> => {
+const undoChange = async (deps: UndoDeps, change: Change, apply: boolean, progress: UndoProgress): Promise<UndoOutcome> => {
   if (change.undoneAt !== undefined) return outcome(change, 'already-undone');
   const handler = Object.hasOwn(deps.handlers, change.undo.kind) ? deps.handlers[change.undo.kind] : undefined;
   if (handler === undefined) return outcome(change, 'failed', `This version of the CLI has no undo for "${change.undo.kind}".`);
@@ -99,15 +111,28 @@ const undoChange = async (deps: UndoDeps, change: Change, apply: boolean): Promi
   if (checked.value !== 'ready') return outcome(change, checked.value, REASONS[checked.value]);
   if (!apply) return outcome(change, 'will-undo');
   // The write view: the no-send guard stands in front of each undo too.
-  const reversed = await handler.apply(writeGraphOf(deps.graph), change.undo.data);
+  const reversed = await handler.apply(writeGraphOf(deps.graph), change.undo.data, progress);
   return reversed.ok ? { ...outcome(change, 'undone'), ...nowOf(reversed.value) } : outcome(change, 'failed', reversed.error.message);
 };
 
+type Undone = { readonly record: RunRecord; readonly outcomes: ReadonlyArray<UndoOutcome> };
+
 // The changes of a run are reversed last first; the report keeps the order of the run.
-const undoChanges = async (deps: UndoDeps, changes: ReadonlyArray<Change>, apply: boolean): Promise<ReadonlyArray<UndoOutcome>> => {
+// `record` is the run with the progress that the handlers kept, as the journal has it.
+const undoChanges = async (deps: UndoDeps, run: LoadedRun, apply: boolean): Promise<Undone> => {
   const outcomes: UndoOutcome[] = [];
-  for (const change of changes.toReversed()) outcomes.unshift(await undoChange(deps, change, apply));
-  return outcomes;
+  let record = run.record;
+  const progressOf = (change: Change, index: number): UndoProgress => ({
+    ...(change.undoProgress === undefined ? {} : { kept: change.undoProgress }),
+    keep: async (data) => {
+      const undoProgress = { at: deps.now().toISOString(), data };
+      record = { ...record, changes: record.changes.map((one, at) => (at === index ? { ...one, undoProgress } : one)) };
+      return deps.journal.save(run.runId, record);
+    },
+    now: deps.now,
+  });
+  for (const [index, change] of [...run.record.changes.entries()].toReversed()) outcomes.unshift(await undoChange(deps, change, apply, progressOf(change, index)));
+  return { record, outcomes };
 };
 
 // The record with the time of the undo on each change that this undo reversed.
@@ -124,8 +149,8 @@ const markUndone = (record: RunRecord, outcomes: ReadonlyArray<UndoOutcome>, at:
 export const undoRun = async (deps: UndoDeps, rawRunId: string, apply: boolean): Promise<Result<UndoReport, RunError>> => {
   const loaded = await loadRun(deps.journal, deps.now(), rawRunId);
   if (!loaded.ok) return loaded;
-  const { runId, record } = loaded.value;
-  const outcomes = await undoChanges(deps, record.changes, apply);
+  const { runId } = loaded.value;
+  const { record, outcomes } = await undoChanges(deps, loaded.value, apply);
   const report: UndoReport = { runId, command: record.command, startedAt: record.startedAt, applied: apply, changes: outcomes };
   if (!outcomes.some((change) => change.status === 'undone')) return ok(report);
   const saved = await deps.journal.save(runId, markUndone(record, outcomes, deps.now().toISOString()));
