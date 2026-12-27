@@ -2,6 +2,7 @@ import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { AppliedChange, GraphReads, PlannedChange, SkippedItem, WritePlan } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
+import type { WorkNotes } from '@ask-marcel/office-core/use-cases/commands/work-notes.ts';
 import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import { isNotThere } from './mail-folder-reader.ts';
 
@@ -21,7 +22,8 @@ export type TodoOp = {
   readonly change: PlannedChange;
   /** Reads the item again: `true` if it is as the plan read it. Absent for an op that only creates. */
   readonly recheck?: (reads: GraphReads) => Promise<Result<boolean, GraphError>>;
-  readonly write: (graph: WriteGraph) => Promise<OpOutcome>;
+  /** `notes` keeps how far an op of more than one write is, for the next run after a kill. */
+  readonly write: (graph: WriteGraph, notes?: WorkNotes) => Promise<OpOutcome>;
 };
 
 export type TodoBatch = { readonly ops: ReadonlyArray<TodoOp>; readonly skipped?: ReadonlyArray<SkippedItem> };
@@ -46,22 +48,22 @@ const fail = (outcome: Outcome, op: TodoOp, error: GraphError): void => {
   outcome.failed.push({ ...itemOf(op.change, error.message), ...(error.hint === undefined ? {} : { hint: error.hint }) });
 };
 
-const applyOne = async (graph: WriteGraph, op: TodoOp, outcome: Outcome): Promise<void> => {
+const applyOne = async (graph: WriteGraph, op: TodoOp, outcome: Outcome, notes: WorkNotes | undefined): Promise<void> => {
   const reason = await passOver(graph, op);
   if (!reason.ok) return fail(outcome, op, reason.error);
   if (reason.value !== undefined) {
     outcome.skipped.push(itemOf(op.change, reason.value));
     return;
   }
-  const written = await op.write(graph);
+  const written = await op.write(graph, notes);
   outcome.changes.push(...written.changes);
   if (written.error === undefined) outcome.done += 1;
   else fail(outcome, op, written.error);
 };
 
-const applyBatch = async (graph: WriteGraph, batch: TodoBatch): Promise<ReturnType<WritePlan['apply']>> => {
+const applyBatch = async (graph: WriteGraph, batch: TodoBatch, notes: WorkNotes | undefined): Promise<ReturnType<WritePlan['apply']>> => {
   const outcome: Outcome = { changes: [], skipped: [...(batch.skipped ?? [])], failed: [], done: 0 };
-  for (const op of batch.ops) await applyOne(graph, op, outcome);
+  for (const op of batch.ops) await applyOne(graph, op, outcome, notes);
   // A run that changed nothing and failed is an error; with one change made, the run is recorded so its undo can run.
   if (outcome.changes.length === 0 && outcome.firstError !== undefined) return err(outcome.firstError);
   return ok({ value: { done: outcome.done, skipped: outcome.skipped, failed: outcome.failed }, changes: outcome.changes });
@@ -71,7 +73,7 @@ const applyBatch = async (graph: WriteGraph, batch: TodoBatch): Promise<ReturnTy
 export const todoPlan = (batch: TodoBatch): WritePlan => ({
   changes: batch.ops.map((op) => op.change),
   ...(batch.skipped === undefined || batch.skipped.length === 0 ? {} : { skipped: batch.skipped }),
-  apply: async (graph) => applyBatch(graph, batch),
+  apply: async (graph, notes) => applyBatch(graph, batch, notes),
 });
 
 /** The outcome of a write that made the change, or of one that failed before any change. */
