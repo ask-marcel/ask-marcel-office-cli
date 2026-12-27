@@ -65,6 +65,10 @@ plan and the undo handlers of its kinds.
    Delete nothing when it is not proved that the copy is there and the old item
    is gone: an error on a delete proves nothing when Microsoft gave no answer
    or a server error (5xx).
+   An undo that makes a deleted thing again uses `makeAgain`
+   (`write/src/use-cases/commands/undo-make-again.ts`): tell it where to look for
+   the thing and how to make it, and add its world to
+   `write/src/test-helpers/made-again-worlds.ts` for the test that kills it at each step.
 8. A command that makes an item and then writes again can be killed too, before
    its run has a record. `apply` gets `notes` as its second argument: a note for
    each change, one process at a time, with the same progress
