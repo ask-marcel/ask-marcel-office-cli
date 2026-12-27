@@ -119,7 +119,7 @@ export const deleteStepOp = (list: TodoList, task: TodoTask, step: TodoStep): To
     write: async (graph) => {
       const deleted = await graph.delete(change.target);
       if (!deleted.ok) return outcomeOf(deleted);
-      return outcomeOf(ok({ ...change, after: {}, undo: { kind: 'recreate-todo-step', data: { listId: list.id, taskId: task.id, step: stateOf(step) } } }));
+      return outcomeOf(ok({ ...change, after: {}, undo: { kind: 'recreate-todo-step', data: { listId: list.id, taskId: task.id, step: stateOf(step) }, keepsProgress: true } }));
     },
   };
 };

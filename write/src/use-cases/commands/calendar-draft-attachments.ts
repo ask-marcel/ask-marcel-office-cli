@@ -8,7 +8,8 @@ import type { GraphId } from '../../domain/graph-id.ts';
 import { graphIdSchema } from '../../domain/graph-id.ts';
 import { eventPath, isNotDraft, readDraft } from './calendar-draft-reader.ts';
 import type { DraftHost } from './draft-attachment-host.ts';
-import { draftAttachmentUndoHandlers, savedFileSchema } from './mail-attachment-undo.ts';
+import { draftAttachmentUndoHandlers } from './mail-attachment-undo.ts';
+import { savedFileSchema } from './saved-file.ts';
 
 /*
  * The calendar draft as a host of file attachments. A file on the master of

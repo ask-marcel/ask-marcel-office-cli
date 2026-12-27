@@ -4,11 +4,16 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { UndoCheck, UndoHandler, UndoHandlers } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
 import type { GraphReads } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
+import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { GraphId } from '../../domain/graph-id.ts';
 import { graphIdSchema } from '../../domain/graph-id.ts';
 import type { DraftHost } from './draft-attachment-host.ts';
 import { mailDraftHost } from './mail-draft-reader.ts';
+import type { SavedFile } from './saved-file.ts';
+import { attachAgain, savedFileSchema } from './saved-file.ts';
 import { checkRead, createTodoUndoHandler, notThere } from './todo-undo-handler.ts';
+import type { LostThing } from './undo-make-again.ts';
+import { makeAgain, TAKE_AWAY } from './undo-make-again.ts';
 
 /*
  * The undo of the attachment commands of a draft (a mail draft or a calendar
@@ -22,10 +27,7 @@ import { checkRead, createTodoUndoHandler, notThere } from './todo-undo-handler.
 export type AddedFile = { readonly host: DraftHost; readonly attachmentId: GraphId; readonly name: string };
 
 /** The undo data of a removed file, with the host that the ids of the journal name. */
-export type RemovedFile = { readonly host: DraftHost; readonly file: { readonly name: string; readonly contentType?: string; readonly contentBytes: string } };
-
-/** The file that the run journal keeps for the undo of a remove. */
-export const savedFileSchema = z.object({ name: z.string(), contentType: z.string().optional(), contentBytes: z.string() });
+export type RemovedFile = { readonly host: DraftHost; readonly file: SavedFile };
 
 const nameSchema = z.object({ name: z.string() });
 
@@ -35,6 +37,15 @@ const whileDraft = async (reads: GraphReads, host: DraftHost, then: () => Promis
   if (!draft.ok) return notThere(draft.error);
   return draft.value ? then() : ok('changed');
 };
+
+const lostFile = (graph: WriteGraph, { host, file }: RemovedFile): LostThing => ({
+  noun: 'file',
+  place: `${host.words.item} (${Object.values(host.ids).join(', ')})`,
+  ifOther: TAKE_AWAY,
+  pathOf: (id) => `${host.attachments}/${id}?$select=name`,
+  listed: { path: `${host.attachments}?$select=id,name,lastModifiedDateTime`, items: 'attachments', of: host.words.item, same: (one) => one['name'] === file.name },
+  make: async () => attachAgain(graph, host.target, file),
+});
 
 /** The two undo handlers of the attachments of a host. Each schema reads the journal data and gives the host of its ids. */
 export const draftAttachmentUndoHandlers = (added: z.ZodType<AddedFile>, removed: z.ZodType<RemovedFile>): readonly [UndoHandler, UndoHandler] => [
@@ -49,12 +60,10 @@ export const draftAttachmentUndoHandlers = (added: z.ZodType<AddedFile>, removed
   createTodoUndoHandler(
     removed,
     async (reads, data) => whileDraft(reads, data.host, async () => ok('ready')),
-    async (graph, data) => {
-      const { name, contentType, contentBytes } = data.file;
-      const bytes = Uint8Array.from(Buffer.from(contentBytes, 'base64'));
-      const added = await graph.uploadAttachment(data.host.target, { name, bytes, ...(contentType === undefined ? {} : { contentType }) });
-      if (!added.ok) return added;
-      return ok(added.value.id === undefined ? {} : { now: { ...data.host.ids, attachmentId: added.value.id } });
+    async (graph, data, progress) => {
+      const made = await makeAgain(graph, lostFile(graph, data), progress);
+      if (!made.ok) return made;
+      return ok(made.value.id === undefined ? {} : { now: { ...data.host.ids, attachmentId: made.value.id } });
     }
   ),
 ];

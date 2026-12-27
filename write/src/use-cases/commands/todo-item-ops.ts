@@ -121,7 +121,7 @@ export const removeFileOp = (list: TodoList, task: TodoTask, attachment: TodoAtt
       const deleted = await graph.delete(target);
       if (!deleted.ok) return outcomeOf(deleted);
       const file = { name: attachment.name, contentBytes: content.data.contentBytes, ...(content.data.contentType === undefined ? {} : { contentType: content.data.contentType }) };
-      return outcomeOf(ok({ ...change, after: {}, undo: { kind: 'reattach-todo-file', data: { listId: list.id, taskId: task.id, file } } }));
+      return outcomeOf(ok({ ...change, after: {}, undo: { kind: 'reattach-todo-file', data: { listId: list.id, taskId: task.id, file }, keepsProgress: true } }));
     },
   };
 };

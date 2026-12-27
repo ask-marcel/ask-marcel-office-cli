@@ -4,12 +4,17 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { UndoCheck, UndoHandlers } from '@ask-marcel/office-core/use-cases/commands/undo-run.ts';
 import type { GraphReads } from '@ask-marcel/office-core/use-cases/commands/write-plan.ts';
+import type { WriteGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
+import type { GraphId } from '../../domain/graph-id.ts';
 import { graphIdSchema } from '../../domain/graph-id.ts';
+import { attachAgain, savedFileSchema } from './saved-file.ts';
 import { attachmentsPath, readAttachments } from './todo-item-ops.ts';
 import { readListName } from './todo-list-ops.ts';
 import { readTask, taskPath } from './todo-reader.ts';
 import { readStep, stepsPath, stepStateSchema } from './todo-step-ops.ts';
 import { canonical, checkRead, checkTask, createTodoUndoHandler, notThere } from './todo-undo-handler.ts';
+import type { LostThing, Made } from './undo-make-again.ts';
+import { madeOf, makeAgain, RENAME, TAKE_AWAY } from './undo-make-again.ts';
 
 /*
  * The undo of the changes of the items of a task (steps, linked resources,
@@ -25,9 +30,11 @@ const recreateStepSchema = z.object({ ...ids, step: stepStateSchema });
 const linkSchema = z.object({ ...ids, linkedResourceId: graphIdSchema, set: z.record(z.string(), z.string()) });
 // Graph lists an attachment with a size that is not the size of the file, so the check compares the name only: an attachment cannot change.
 const fileSchema = z.object({ ...ids, attachmentId: graphIdSchema, name: z.string() });
-const reattachSchema = z.object({ ...ids, file: z.object({ name: z.string(), contentType: z.string().optional(), contentBytes: z.string() }) });
+const reattachSchema = z.object({ ...ids, file: savedFileSchema });
 const listSchema = z.object({ listId: graphIdSchema });
 const listNameSchema = listSchema.extend({ before: z.string(), set: z.string() });
+
+type Place = { readonly listId: GraphId; readonly taskId: GraphId };
 
 const linkFieldsSchema = z.record(z.string(), z.unknown());
 
@@ -36,6 +43,40 @@ const checkStep = async (reads: GraphReads, data: z.infer<typeof stepSchema>): P
   const task = await readTask(reads, data.listId, data.taskId);
   if (!task.ok) return notThere(task.error);
   return checkRead(await readStep(reads, task.value, data.stepId), (step) => canonical({ displayName: step.displayName, isChecked: step.isChecked }) === canonical(data.set));
+};
+
+const placeOf = (data: Place): string => `task ${data.taskId} in list ${data.listId}`;
+
+const lostStep = (graph: WriteGraph, data: z.infer<typeof recreateStepSchema>): LostThing => {
+  const path = stepsPath(data.listId, data.taskId);
+  return {
+    noun: 'step',
+    place: placeOf(data),
+    ifOther: RENAME,
+    pathOf: (id) => `${path}/${id}`,
+    listed: { path, items: 'steps', of: 'a To Do task', same: (step) => step['displayName'] === data.step.displayName },
+    make: async () => {
+      const added = await graph.post(path, data.step);
+      return added.ok ? ok(madeOf(linkFieldsSchema.safeParse(added.value).data?.['id'])) : added;
+    },
+  };
+};
+
+const lostFile = (graph: WriteGraph, data: z.infer<typeof reattachSchema>): LostThing => {
+  const path = attachmentsPath(data.listId, data.taskId);
+  return {
+    noun: 'file',
+    place: placeOf(data),
+    ifOther: TAKE_AWAY,
+    pathOf: (id) => `${path}/${id}`,
+    listed: { path, items: 'attachments', of: 'a To Do task', same: (file) => file['name'] === data.file.name },
+    make: async () => attachAgain(graph, { kind: 'todo-task', listId: data.listId, taskId: data.taskId }, data.file),
+  };
+};
+
+const nowOf = (made: Result<Made, GraphError>, { listId, taskId }: Place, key: 'stepId' | 'attachmentId'): Result<unknown, GraphError> => {
+  if (!made.ok) return made;
+  return ok(made.value.id === undefined ? {} : { now: { listId, taskId, [key]: made.value.id } });
 };
 
 /** The refusal of the undo of a new list. */
@@ -56,12 +97,7 @@ export const ITEM_UNDO_HANDLERS: UndoHandlers = {
   'recreate-todo-step': createTodoUndoHandler(
     recreateStepSchema,
     async (reads, data) => checkTask(reads, data.listId, data.taskId, () => true),
-    async (graph, data) => {
-      const added = await graph.post(stepsPath(data.listId, data.taskId), data.step);
-      if (!added.ok) return added;
-      const step = z.object({ id: z.string() }).safeParse(added.value);
-      return ok(step.success ? { now: { listId: data.listId, taskId: data.taskId, stepId: step.data.id } } : {});
-    }
+    async (graph, data, progress) => nowOf(await makeAgain(graph, lostStep(graph, data), progress), data, 'stepId')
   ),
   'delete-created-todo-link': createTodoUndoHandler(
     linkSchema,
@@ -88,16 +124,7 @@ export const ITEM_UNDO_HANDLERS: UndoHandlers = {
   'reattach-todo-file': createTodoUndoHandler(
     reattachSchema,
     async (reads, data) => checkTask(reads, data.listId, data.taskId, () => true),
-    async (graph, data) => {
-      const { name, contentType, contentBytes } = data.file;
-      const bytes = Uint8Array.from(Buffer.from(contentBytes, 'base64'));
-      const added = await graph.uploadAttachment(
-        { kind: 'todo-task', listId: data.listId, taskId: data.taskId },
-        { name, bytes, ...(contentType === undefined ? {} : { contentType }) }
-      );
-      if (!added.ok) return added;
-      return ok(added.value.id === undefined ? {} : { now: { listId: data.listId, taskId: data.taskId, attachmentId: added.value.id } });
-    }
+    async (graph, data, progress) => nowOf(await makeAgain(graph, lostFile(graph, data), progress), data, 'attachmentId')
   ),
   'todo-list-created': createTodoUndoHandler(
     listSchema,
