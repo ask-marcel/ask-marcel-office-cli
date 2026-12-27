@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
+import { err } from '@ask-marcel/office-core/domain/result.ts';
 import { createFileSystemFake } from '@ask-marcel/office-core/test-helpers/filesystem-fake.ts';
+import type { WorkNotes } from '@ask-marcel/office-core/use-cases/commands/work-notes.ts';
 import { createMailboxFake } from '../test-helpers/mailbox-fake.ts';
+import { createSeededTodoStore } from '../test-helpers/todo-store-fake.ts';
 import { gatedCommandsFor } from './write-library-commands.ts';
 
 /*
@@ -70,5 +73,25 @@ describe('the plan of a library command that is on', () => {
     const applied = planned.ok ? await planned.value.apply() : planned;
 
     expect([applied.ok, mailbox.messages.size]).toStrictEqual([true, 1]);
+  });
+});
+
+describe('the plan of a library command that is on', () => {
+  it('gives the notes of the program to its write, so that a move that was stopped makes no second copy', async () => {
+    const disk = createFileSystemFake();
+    disk.seed(FILE, '{"version":1,"enabled":["move-todo-task"]}');
+    const planned = await gatedCommandsFor({ home: '/home/u', env: {}, disk })['move-todo-task']?.plan?.(createSeededTodoStore().graph, {
+      list: 'Tasks',
+      taskId: 'task-a',
+      to: 'Later',
+    });
+    const keys: string[] = [];
+    const notes: WorkNotes = async (key) => {
+      keys.push(key);
+      return err({ type: 'validation_error', message: 'stopped' });
+    };
+    const applied = planned?.ok === true ? await planned.value.apply(notes) : planned;
+    expect(keys).toEqual(['move-todo-task task-a']);
+    expect(JSON.stringify(applied)).toContain('stopped');
   });
 });
