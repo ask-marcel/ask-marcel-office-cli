@@ -63,7 +63,8 @@ plan and the undo handlers of its kinds.
    `kept`, with its time (`write/src/use-cases/commands/todo-earlier-undo.ts`).
    Give its undo step `keepsProgress: true`, so that the record gets version 2.
    Delete nothing when it is not proved that the copy is there and the old item
-   is gone: an error on a delete proves nothing when Microsoft gave no answer.
+   is gone: an error on a delete proves nothing when Microsoft gave no answer
+   or a server error (5xx).
 8. A command that makes an item and then writes again can be killed too, before
    its run has a record. `apply` gets `notes` as its second argument: a note for
    each change, one process at a time, with the same progress
