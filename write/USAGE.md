@@ -682,7 +682,8 @@ What the undo does:
   `remove-todo-task-attachment` makes the item again from the copy in the run
   journal. It is a new item with a new id (shown in `now`), and the dates of
   creation and the date a step was checked are not kept. A step comes back at
-  the end of the steps.
+  the end of the steps. The undo of `delete-todo-task` can be run again when it
+  was stopped, in the same way as the undo of a move.
 - The undo of `create-todo-list` keeps the list, because no command deletes a
   list: its status is `failed`, with the reason. Delete the list in To Do.
 - The undo of `apply-todo-ops` reverses each change of the run in the same way.
