@@ -107,7 +107,7 @@ describe('move-todo-task', () => {
 
   it('deletes the copy again when the delete of the original fails', async () => {
     const todo = createSeededTodoStore();
-    todo.failures.set('DELETE /me/todo/lists/list-a/tasks/task-a', API_ERROR);
+    todo.failures.set('DELETE /me/todo/lists/list-a/tasks/task-a', { ...API_ERROR, status: 403 });
     const run = await runWrite(todo.graph, 'move-todo-task', { list: 'Tasks', taskId: 'task-a', to: 'Later' });
     expect(run['error']).toEqual({
       source: 'validation',
@@ -119,7 +119,7 @@ describe('move-todo-task', () => {
 
   it('says that the task is in both lists when the copy cannot be deleted again', async () => {
     const todo = createSeededTodoStore();
-    todo.failures.set('DELETE /me/todo/lists/list-a/tasks/task-a', API_ERROR);
+    todo.failures.set('DELETE /me/todo/lists/list-a/tasks/task-a', { ...API_ERROR, status: 403 });
     todo.failures.set('DELETE /me/todo/lists/list-b/tasks/task-1', API_ERROR);
     const run = await runWrite(todo.graph, 'move-todo-task', { list: 'Tasks', taskId: 'task-a', to: 'Later' });
     expect((run['error'] as { message: string }).message).toEndWith(
