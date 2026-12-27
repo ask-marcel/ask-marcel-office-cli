@@ -12,7 +12,13 @@ export const createBunProcessRunner = (): ProcessRunner => ({
   run: async (command, args, options) => {
     try {
       const env = options.env === undefined ? {} : { env: { ...process.env, ...options.env } };
-      const proc = Bun.spawn([command, ...args], { stdin: options.stdin, stdout: options.stdout === 'to-stderr' ? 2 : 'pipe', stderr: 'inherit', ...env });
+      const proc = Bun.spawn([command, ...args], {
+        stdin: options.stdin,
+        stdout: options.stdout === 'to-stderr' ? 2 : 'pipe',
+        stderr: 'inherit',
+        ...env,
+        ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      });
       const watch = createChildWatch(options, () => proc.kill('SIGKILL'));
       if (proc.stdout instanceof ReadableStream) await drain(proc.stdout, watch.capture);
       await proc.exited;
