@@ -24,7 +24,8 @@ const soughtOf = ({ listId, copy, stamp }: Recreate): SoughtCopy => ({
   listId,
   title: String(copy.fields['title']),
   since: stamp,
-  change: 'delete',
+  work: 'undo of this delete',
+  code: 'todo_undo_not_finished',
   found: (copyId, known) =>
     `${known ? 'An earlier undo of this delete did not finish, and' : 'A task with the same title is in the list. An earlier undo of this delete can have been stopped, so'} the task can be there again already (task ${copyId} in list ${listId}). This undo makes no second one. Look at that task in To Do. If it is complete, nothing is left to undo. If it is not complete, delete it and run this undo again. If it is another task, make the deleted task again by hand.`,
 });
@@ -33,6 +34,6 @@ const soughtOf = ({ listId, copy, stamp }: Recreate): SoughtCopy => ({
 export const recreateTask = async (graph: WriteGraph, data: Recreate, progress: UndoProgress = NO_PROGRESS): Promise<Result<unknown, GraphError>> => {
   const earlier = await earlierCopy(graph, soughtOf(data), progress);
   if (!earlier.ok) return earlier;
-  const made = earlier.value === undefined ? await makeKept(progress, async (watch) => createFromCopy(graph, data.listId, data.copy, watch)) : ok(earlier.value);
+  const made = earlier.value === undefined ? await makeKept(progress, soughtOf(data), async (watch) => createFromCopy(graph, data.listId, data.copy, watch)) : ok(earlier.value);
   return made.ok ? ok({ now: { listId: data.listId, taskId: made.value.id } }) : made;
 };
