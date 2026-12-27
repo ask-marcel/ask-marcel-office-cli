@@ -110,7 +110,8 @@ auth bin. The install is a copy: build and install again after a change.
 
 `bun scripts/deploy-local.ts <out-dir>` does the build, the packed check and the
 tarball in one command. It also compiles the three programs and checks the
-version of each one. It stops at the first step that fails, and the last line of
+version of each one. A program reads its environment only, and no `bunfig.toml` or
+`.env` of the folder where it starts. The script stops at the first step that fails, and the last line of
 a good run ends with `0 failures`. The new files move to `<out-dir>` only after
 the last check, so a failed build or check leaves the old ones. With `--global` it also
 installs the tarball, in its last step. After that, run

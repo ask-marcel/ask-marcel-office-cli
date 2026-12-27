@@ -16,7 +16,8 @@
  *      <out-dir>, and one `--version` of each program, which must be the version
  *      of its package. Playwright stays outside the auth program, because a
  *      compiled program cannot hold it: a browser sign-in needs an install, not
- *      this program;
+ *      this program. A program reads no settings file of Bun in the folder where
+ *      it starts;
  *   4. scripts/facade-bundle.ts, which packs the facade into the same folder;
  *   5. only now, the programs and the tarball move to <out-dir>, one after
  *      another, so a build or a check that fails leaves the old ones there. A
@@ -59,11 +60,16 @@ type Program = {
 
 const suffix = process.platform === 'win32' ? '.exe' : '';
 
+// A program starts in any folder of the user, and reads no settings file of Bun there.
+const NO_SETTINGS = ['--no-compile-autoload-bunfig', '--no-compile-autoload-dotenv', '--no-compile-autoload-package-json', '--no-compile-autoload-tsconfig'];
+
+/** The command that makes one program with the Bun runtime inside. */
+export const compileCommand = (entry: string, program: string): ReadonlyArray<string> => ['bun', 'build', '--compile', ...NO_SETTINGS, '--external', 'playwright', entry, '--outfile', program];
+
 const programSteps = (outDir: string, { folder, bin, version }: Program): ReadonlyArray<Step> => {
   const program = join(outDir, `${bin}${suffix}`);
-  const compile = ['bun', 'build', '--compile', '--external', 'playwright', 'src/main.ts', '--outfile', program];
   return [
-    { name: `compile ${bin}`, cmd: compile, cwd: join(ROOT, folder) },
+    { name: `compile ${bin}`, cmd: compileCommand('src/main.ts', program), cwd: join(ROOT, folder) },
     {
       name: `${bin} --version is ${version}`,
       cmd: [program, '--version'],
