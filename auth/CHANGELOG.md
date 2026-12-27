@@ -6,15 +6,19 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 
 ## Unreleased
 
-### Fixed: the program takes nothing from the folder where it starts
+### Fixed: settings files in your folder do not count for a child program
 
-- `install-browser` starts the installer of Playwright in the folder of Playwright, so
-  that settings files in your own folder do not count. A relative
-  `PLAYWRIGHT_BROWSERS_PATH` is still taken from your folder.
+- With Bun as the runtime, `install-browser` starts the installer of Playwright in the
+  folder of Playwright, so that settings files of Bun in your own folder do not count for
+  it. A relative `PLAYWRIGHT_BROWSERS_PATH` is still taken from your folder. On Node
+  nothing changes: it reads no such files.
 - A compiled program uses only the Playwright beside it, for the sign-in and for
   `install-browser`. When none is there, it says so.
 - The programs that `scripts/deploy-local.ts` compiles read no `.env` and no
   `bunfig.toml`. Give a value to them in the environment.
+- When you start the npm package itself with Bun (`bun dist/cli.js`), Bun still reads
+  `bunfig.toml` and `.env` in the folder where you start it, before our program runs.
+  Use Node, or start it in a folder of your own.
 
 ## 1.2.0
 
