@@ -115,7 +115,7 @@ export const moveTaskOp = (list: TodoList, task: TodoTask, to: TodoList, childre
         ok({
           ...change,
           after: { listId: to.id, list: to.displayName, taskId: id },
-          undo: { kind: 'move-todo-task-back', data: { listId: to.id, taskId: id, stamp, backTo: list.id } },
+          undo: { kind: 'move-todo-task-back', data: { listId: to.id, taskId: id, stamp, backTo: list.id }, keepsProgress: true },
         })
       );
     },

@@ -172,23 +172,28 @@ export const createFromCopy = async (graph: WriteGraph, listId: GraphId, copy: T
 
 type Deleted = { readonly state: 'gone' } | { readonly state: 'there' | 'unknown'; readonly error: GraphError };
 
+/** No answer, or the answer of a gateway: Microsoft can still do the request a moment later. */
+export const canStillHappen = (error: GraphError): boolean => error.type === 'network_error' || (error.type === 'api_error' && (error.status === 408 || error.status > 500));
+
 /**
  * Deletes the original of a copy. An error does not prove that the task is
- * still there: the answer can be lost, and an undo that was thought dead can
- * have deleted it. So after an error a read says it.
+ * still there: the answer can be lost, or come before the delete. So after an
+ * error a read says it, and `there` also needs an answer that refused the
+ * delete.
  */
 export const deleteOriginal = async (graph: WriteGraph, task: TodoTask): Promise<Deleted> => {
   const deleted = await graph.delete(taskPath(task.listId, task.id));
   if (deleted.ok) return { state: 'gone' };
   const read = await readTask(graph, task.listId, task.id);
-  if (read.ok) return { state: 'there', error: deleted.error };
-  return isNotThere(read.error) ? { state: 'gone' } : { state: 'unknown', error: deleted.error };
+  if (!read.ok && isNotThere(read.error)) return { state: 'gone' };
+  return { state: read.ok && !canStillHappen(deleted.error) ? 'there' : 'unknown', error: deleted.error };
 };
 
 // What the answer says of the copy when the original is there, or can be there.
-const copyAfter = async (graph: WriteGraph, copy: TodoTask, state: 'there' | 'unknown'): Promise<string> => {
+const copyAfter = async (graph: WriteGraph, task: TodoTask, copy: TodoTask, state: 'there' | 'unknown'): Promise<string> => {
   const where = `(task ${copy.id} in list ${copy.listId})`;
-  if (state === 'unknown') return `The CLI cannot read if the original is still there, so it keeps the copy ${where}. Look in both lists, and delete one of the two in To Do.`;
+  if (state === 'unknown')
+    return `Microsoft can still delete the original (task ${task.id} in list ${task.listId}), so the CLI keeps the copy ${where}. Look in both lists in some minutes. If the task is in both, delete one in To Do.`;
   const removed = await graph.delete(taskPath(copy.listId, copy.id));
   if (removed.ok) return 'The CLI deleted the copy again, so the task stays in its list.';
   return `The CLI could not delete the copy ${where}: the task is now in both lists. Delete one in To Do.`;
@@ -196,20 +201,20 @@ const copyAfter = async (graph: WriteGraph, copy: TodoTask, state: 'there' | 'un
 
 /**
  * Moves the task to the list `toListId`: a full copy there, then the delete of
- * the original. If the copy fails, or the original is still there after its
- * delete, the copy is deleted again and the original stays: the answer is the
- * error.
+ * the original. If the copy fails, or Microsoft refuses the delete of the
+ * original, the copy is deleted again and the original stays: the answer is
+ * the error.
  */
-export const moveTask = async (graph: WriteGraph, task: TodoTask, toListId: GraphId, watch: CopyWatch = NO_WATCH): Promise<Result<TodoTask, GraphError>> => {
+export const moveTask = async (graph: WriteGraph, task: TodoTask, toListId: GraphId): Promise<Result<TodoTask, GraphError>> => {
   const copy = await readCopy(graph, task);
   if (!copy.ok) return copy;
-  const created = await createFromCopy(graph, toListId, copy.value, watch);
+  const created = await createFromCopy(graph, toListId, copy.value);
   if (!created.ok) return created;
   const deleted = await deleteOriginal(graph, task);
   if (deleted.state === 'gone') return created;
   return err({
     type: 'validation_error',
     code: 'todo_move_failed',
-    message: `The copy of the task is made, but the delete of the original failed: ${deleted.error.message} ${await copyAfter(graph, created.value, deleted.state)}`,
+    message: `The copy of the task is made, but the delete of the original failed: ${deleted.error.message} ${await copyAfter(graph, task, created.value, deleted.state)}`,
   });
 };

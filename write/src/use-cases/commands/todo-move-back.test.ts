@@ -20,6 +20,7 @@ import { undoHandlers } from './write-commands.ts';
 
 const START = Date.parse('2026-11-18T09:10:00.000Z');
 const LOST: GraphError = { type: 'network_error', message: 'The answer was lost.' };
+const REFUSED: GraphError = { type: 'api_error', status: 403, message: 'Access is denied.' };
 
 type Page = { readonly value: ReadonlyArray<unknown>; readonly '@odata.nextLink'?: string };
 
@@ -138,10 +139,11 @@ describe('the undo of a moved task after an undo that was killed', () => {
     const { todo, journal } = await moved();
     await undo({ ...todo.graph, delete: async () => Promise.reject(new Error(KILLED)) }, journal, 0).catch(() => undefined);
     const [copy] = idsIn(todo, 'list-a');
+    const [original] = idsIn(todo, 'list-b');
     const second = await undo(failing(todo.graph, 'delete', movedTask, false), journal, 0);
     expect([second.status, second.reason]).toEqual([
       'failed',
-      `The task is back in its list (task ${copy} in list list-a), but the delete of the moved task failed: The answer was lost. Run this undo again to delete it.`,
+      `The task is back in its list (task ${copy} in list list-a), but the delete of the moved task (task ${original} in list list-b) failed: The answer was lost. Both stay for now. Run this undo again in some minutes: it deletes the moved task if it is still there.`,
     ]);
     expect(copiesOf(todo)).toHaveLength(2);
     expect((await undo(todo.graph, journal, 0)).status).toBe('undone');
@@ -187,7 +189,8 @@ describe('the undo of a moved task when it is not known if the copy was made', (
 
   it('waits 10 minutes when it finds no copy, because the first undo can still be at work, and then moves the task back', async () => {
     const { todo, journal } = await killedAtCreate(false);
-    const reason = 'Another undo of this move started less than 10 minutes ago and can still be at work. Nothing changed now. Wait 10 minutes, then run this undo again.';
+    const reason =
+      'An earlier undo of this move started less than 10 minutes ago, and Microsoft can still be at work on it. Nothing changed now. Wait 10 minutes, then run this undo again.';
     expect(await undo(listing(todo), journal, 9.99)).toMatchObject({ status: 'failed', reason });
     expect(await undo(listing(todo), journal, -9.99)).toMatchObject({ status: 'failed', reason });
     expect(idsIn(todo, 'list-a')).toEqual([]);
@@ -255,13 +258,14 @@ describe('the undo of a moved task when it is not known if the copy was made', (
     }
   });
 
-  it('after an error that ended the first undo, it looks for the copy and does not wait', async () => {
+  it('waits after a lost answer of the create, which Microsoft can still do, and not after a refusal', async () => {
     const lost = await moved();
     expect(await undo(failing(lost.todo.graph, 'post', newTask, true), lost.journal, 0)).toMatchObject({ status: 'failed', reason: 'The answer was lost.' });
-    expect((await undo(listing(lost.todo), lost.journal, 0)).reason).toStartWith('An earlier undo of this move did not finish');
+    expect((await undo(listing(lost.todo), lost.journal, 1)).reason).toStartWith('An earlier undo of this move started less than 10 minutes ago');
+    expect((await undo(listing(lost.todo), lost.journal, 10)).reason).toStartWith('An earlier undo of this move did not finish');
     expect(idsIn(lost.todo, 'list-a')).toHaveLength(1);
     const refused = await moved();
-    await undo(failing(refused.todo.graph, 'post', newTask, false), refused.journal, 0);
+    await undo(failing(refused.todo.graph, 'post', newTask, false, REFUSED), refused.journal, 0);
     expect((await undo(listing(refused.todo), refused.journal, 0)).status).toBe('undone');
   });
 });
