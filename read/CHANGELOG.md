@@ -28,6 +28,11 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   `.md`, `.sarif`, `.txt`, `.xml`, `.yaml` or `.yml`. Another text file in such a character
   set, for example `.sql`, `.tsv` or `.ini`, is refused with `unsupported_format` as before.
 
+### Fixed: the pictures of a long scanned PDF needed very much memory
+
+- The commands that give the images of a PDF kept the pixels of every page in memory to
+  the end. They now keep those of one page at a time. The images are the same.
+
 ## 1.2.0
 
 ### Added: an answer names the parts that it does not hold
