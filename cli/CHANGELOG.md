@@ -4,6 +4,59 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
+## 3.3.0 (2026-12-27)
+
+Each command and each option of 3.2.0 stays. This version repairs the undo of the write
+program, the reading of CSV and text files, and the search for a person.
+
+### Upgrade from 3.2.0
+
+1. Install the new version: `npm i -g ask-marcel-office-cli@latest`. Your sign-in
+   stays, and so do the write commands that you turned on.
+2. Restart all programs that use Ask Marcel, also your AI app with its MCP servers. An
+   old program that still runs refuses to undo a move or a delete that this version made
+   (`run_unreadable`).
+3. If a script or an agent of yours moves To Do tasks or uses `undo-run`, know the new
+   error codes. Each one changed nothing at this try, and its message says what to do:
+   - `undo_not_finished`, `todo_undo_not_finished` and `todo_move_not_finished`: an
+     earlier try was stopped, and it is not sure what it left. The message names what to
+     look at.
+   - `undo_running` and `work_running`: another program does the same work at this moment.
+4. If a script of yours reads the table of a CSV file, look at one file with `;` or tabs
+   between its cells. It came out as one column before, and is now a table. Two rare
+   kinds of file with commas are cut in another way too: the changelog of read names them.
+
+### Added
+
+- The undo of a move or a delete keeps how far it is. When it is stopped, the next one
+  ends the work.
+- Two undos of the same run cannot work at the same time.
+
+### Changed
+
+- After a move of a To Do task, when the answer to the delete of the original is lost,
+  late or a server error, both tasks stay, and the message names them. Before, the
+  command could delete the new one, and Microsoft could still delete the old one.
+- `get-user` with a mail address says "not found" only when both of its searches really
+  answered. When Microsoft was busy, the error now says that.
+
+### Fixed
+
+- A stopped `move-todo-task`, and a stopped undo of a move or a delete, could make a
+  second copy at the next try. This is repaired for a To Do task with its steps and
+  files, a file of a draft, a calendar draft, a Planner bucket and a Planner task.
+- A CSV file with `;` between the cells, as Excel writes it in many countries, or with
+  tabs, came out as one column.
+- A text, CSV or HTML file in Windows-1252 or UTF-16 lost its accents, or was refused.
+- A large file and the pictures of a long scanned PDF needed very much memory, which
+  could end the program on a computer with little free memory.
+- `install-browser` takes no settings file from the folder where you start it.
+
+The full list of changes of each program:
+[auth 1.2.1](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md),
+[read 1.2.1](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/CHANGELOG.md) and
+[write 1.3.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/CHANGELOG.md).
+
 ## 3.2.0 (2026-12-24)
 
 Each command, each option and each exit code of 3.1.0 stays. New are the command

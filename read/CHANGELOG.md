@@ -4,7 +4,7 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
-## Unreleased
+## 1.2.1
 
 ### Fixed: get-user said "not found" when only its second search failed
 
@@ -35,10 +35,12 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   `.md`, `.sarif`, `.txt`, `.xml`, `.yaml` or `.yml`. Another text file in such a character
   set, for example `.sql`, `.tsv` or `.ini`, is refused with `unsupported_format` as before.
 
-### Fixed: the pictures of a long scanned PDF needed very much memory
+### Fixed: large files and the pictures of a long scanned PDF needed very much memory
 
 - The commands that give the images of a PDF kept the pixels of every page in memory to
   the end. They now keep those of one page at a time. The images are the same.
+- A large CSV and each other large file needed up to about 40 times its size in memory.
+  They now need much less. The results are the same.
 
 ### Fixed: the token helper reads no settings files of your folder
 
