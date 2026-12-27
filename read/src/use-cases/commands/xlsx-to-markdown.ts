@@ -23,7 +23,7 @@ const DEFAULT_MAX_CELLS = 50_000;
 // embedded newline (Excel Alt+Enter) stays one cell instead of splitting the row.
 // Fast path when there are no quotes at all: no field can contain a separator, so
 // a plain comma/line split is exact AND allocation-light for the huge-sheet case.
-type CsvState = { readonly records: string[][]; row: string[]; cell: string; inQuotes: boolean };
+type CsvState = { readonly endsARun: ReadonlySet<string | undefined>; readonly records: string[][]; row: string[]; cell: string; inQuotes: boolean };
 
 // A cell takes its text in whole runs, never letter by letter: that took about 38 bytes of memory for each letter.
 // Inside a quoted cell the run ends at the next quote: a doubled one is a literal quote, a single one closes the cell.
@@ -41,12 +41,10 @@ const readQuoted = (csv: string, i: number, state: CsvState): number => {
   return quote + 1 - i;
 };
 
-const ENDS_A_RUN: ReadonlySet<string | undefined> = new Set(['"', ',', '\n', '\r']);
-
-// Outside quotes: a quote opens a cell, a comma ends one, a newline ends the row. Returns how many characters it consumed.
+// Outside quotes: a quote opens a cell, the separator ends one, a newline ends the row. Returns how many characters it consumed.
 const readPlain = (csv: string, i: number, state: CsvState): number => {
   let end = i;
-  while (end < csv.length && !ENDS_A_RUN.has(csv[end])) end += 1;
+  while (end < csv.length && !state.endsARun.has(csv[end])) end += 1;
   if (end > i) {
     state.cell += csv.slice(i, end);
     return end - i;
@@ -64,9 +62,9 @@ const readPlain = (csv: string, i: number, state: CsvState): number => {
   return 1;
 };
 
-const parseCsvRecords = (csv: string): string[][] => {
-  if (!csv.includes('"')) return csv.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line).split(','));
-  const state: CsvState = { records: [], row: [], cell: '', inQuotes: false };
+const parseCsvRecords = (csv: string, separator: string): string[][] => {
+  if (!csv.includes('"')) return csv.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line).split(separator));
+  const state: CsvState = { endsARun: new Set(['"', separator, '\n', '\r']), records: [], row: [], cell: '', inQuotes: false };
   let i = 0;
   while (i < csv.length) {
     i += state.inQuotes ? readQuoted(csv, i, state) : readPlain(csv, i, state);
@@ -77,7 +75,7 @@ const parseCsvRecords = (csv: string): string[][] => {
 };
 
 // Drop blank records (a lone empty cell from a blank line / trailing newline).
-const parseNonEmptyRecords = (csv: string): string[][] => parseCsvRecords(csv).filter((r) => !(r.length === 1 && r[0] === ''));
+const parseNonEmptyRecords = (csv: string, separator = ','): string[][] => parseCsvRecords(csv, separator).filter((r) => !(r.length === 1 && r[0] === ''));
 
 // A markdown table cell cannot contain a raw `|` (splits the column) or a newline
 // (breaks the row) — escape the pipe, fold embedded newlines to a single space.
@@ -109,12 +107,47 @@ const truncationHint = (rows: number, columns: number, maxCells: number): string
 // (rows × the widest row) exceeds `maxCells`. Parsing allocates ~O(input); the
 // expensive O(rows×cols) table string is built only under the cap — so emitting
 // the hint, not the table, is what protects against the multi-hundred-MB OOM.
-const renderCsvCapped = (csv: string, maxCells: number = DEFAULT_MAX_CELLS): string => {
-  const records = parseNonEmptyRecords(csv);
+const renderCsvCapped = (csv: string, maxCells: number = DEFAULT_MAX_CELLS, separator = ','): string => {
+  const records = parseNonEmptyRecords(csv, separator);
   if (records.length === 0) return '';
   const columns = records.reduce((max, r) => Math.max(max, r.length), 0);
   if (records.length * columns > maxCells) return truncationHint(records.length, columns, maxCells);
   return renderTable(records, columns);
+};
+
+// Excel writes a CSV with the list separator of the country: a `;` where the comma is the decimal sign.
+// On a tie the later one loses: `1,50;2,50` has a `;` in each record, and a file with commas has almost none.
+const SEPARATORS = [';', '\t', ','] as const;
+const SAMPLE_LETTERS = 65_536;
+const SAMPLE_RECORDS = 50;
+
+// How many of the records have the most frequent number of cells, when that is more than one.
+const evenRecords = (sample: string, separator: string): number => {
+  const counts = new Map<number, number>();
+  for (const { length } of parseNonEmptyRecords(sample, separator).slice(0, SAMPLE_RECORDS)) if (length > 1) counts.set(length, (counts.get(length) ?? 0) + 1);
+  return Math.max(0, ...counts.values());
+};
+
+const separatorOf = (csv: string): string => {
+  const sample = csv.slice(0, SAMPLE_LETTERS);
+  const scores = SEPARATORS.map((separator) => evenRecords(sample, separator));
+  const best = Math.max(...scores);
+  return best === 0 ? ',' : (SEPARATORS[scores.indexOf(best)] ?? ',');
+};
+
+// `sep=;` as the first line tells Excel the separator. It is no row of the table.
+const SEP_LINE = /^sep=([^\r\n])\r?\n/i;
+
+/**
+ * A CSV file as a table: the separator is the one that the file names, or the one that gives the most records of the same width.
+ * A file with more cells than the cap, but not when it is cut at its commas, keeps its text: it is given cut at its commas.
+ */
+const renderCsvFile = (csv: string, maxCells?: number): string => {
+  const named = SEP_LINE.exec(csv);
+  const table = named === null ? renderCsvCapped(csv, maxCells, separatorOf(csv)) : renderCsvCapped(csv.slice(named[0].length), maxCells, named[1]);
+  if (!table.startsWith(OMITTED_TABLE_MARKER)) return table;
+  const atCommas = renderCsvCapped(csv, maxCells);
+  return atCommas.startsWith(OMITTED_TABLE_MARKER) ? table : atCommas;
 };
 
 // One `## SheetName` section per sheet, capping oversized sheets to a hint.
@@ -180,5 +213,16 @@ const MAX_CELLS_OPTION: CommandOptionMeta = {
 /** `--sheet` narrows a workbook; on anything else it is refused rather than silently ignored. */
 const refuseSheet = (what: string): Result<never, GraphError> => err({ type: 'validation_error', message: `--sheet applies to a workbook (xlsx, xlsm, xls); ${what}` });
 
-export { csvToMarkdownSection, csvToMarkdownTable, MAX_CELLS_OPTION, maxCellsField, OMITTED_TABLE_MARKER, refuseSheet, renderCsvCapped, SHEET_OPTION, xlsxToMarkdown };
+export {
+  csvToMarkdownSection,
+  csvToMarkdownTable,
+  MAX_CELLS_OPTION,
+  maxCellsField,
+  OMITTED_TABLE_MARKER,
+  refuseSheet,
+  renderCsvCapped,
+  renderCsvFile,
+  SHEET_OPTION,
+  xlsxToMarkdown,
+};
 export type { XlsxToMarkdownOptions };
