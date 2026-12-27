@@ -63,6 +63,12 @@ const getProfile = async (graph: ReadGraph, path: string): ReturnType<ReadGraph[
   return basic;
 };
 
+const UNREADABLE_SEARCH: GraphError = {
+  type: 'validation_error',
+  code: 'user_search_unreadable',
+  message: 'The search for the mail address came back in an unreadable shape, so it is not known if the person is there. Run the command again.',
+};
+
 // id / UPN / email → the FULL directory profile (basic token, elevated fallback via getProfile).
 // encodeURIComponent is load-bearing: a guest UPN is `alice_x.com#EXT#@tenant...` and a raw `#` is
 // the URL fragment delimiter — fetch would drop everything from it and hit the wrong user. Encoding
@@ -76,9 +82,11 @@ const resolveByIdentifier = async (graph: ReadGraph, userId: string, query: Para
   // too. odataStringLiteral escapes the quote and percent-encodes: a plus-addressed
   // `alice+news@contoso.com` would otherwise reach Graph as `alice news@…` and match nobody.
   const byMail = await getProfile(graph, appendOData(`/users?$filter=mail eq '${odataStringLiteral(userId)}'`, query));
-  if (!byMail.ok) return direct;
+  // A search that failed says nothing about the person: a "not found" here would be read as "no longer there".
+  if (!byMail.ok) return byMail;
   const matches = (byMail.value as { readonly value?: ReadonlyArray<unknown> }).value;
-  return Array.isArray(matches) && matches.length > 0 ? ok(matches[0]) : direct;
+  if (!Array.isArray(matches)) return err(UNREADABLE_SEARCH);
+  return matches.length > 0 ? ok(matches[0]) : direct;
 };
 
 const execute: ReadCommand['execute'] = async (graph, params) => {
@@ -127,7 +135,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} get-user --user-id 'alice@contoso.com' --select 'id,displayName,mail,jobTitle,department'",
   responseShape:
-    'For an id / UPN / email: a single Microsoft Graph `user` resource projected to the default `$select` (id, displayName, userPrincipalName, mail, jobTitle, department, officeLocation, businessPhones, mobilePhone) unless `--select` overrides it; honours `--expand`. An email is tried against the sign-in UPN first, then falls back to the `mail` attribute (`$filter=mail eq`) so guest/B2B users resolve; an email that matches nobody returns the direct-path 404. For a name: `{ query, matches: [{ id, displayName, mail, jobTitle, department }] }` from the People API (empty `matches` when nobody in your relevant-people graph matches; re-query by a chosen GUID `id`, or by `mail` when the candidate is an external contact with a base64-ish People-API id — passing that id back is rejected with the same remedy). The id path resolves on the basic token; on a tenant that restricts basic directory reads it falls back to the elevated M365 token, which fail-fasts with `secondary_token_unavailable` when that token is cold (preflight with `{auth-bin} status`, re-capture with `{auth-bin} login`).',
+    'For an id / UPN / email: a single Microsoft Graph `user` resource projected to the default `$select` (id, displayName, userPrincipalName, mail, jobTitle, department, officeLocation, businessPhones, mobilePhone) unless `--select` overrides it; honours `--expand`. An email is tried against the sign-in UPN first, then falls back to the `mail` attribute (`$filter=mail eq`) so guest/B2B users resolve; an email that matches nobody returns the direct-path 404. That 404 comes only when both lookups answered: when the second one fails, its own error is the answer (a busy Graph, for example), so the person can still be there. For a name: `{ query, matches: [{ id, displayName, mail, jobTitle, department }] }` from the People API (empty `matches` when nobody in your relevant-people graph matches; re-query by a chosen GUID `id`, or by `mail` when the candidate is an external contact with a base64-ish People-API id — passing that id back is rejected with the same remedy). The id path resolves on the basic token; on a tenant that restricts basic directory reads it falls back to the elevated M365 token, which fail-fasts with `secondary_token_unavailable` when that token is cold (preflight with `{auth-bin} status`, re-capture with `{auth-bin} login`).',
   needsElevatedToken: true,
   effect: 'read',
   scopesRequired: ['User.Read.All'],
