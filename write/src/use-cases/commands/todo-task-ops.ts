@@ -133,7 +133,7 @@ export const deleteTaskOp = (list: TodoList, task: TodoTask, children: TaskChild
       if (!copy.ok) return outcomeOf(copy);
       const deleted = await graph.delete(change.target);
       if (!deleted.ok) return outcomeOf(deleted);
-      return outcomeOf(ok({ ...change, after: {}, undo: { kind: 'recreate-todo-task', data: { listId: list.id, copy: copy.value } } }));
+      return outcomeOf(ok({ ...change, after: {}, undo: { kind: 'recreate-todo-task', data: { listId: list.id, copy: copy.value, stamp: task.stamp }, keepsProgress: true } }));
     },
   };
 };
