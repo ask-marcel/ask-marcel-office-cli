@@ -11,6 +11,9 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 - An undo that was stopped between its copy and its delete left two tasks, and the
   next undo made a third. The undo now keeps in the run journal how far it is. The next
   one ends the work, or changes nothing and names the two tasks to look at.
+- The command `move-todo-task` (and a move in `apply-todo-ops`) that was stopped between its
+  copy and its delete left the task in both lists, and the same command made one more copy.
+  The next one now ends the work, or changes nothing and names the two tasks to look at.
 - The undo of a deleted task had the same fault, and has the same repair.
 - A move, and its undo, no longer lose the task when the answer to the delete of the
   original is lost or late: both tasks stay, and the message names them.
