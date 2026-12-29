@@ -4,6 +4,14 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Added: an error says if Microsoft refused, or gave no answer
+
+- When the token helper gives no token, the error names its `reason` (`refused` or
+  `no_answer`) and the AADSTS code of a refusal. With `no_answer`, the hint says to try
+  again before you sign in. Before, it said that there is no session.
+
 ## 1.2.1
 
 ### Fixed: get-user said "not found" when only its second search failed

@@ -429,8 +429,10 @@ with no shell, and it prints one JSON line (the contract is in the
 - One run serves all the calls for a tier (and a tenant) at the same time. Its
   token stays in memory for 5 minutes at most, and never when it expires in less
   than 5 minutes.
-- A failure gives the exit code of the helper, the length of its stdout and its
-  `errorCode`, never what it printed. A helper that does not start gives
+- A failure gives the exit code of the helper, the length of its stdout, its
+  `errorCode`, and its `cause`, `reason` and AADSTS code when it gave them. It never
+  gives what the helper printed. `reason no_answer` says that no usable answer came
+  from Microsoft, so try again before you sign in. A helper that does not start gives
   `token_helper_unavailable`.
 - Graph can refuse a basic or a guest token with a 401 and the code
   `InvalidAuthenticationToken` or `TokenExpired`. Then the bin asks the helper
