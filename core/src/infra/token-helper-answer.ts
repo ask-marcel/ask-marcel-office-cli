@@ -10,10 +10,11 @@ import { INSTALLED_PACKAGE } from '../domain/installed-package.ts';
 /*
  * Reads the token helper's one line (docs/plans/2026-10-01-package-split.md,
  * Token protocol): `{ accessToken, expiresOn, region? }` with exit 0, or
- * `{ errorCode, tier, message, remedy }` with exit 1 or 2. A failure is told
- * with the exit code, the stdout length and an errorCode this caller knows,
- * and nothing else the helper printed: its stdout reaches no error, log or MCP
- * result, so a token printed where it should not be goes nowhere.
+ * `{ errorCode, tier, message, remedy, cause?, reason?, aadsts? }` with exit 1 or
+ * 2. A failure is told with the exit code, the stdout length, the errorCode, cause
+ * and reason that this caller knows, and a plain AADSTS code. Nothing else the
+ * helper printed is told: its stdout reaches no error, log or MCP result, so a
+ * token printed where it should not be goes nowhere.
  */
 
 // `region` comes with the two chat tiers, unchecked: it is checked where a URL
@@ -34,6 +35,11 @@ const KNOWN_CODES: ReadonlyArray<string> = [
 // after the browser sign-in). A cause not in this list goes nowhere.
 const KNOWN_CAUSES: ReadonlyArray<string> = ['session_ended'];
 
+// Why a renewal gave no token: Entra refused it, or no usable answer came. The
+// code of Entra is named only when it is a plain AADSTS code.
+const KNOWN_REASONS: ReadonlyArray<string> = ['refused', 'no_answer'];
+const AADSTS_CODE = /^AADSTS\d{1,10}$/;
+
 // The helper's own rule: a failure that carries no code gets its tier's.
 export const tierCode = (tier: TokenTier): string => (tier === 'basic' ? 'not_authenticated' : 'secondary_token_unavailable');
 
@@ -50,6 +56,16 @@ const knownCause = (parsed: unknown): string | undefined => {
   return KNOWN_CAUSES.find((known) => known === cause);
 };
 
+const knownReason = (parsed: unknown): string | undefined => {
+  const reason = fieldOf(parsed, 'reason');
+  return KNOWN_REASONS.find((known) => known === reason);
+};
+
+const plainAadsts = (parsed: unknown): string | undefined => {
+  const aadsts = fieldOf(parsed, 'aadsts');
+  return typeof aadsts === 'string' && AADSTS_CODE.test(aadsts) ? aadsts : undefined;
+};
+
 const BY_HAND_FLAG: Partial<Readonly<Record<TokenTier, string>>> = { guest: ' --tenant <guid>', sharepoint: ' --host <host>' };
 
 const byHand = (tier: TokenTier): string => `{auth-bin} token --tier ${tier}${BY_HAND_FLAG[tier] ?? ''}`;
@@ -63,7 +79,15 @@ const olderHelper = (tier: TokenTier, code: string | undefined): string => (tier
 const failed = (tier: TokenTier, run: ProcessRunResult, parsed: unknown): Result<never, TokenError> => {
   const code = knownCode(parsed);
   const cause = knownCause(parsed);
-  const told = (code === undefined ? 'no errorCode it knows' : `errorCode ${code}`) + (cause === undefined ? '' : `, cause ${cause}`);
+  const reason = knownReason(parsed);
+  const told = [
+    code === undefined ? 'no errorCode it knows' : `errorCode ${code}`,
+    cause === undefined ? undefined : `cause ${cause}`,
+    reason === undefined ? undefined : `reason ${reason}`,
+    plainAadsts(parsed),
+  ]
+    .filter((part) => part !== undefined)
+    .join(', ');
   const bytes = new TextEncoder().encode(run.stdout).byteLength;
   return err({
     type: 'auth_failed',

@@ -11,7 +11,12 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 // it is only likely that a person is needed.
 type AuthFailureCause = 'session_ended' | 'refused' | 'doubtful_page';
 
-type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: AuthFailureCause; aadsts?: string } | { type: 'auth_cancelled' };
+// Why Microsoft gave no token for the refresh token. `refused`: Entra said no, and
+// `aadsts` is its code. `no_answer`: no usable answer came (no network, a service
+// that is down or busy, a page of another network), so a later try can pass.
+type RenewalFailure = { readonly reason: 'refused' | 'no_answer'; readonly aadsts?: string };
+
+type AuthError = { type: 'auth_failed'; message: string; code?: string; cause?: AuthFailureCause; aadsts?: string; renewal?: RenewalFailure } | { type: 'auth_cancelled' };
 
 // The code of a browser that did not start in its time limit. The sign-in is
 // not in doubt, so `login` stops there and keeps the browser cookies.
@@ -89,4 +94,4 @@ type AuthSession = {
 };
 
 export { BROWSER_LAUNCH_TIMEOUT_CODE, BROWSER_MISSING_CODE, NOBODY_SIGNED_IN_MESSAGE, SIGN_IN_NEEDS_PERSON_CODE, SIGN_IN_NOT_RENEWED_CODE };
-export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, KeepAlive, SessionEnd, SilentRequest, SilentTry };
+export type { AuthError, AuthFailureCause, AuthSession, CachedTierInfo, KeepAlive, RenewalFailure, SessionEnd, SilentRequest, SilentTry };
