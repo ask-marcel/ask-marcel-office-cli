@@ -1,118 +1,118 @@
 <div align="center">
 
-# ask-marcel-office
+# ask-marcel-office-cli
 
-### The Microsoft 365 command line built for AI agents
+### Microsoft 365 on the command line, for AI agents
 
-**One sign-in. No Azure app registration. Every document as clean markdown.**
+Your agent reads mail, calendar, Teams and files as clean markdown.<br>
+One sign-in in your browser. No Azure app registration.
 
-Outlook · OneDrive · SharePoint · Calendar · Excel · Teams · Planner · To Do · OneNote · People
-
-[Packages](#the-three-packages) · [Install](#install) · [Agent skill](#the-agent-skill) · [Roadmap](#roadmap) · [Develop](#develop)
+[Website](https://www.ask-marcel.com) · [Install](#start-in-three-steps) · [npm](https://www.npmjs.com/package/ask-marcel-office-cli) · [Guide](read/README.md) · [All commands](read/COMMANDS.md)
 
 </div>
 
----
+An invented mail, as your agent gets it:
 
-ask-marcel-office gives a tool-calling agent (Claude Code, Cursor, Cline, an MCP
-host or your own loop) access to your Microsoft 365 data through Microsoft
-Graph. You sign in one time, in a browser, as yourself. You do not need an Azure
-app registration, the consent of a tenant admin or a client secret. Office
-files, PDF files and mail become clean markdown, so the agent can read them.
+```console
+$ ask-marcel-office-read convert-local-file-to-markdown --path ./mail.eml
+# Budget for the spring launch
 
-The project is one npm package, `ask-marcel-office-cli`, with three programs.
-Each program has its own folder here, its own MCP server and its own docs.
-An agent that has a shell calls the programs from it.
+**From:** Jordan Avery <jordan.avery@example.com>
+**To:** Sam Rivera <sam.rivera@example.com>
+**Date:** Mon, 05 Jan 2026 09:12:00 GMT
 
-## The three packages
+Hi Sam,
 
-| Folder | Program | What it does | Do you need it? | Docs |
-|:--|:--|:--|:--|:--|
-| `auth/` | `ask-marcel-office-auth` | Signs you in, keeps the token cache and gives the tokens to the other two packages. | Yes | [README](auth/README.md) · [USAGE](auth/USAGE.md) · [COMMANDS](auth/COMMANDS.md) |
-| `read/` | `ask-marcel-office-read` | Reads mail, calendar, OneDrive and SharePoint, Teams and chats, users, Excel, OneNote, To Do and Planner. Converts files and mail to markdown. It cannot change your tenant. | Yes | [README](read/README.md) · [USAGE](read/USAGE.md) · [COMMANDS](read/COMMANDS.md) |
-| `write/` | `ask-marcel-office-write` | Writes mail drafts and calendar drafts and never sends them. Changes the state of mail, and the tasks of To Do and Planner. Each change has a dry-run and an undo. Converts mail, group post and calendar attachments to PDF through a temporary OneDrive file. | Only to change your tenant or to convert to PDF | [README](write/README.md) · [USAGE](write/USAGE.md) · [COMMANDS](write/COMMANDS.md) |
+The new total is below. Can you confirm by **Friday**?
 
-Start with the [read package README](read/README.md). It shows what an agent
-can do with your Microsoft 365 data.
+| Item | Cost |
+| --- | --- |
+| Design | 4,000 |
+| Print | 1,500 |
 
-`ask-marcel-office-cli` installs the three programs in one step
-([README](cli/README.md)). The folders have package names of the form
-`@ask-marcel/office-...`. On npm these names belong to somebody else: do not
-install them.
+Jordan
+```
 
-## Install
+This command reads a file on your disk and needs no sign-in: try it with a file of yours.
+
+This is a tool for developers of AI agents: Claude Code, Cursor, any MCP client or
+your own loop. Do you want a teammate for your office work, with no terminal?
+Go to [Ask Marcel](https://github.com/ask-marcel/ask-marcel).
+
+## Start in three steps
+
+You need Node 20 or later on Windows, macOS or Linux, a Microsoft 365 account, and
+a browser on a screen. Ask your IT team first: some companies block this sign-in.
+
+**1. Install the three programs.**
 
 ```sh
 npm i -g ask-marcel-office-cli
-ask-marcel-office-auth login
-ask-marcel-office-read my-quick-context
 ```
 
-Each write command that changes Microsoft 365 is off after the install. Turn on
-the commands that you want with `ask-marcel-office-write config`: the
-[write package README](write/README.md#turn-the-commands-on) tells how.
+> [!WARNING]
+> Install only `ask-marcel-office-cli`. On npm, the names `@ask-marcel/office-auth`,
+> `@ask-marcel/office-read` and `@ask-marcel/office-write` belong to somebody else.
 
-The programs need Node 20 or later, on macOS, Windows or Linux. Bun can
-install the package too, but the programs start with Node. Each README shows how to register the MCP server of its program.
-
-## If you used 2.8.0
-
-The bin `ask-marcel-office` is gone. A script or a skill that calls it must
-call the bin of the package that owns the command:
-
-| Command of 2.8.0 | Bin to call now |
-|:--|:--|
-| `login`, `logout`, `scopes-check` (now `status`) | `ask-marcel-office-auth` |
-| The mail draft commands and the `*-to-pdf` conversions | `ask-marcel-office-write` |
-| All the other commands | `ask-marcel-office-read` |
-
-`scopes-check` and `update` are gone. The [changelog](cli/CHANGELOG.md) gives the
-steps of the upgrade and the full list of changes. The write program also has
-commands that 2.8.0 did not have: its [README](write/README.md) lists them.
-
-## The agent skill
-
-For the daily plan and for work with an AI agent, see the skill repository
-[`ask-marcel`](https://github.com/ask-marcel/ask-marcel).
-
-This repository used to have a small skill with the same name. If you copied it,
-open `SKILL.md` in `~/.claude/skills/ask-marcel/`, or in the skill folder of your
-agent. Only if its title starts with "Answer a question", delete that folder.
-With another title it is the new skill: keep it. If you also copied
-`ms365-document-reader.md` into the agents folder of your agent, delete that file.
-
-## Roadmap
-
-The sign-in drives a real browser, so it does not work in a sandbox with no
-browser, such as a normal chat. A server with no screen can sign in through a
-virtual screen ([auth usage guide](auth/USAGE.md#a-linux-server-with-no-screen)),
-and the read and write programs can take a token from `ASKMARCEL_TOKEN_BASIC` or
-`ASKMARCEL_TOKEN_COMMAND`, with no browser.
-
-- Long term, not started: a sign-in with the client id and the client secret of
-  an app, with no browser. Each organization would register its own app, and an
-  administrator would give it its rights. The app would then act as itself, not
-  as you.
-
-## Develop
-
-Set up a checkout one time. The second command switches on the commit hooks
-(`.githooks/`); `bun install` warns while they are off.
+**2. Sign in.** Edge or Chrome opens on the normal Microsoft page. To sign out later, run
+`ask-marcel-office-auth logout`.
 
 ```sh
-bun install
-git config core.hooksPath .githooks
+ask-marcel-office-auth login
 ```
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): the workspace, the commands of each
-  folder, the pre-commit hook and the CI jobs.
-- [QA playbook](docs/QA-PLAYBOOK.md): the full health check of the command
-  surface before a release.
-- [The package split plan](docs/plans/2026-10-01-package-split.md) and the
-  [architecture decision records](docs/adr/).
-- Questions, requests and pull requests: the
-  [issues page](https://github.com/ask-marcel/ask-marcel-office-cli/issues).
+**3. Read.** The first command shows who you are and where your mail, calendar and
+files are. The second lists your meetings of the next 7 days.
+
+```sh
+ask-marcel-office-read my-quick-context
+ask-marcel-office-read list-calendar-view --start-date-time today --end-date-time +7d
+```
+
+Now connect your agent. If it can run commands, tell it to start with
+`ask-marcel-office-read help-json --terse`: that lists what it can do. If it is an MCP
+client, [register the server](read/README.md#mcp-server).
+Microsoft asks you to sign in again after about 24 hours.
+
+## What it does
+
+One install gives three programs. Each one is a command line and an MCP server.
+
+| Program | What it does | Docs |
+|:--|:--|:--|
+| `ask-marcel-office-auth` | Signs you in, and keeps the sign-in on your computer | [Guide](auth/README.md) · [Usage](auth/USAGE.md) · [Commands](auth/COMMANDS.md) |
+| `ask-marcel-office-read` | Reads Outlook, calendar, OneDrive, SharePoint, Teams, Excel, OneNote, To Do, Planner and people. Turns Word, Excel, PowerPoint, PDF and mail into markdown | [Guide](read/README.md) · [Usage](read/USAGE.md) · [Commands](read/COMMANDS.md) |
+| `ask-marcel-office-write` | Prepares mail and calendar drafts. Changes mail folders and flags, tasks and OneDrive files. Converts attachments to PDF | [Guide](write/README.md) · [Usage](write/USAGE.md) · [Commands](write/COMMANDS.md) |
+
+## What it never does
+
+- **It never sends a mail, and it invites nobody to a meeting.** A draft waits until you send it.
+- **The read program changes nothing** in your Microsoft 365.
+- **It changes nothing before you say so.** The commands that change something are
+  off until you [turn them on](write/README.md#turn-the-commands-on). Each has a dry
+  run and an undo. One exception: a PDF conversion puts a copy in your OneDrive for
+  a moment, then removes it.
+- **It sends us nothing.** We have no server and no usage data. The programs talk to
+  Microsoft, and ask npm for the latest version. Your agent sends what it reads to
+  its own AI company.
+
+## More
+
+- [How it compares](read/README.md#the-difference-in-practice) with Microsoft Graph and other tools
+- [Upgrade from 2.8.0, or remove the old skill](docs/UPGRADE-FROM-2.8.0.md)
+- [Servers with no screen, and what comes later](docs/ROADMAP.md)
+- [Contribute](CONTRIBUTING.md) · [Changelog](cli/CHANGELOG.md) · [Questions and requests](https://github.com/ask-marcel/ask-marcel-office-cli/issues)
+- [Report a security problem](SECURITY.md) in private
+
+## The Ask Marcel family
+
+| Repository | For whom | What it is |
+|:--|:--|:--|
+| [ask-marcel](https://github.com/ask-marcel/ask-marcel) | Everybody: start here | The teammate who prepares your Microsoft 365 work |
+| **ask-marcel-office-cli** | Developers of AI agents | Microsoft 365 on the command line, for AI agents |
+| [ask-marcel-office-sync](https://github.com/ask-marcel/ask-marcel-office-sync) | Developers, power users | Your Microsoft 365 as Markdown files, on your computer |
+| [ask-marcel-landing-page](https://github.com/ask-marcel/ask-marcel-landing-page) | Contributors | The website [www.ask-marcel.com](https://www.ask-marcel.com) |
 
 ## License
 
-MIT © vdelacou
+[MIT](LICENSE) © vdelacou
