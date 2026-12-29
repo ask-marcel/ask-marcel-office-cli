@@ -1,15 +1,15 @@
 # ask-marcel-office-cli
 
-The Microsoft 365 command line built for AI agents. One install gives three
-programs:
+**Microsoft 365 on the command line, for AI agents.** Your agent reads mail,
+calendar, Teams and files as clean markdown. One sign-in in your browser. No Azure
+app registration.
 
-| Program | What it does |
-|:--|:--|
-| [`ask-marcel-office-auth`](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/README.md) | Signs you in, keeps the token cache and gives the tokens to the other two programs |
-| [`ask-marcel-office-read`](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/README.md) | Reads your Microsoft 365 data, and converts files and mail to markdown |
-| [`ask-marcel-office-write`](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/README.md) | Writes mail drafts and calendar drafts that it never sends, changes the state of mail and the tasks of To Do and Planner, and converts attachments to PDF |
+[Website](https://www.ask-marcel.com) · [Guide](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/README.md) · [All commands](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/COMMANDS.md) · [Report a security problem](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/SECURITY.md)
 
 ## Install
+
+You need Node 20 or later on macOS, Windows or Linux, a Microsoft 365 account, and a
+browser on a screen. Ask your IT team first: some companies block this sign-in.
 
 ```sh
 npm i -g ask-marcel-office-cli
@@ -17,12 +17,21 @@ ask-marcel-office-auth login
 ask-marcel-office-read my-quick-context
 ```
 
-The programs need Node 20 or later, on macOS, Windows or Linux. Bun can
-install the package too, but the programs start with Node. To see which version you have, run `npm ls -g ask-marcel-office-cli`: the
-`--version` of a program gives the version of that program only.
+> **Install only this name.** Do not install `@ask-marcel/office-auth`,
+> `@ask-marcel/office-read` or `@ask-marcel/office-write` from npm. These names there
+> belong to somebody else.
 
-Do not install `@ask-marcel/office-auth`, `@ask-marcel/office-read` or
-`@ask-marcel/office-write` from npm. These names there belong to somebody else.
+Bun can install the package too, but the programs start with Node. To see which
+version you have, run `npm ls -g ask-marcel-office-cli`: the `--version` of a program
+gives the version of that program only.
+
+## Three programs
+
+| Program | What it does |
+|:--|:--|
+| [`ask-marcel-office-auth`](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/README.md) | Signs you in, keeps the token cache and gives the tokens to the other two programs |
+| [`ask-marcel-office-read`](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/README.md) | Reads your Microsoft 365 data, and converts files and mail to markdown |
+| [`ask-marcel-office-write`](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/README.md) | Writes mail drafts and calendar drafts that it never sends, changes the state of mail and the tasks of To Do and Planner, and converts attachments to PDF |
 
 ## Write commands are off
 
