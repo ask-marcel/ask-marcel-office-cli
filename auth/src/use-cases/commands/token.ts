@@ -41,6 +41,9 @@ const REMEDY: Readonly<Record<Exclude<FailureCode, 'secondary_token_unavailable'
 // remedy does not say it a second time.
 const SESSION_ENDED_REMEDY = 'After the sign-in, `{auth-bin} status` shows the predicted end of the new session, and a sign-in policy of your organization can end it earlier.';
 
+// Put before the remedy of the code: the sign-in can still be good.
+const NO_ANSWER_REMEDY = 'Microsoft gave no usable answer, so the network or the service can be down. Try again first. If it still fails with a good network: ';
+
 const INVALID_REGION_MESSAGE = 'The token cache names a Teams region that is not a region name, so no token was handed out.';
 const INVALID_REGION_REMEDY = 'Run `{auth-bin} login --force` in a terminal to capture the region again. Check with `{auth-bin} status`.';
 
@@ -54,8 +57,9 @@ const codeOf = (tier: TokenTier, error: AuthError): FailureCode => {
 const failureLine = (tier: TokenTier, error: AuthError): TokenFailureLine => {
   const errorCode = codeOf(tier, error);
   if (error.type === 'auth_cancelled') return { errorCode, tier, message: 'The sign-in was cancelled.', remedy: REMEDY.auth_cancelled };
-  if (error.cause === 'session_ended') return { errorCode, tier, message: error.message, remedy: SESSION_ENDED_REMEDY, cause: error.cause };
-  return { errorCode, tier, message: error.message, remedy: errorCode === 'secondary_token_unavailable' ? SECONDARY_REMEDY[tier] : REMEDY[errorCode] };
+  if (error.cause === 'session_ended') return { errorCode, tier, message: error.message, remedy: SESSION_ENDED_REMEDY, cause: error.cause, ...error.renewal };
+  const remedy = errorCode === 'secondary_token_unavailable' ? SECONDARY_REMEDY[tier] : REMEDY[errorCode];
+  return { errorCode, tier, message: error.message, remedy: error.renewal?.reason === 'no_answer' ? NO_ANSWER_REMEDY + remedy : remedy, ...error.renewal };
 };
 
 const expiresOn = (token: AccessToken): number => {

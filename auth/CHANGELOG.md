@@ -4,6 +4,17 @@ All notable changes to `@ask-marcel/office-auth` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Added: the token helper says why a renewal failed
+
+- The failure line of the token helper has a new field `reason` when a renewal was tried:
+  `refused` when Entra said no, or `no_answer` when no usable answer came (no network, a
+  service that is down or busy, a page of another network). With `refused`, the field
+  `aadsts` holds the code of Entra when it gave one.
+- With `no_answer`, the remedy says to try again before you sign in.
+- The error codes, `cause` and the messages do not change.
+
 ## 1.2.1
 
 ### Fixed: settings files in your folder do not count for a child program

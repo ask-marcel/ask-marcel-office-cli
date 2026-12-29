@@ -4,13 +4,21 @@ import { parseSharePointHost } from '@ask-marcel/office-core/domain/sharepoint-h
 import { tenantId } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { parseTokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
+import type { RenewalFailure } from '../ports/auth-session.ts';
 import type { TokenRequest, TokenTier } from '../ports/token-issuer.ts';
 
 // The one line the helper prints when it hands out no token. `tier` is null when
 // the caller named none the helper knows.
 // `cause` is there only when the ladder knows why: `session_ended` when Entra
-// refused the refresh token because the sign-in session ended.
-type TokenFailureLine = { readonly errorCode: string; readonly tier: TokenTier | null; readonly message: string; readonly remedy: string; readonly cause?: 'session_ended' };
+// refused the refresh token because the sign-in session ended. `reason` and `aadsts`
+// are there only when a renewal was tried and failed.
+type TokenFailureLine = {
+  readonly errorCode: string;
+  readonly tier: TokenTier | null;
+  readonly message: string;
+  readonly remedy: string;
+  readonly cause?: 'session_ended';
+} & Partial<RenewalFailure>;
 
 type TokenArgs = { readonly request: TokenRequest; readonly rejected?: TokenFingerprint };
 

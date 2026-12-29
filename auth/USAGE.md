@@ -170,9 +170,15 @@ The full call is `--tier <basic|elevated|chatsvcagg|ic3|guest|sharepoint>`. The
 | Exit | stdout |
 |:--|:--|
 | 0 | `{"accessToken":"…","expiresOn":1760000000}`. `expiresOn` is the `exp` of the token, in seconds since the epoch. The chatsvcagg and ic3 tiers add `"region":"emea"`. |
-| 1 | `{"errorCode":"…","tier":"basic","message":"…","remedy":"…"}`, with the error code `not_authenticated`, `secondary_token_unavailable`, `auth_cancelled`, `sign_in_in_progress` or `token_cache_unwritable`. When the sign-in session ended, the line adds `"cause":"session_ended"`. |
+| 1 | `{"errorCode":"…","tier":"basic","message":"…","remedy":"…"}`, with the error code `not_authenticated`, `secondary_token_unavailable`, `auth_cancelled`, `sign_in_in_progress` or `token_cache_unwritable`. When the sign-in session ended, the line adds `"cause":"session_ended"`. When a renewal was tried and failed, it adds a `reason` (see below). |
 | 2 | The same shape with `"errorCode":"invalid_arguments"`. `tier` is `null` when the call names no known tier. |
 
+- `reason` tells why a renewal gave no token. With `"reason":"refused"`, Entra said
+  no, and `aadsts` holds its code when it gave one, for example
+  `"aadsts":"AADSTS50173"`. With `"reason":"no_answer"`, no usable answer came: there
+  is no network, the service is down or busy, or a page of another network answered.
+  Then the sign-in can still be good, so try again before you sign in. A line with no
+  `reason` says that no renewal was tried, or that it failed on this computer.
 - `--tenant` goes with the `guest` tier only, and that tier needs it.
 - `--reject` gives the SHA-256 of a token that a service refused with a 401, as
   64 lowercase hex digits. Never give the token. If the cache still holds that

@@ -10,7 +10,7 @@ import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fing
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
-import type { AuthError, AuthFailureCause, CachedTierInfo, KeepAlive, SessionEnd, SilentTry } from '../use-cases/ports/auth-session.ts';
+import type { AuthError, AuthFailureCause, CachedTierInfo, KeepAlive, RenewalFailure, SessionEnd, SilentTry } from '../use-cases/ports/auth-session.ts';
 import { SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
 import type { TokenIssuer, TokenRequest } from '../use-cases/ports/token-issuer.ts';
 import type { TokenInfo, TokenReport, TokenReportError, TokenTierInfo } from '../use-cases/ports/token-report.ts';
@@ -489,6 +489,19 @@ const refusalCause = ({ error, aadsts }: RefusalCodes): { readonly cause?: AuthF
   return REFUSED_GRANTS.includes(error ?? '') ? { cause: 'refused' } : {};
 };
 
+const NO_RENEWAL_ANSWER: RenewalFailure = { reason: 'no_answer' };
+
+// `error` missing: the answer is not one of Entra. A busy or broken service can give
+// codes too, but they say nothing about the refresh token.
+const renewalFailure = (status: number, { error, aadsts }: RefusalCodes): RenewalFailure => {
+  if (error === undefined || status === 429 || status >= 500) return NO_RENEWAL_ANSWER;
+  return { reason: 'refused', ...(aadsts === undefined ? {} : { aadsts }) };
+};
+
+// The failed renewal of an error, to pass on with the message of a tier.
+const renewalOf = (error: AuthError): { readonly renewal?: RenewalFailure } => (error.type === 'auth_failed' && error.renewal !== undefined ? { renewal: error.renewal } : {});
+const renewalIn = (r: Result<unknown, AuthError> | undefined): { readonly renewal?: RenewalFailure } => (r === undefined || r.ok ? {} : renewalOf(r.error));
+
 const wasRefused = (r: Result<unknown, AuthError>): boolean => !r.ok && r.error.type === 'auth_failed' && r.error.cause !== undefined;
 
 const isTokenAnswer = (body: unknown): body is TokenAnswer => {
@@ -527,9 +540,9 @@ const readTokenAnswer = async (res: Response): Promise<Result<TokenAnswer, AuthE
     body = withOddFieldsRead(await res.json());
   } catch (e) {
     const problem = e instanceof Error && e.name === 'TimeoutError' ? `did not arrive within ${REQUEST_TIMEOUT_LABEL}` : 'could not be read as JSON';
-    return err({ type: 'auth_failed', message: `refresh failed (${res.status}): its answer ${problem}` });
+    return err({ type: 'auth_failed', message: `refresh failed (${res.status}): its answer ${problem}`, renewal: NO_RENEWAL_ANSWER });
   }
-  if (!isTokenAnswer(body)) return err({ type: 'auth_failed', message: `refresh failed (${res.status}): its answer is not a token response` });
+  if (!isTokenAnswer(body)) return err({ type: 'auth_failed', message: `refresh failed (${res.status}): its answer is not a token response`, renewal: NO_RENEWAL_ANSWER });
   return ok(body);
 };
 
@@ -824,7 +837,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return err({ type: 'auth_failed', message: msg });
+      return err({ type: 'auth_failed', message: msg, renewal: NO_RENEWAL_ANSWER });
     }
     if (!res.ok) {
       // Without the codes a dead refresh token reads as a bare 400, and the
@@ -832,7 +845,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
       const codes = await refusalCodes(res);
       logger.warn('auth.refresh.redeem_failed', { tier, status: res.status, ...codes });
       const detail = [res.status, codes.error, codes.aadsts].filter((part) => part !== undefined).join(', ');
-      return err({ type: 'auth_failed', message: `refresh failed (${detail})`, ...refusalCause(codes) });
+      return err({ type: 'auth_failed', message: `refresh failed (${detail})`, ...refusalCause(codes), renewal: renewalFailure(res.status, codes) });
     }
     const answer = await readTokenAnswer(res);
     if (!answer.ok) return answer;
@@ -905,9 +918,9 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   };
 
   // The cause of a failure and the code that Entra gave for it, passed on together.
-  const causeOf = (error: AuthError): { readonly cause?: AuthFailureCause; readonly aadsts?: string } => {
-    if (error.type !== 'auth_failed' || error.cause !== 'session_ended') return {};
-    return { cause: error.cause, ...(error.aadsts === undefined ? {} : { aadsts: error.aadsts }) };
+  const causeOf = (error: AuthError): Partial<Pick<Extract<AuthError, { type: 'auth_failed' }>, 'cause' | 'aadsts' | 'renewal'>> => {
+    if (error.type !== 'auth_failed' || error.cause !== 'session_ended') return renewalOf(error);
+    return { cause: error.cause, ...(error.aadsts === undefined ? {} : { aadsts: error.aadsts }), ...renewalOf(error) };
   };
 
   const refreshSubstrateToken = async (
@@ -980,18 +993,18 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     if (endCode !== undefined) {
       const refused = `the ${token} token (${endCode})`;
       const message = sessionEndedMessage(refused) + neededByNote(commands, 'it');
-      return err({ type: 'auth_failed', message, code: SECONDARY_TOKEN_UNAVAILABLE_CODE, cause: 'session_ended' });
+      return err({ type: 'auth_failed', message, code: SECONDARY_TOKEN_UNAVAILABLE_CODE, cause: 'session_ended', ...renewalIn(failed) });
     }
-    return err({ type: 'auth_failed', message: failFastSecondaryMessage(token, commands, remedy), code: SECONDARY_TOKEN_UNAVAILABLE_CODE });
+    return err({ type: 'auth_failed', message: failFastSecondaryMessage(token, commands, remedy), code: SECONDARY_TOKEN_UNAVAILABLE_CODE, ...renewalIn(failed) });
   };
   const elevatedUnavailable = (): Result<never, AuthError> => secondaryUnavailable('Elevated (M365)', secondaryTokenCommands.elevated, RECAPTURE_ELEVATED_VIA_LOGIN);
   const chatsvcaggUnavailable: FailFast = (failed) => secondaryUnavailable('chatsvcagg (Teams chat)', secondaryTokenCommands.chatsvcagg, RECAPTURE_VIA_LOGIN, failed);
   const ic3Unavailable: FailFast = (failed) => secondaryUnavailable('ic3 (Teams chat history)', secondaryTokenCommands.ic3, RECAPTURE_VIA_LOGIN, failed);
   const notAuthenticated: FailFast = (failed) => {
     const endCode = sessionEndCode(failed);
-    if (endCode === undefined) return err({ type: 'auth_failed', message: NOT_AUTHENTICATED_MESSAGE, code: NOT_AUTHENTICATED_CODE });
+    if (endCode === undefined) return err({ type: 'auth_failed', message: NOT_AUTHENTICATED_MESSAGE, code: NOT_AUTHENTICATED_CODE, ...renewalIn(failed) });
     const message = sessionEndedMessage(`the basic (Microsoft Graph) token (${endCode})`);
-    return err({ type: 'auth_failed', message, code: NOT_AUTHENTICATED_CODE, cause: 'session_ended' });
+    return err({ type: 'auth_failed', message, code: NOT_AUTHENTICATED_CODE, cause: 'session_ended', ...renewalIn(failed) });
   };
 
   // The rungs that need a browser, when this session may open one.
@@ -1137,12 +1150,19 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const sharePointRefusal = (error: AuthError): Result<never, AuthError> => {
     const detail = error.type === 'auth_failed' ? error.message : 'cancelled';
     if (error.type === 'auth_failed' && error.cause === 'session_ended') {
-      return err({ type: 'auth_failed', message: sessionEndedMessage(`the SharePoint token (${detail})`), code: SECONDARY_TOKEN_UNAVAILABLE_CODE, cause: 'session_ended' });
+      return err({
+        type: 'auth_failed',
+        message: sessionEndedMessage(`the SharePoint token (${detail})`),
+        code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
+        cause: 'session_ended',
+        ...renewalOf(error),
+      });
     }
     return err({
       type: 'auth_failed',
       message: `No SharePoint token for this host (${detail}): the host may belong to another tenant, or its administrator may not allow this client.`,
       code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
+      ...renewalOf(error),
     });
   };
 
@@ -1219,12 +1239,14 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
         message: sessionEndedMessage(`a guest token (${detail})`),
         code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
         cause: 'session_ended',
+        ...renewalOf(error),
       });
     }
     return err({
       type: 'auth_failed',
       message: `tenant ${tenant} refused a guest token (${detail}) — you may not be a guest in that tenant, or its administrator has not consented to this client`,
       code: SECONDARY_TOKEN_UNAVAILABLE_CODE,
+      ...renewalOf(error),
     });
   };
 
