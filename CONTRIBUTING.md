@@ -263,7 +263,8 @@ release. The decision is
   a count in digits, in an anchored sentence of a claim of that script. A new
   count sentence in `README.md` or `USAGE.md` needs a new claim in the same
   commit.
-- The root `README.md` is the index of the packages.
+- The root `README.md` is the front page: the value, three start steps and links. Keep it
+  at one or two screens. Details go in `docs/` or in the docs of a package.
 - `docs/COMMANDS.md`, `docs/USAGE.md`, `docs/commands.json` and `docs/demo.gif`
   are the docs of `ask-marcel-office-cli` 2.8.0. Its npm page links them. Do
   not change them for the packages.
