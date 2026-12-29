@@ -13,31 +13,8 @@ One sign-in in your browser, as yourself. No Azure app registration, no consent 
 
 </div>
 
-You ask your agent: **"What is on my calendar this week?"** It runs one command and
-gets short, clean text:
-
-```console
-$ ask-marcel-office-read list-calendar-view --start-date-time 2026-01-05 \
-    --end-date-time 2026-01-12 --select subject,start,location
-id: AAMk1
-subject: Budget for the spring launch
-start:
-  dateTime: 2026-01-06T09:00:00
-  timeZone: UTC
-location:
-  displayName: Room 2
-
-id: AAMk2
-subject: Planning with the print shop
-start:
-  dateTime: 2026-01-07T13:00:00
-  timeZone: UTC
-location:
-  displayName: Online
-```
-
-Mail, Word, Excel, PowerPoint and PDF become markdown. This command needs no sign-in,
-so you can try it with a file of yours:
+You ask your agent: **"What does Jordan want in this mail?"** It runs one command and gets
+clean text:
 
 ```console
 $ ask-marcel-office-read convert-local-file-to-markdown --path ./mail.eml
@@ -59,7 +36,8 @@ The new total is below. Can you confirm by **Friday**?
 Jordan
 ```
 
-The data in both examples is invented.
+The mail is invented. This command needs no sign-in, so you can try it with a file of yours:
+a mail, or a Word, Excel, PowerPoint or PDF file.
 
 This is a tool for developers of AI agents: Claude Code, Cursor, any MCP client or
 your own loop. Do you want a teammate for your office work, with no terminal?
@@ -116,8 +94,9 @@ One install gives three programs. Each one is a command line and an MCP server.
 - **The read program changes nothing** in your Microsoft 365.
 - **It changes nothing before you say so.** The commands that change something are
   off until you turn them on with `ask-marcel-office-write config`
-  ([how](write/README.md#turn-the-commands-on)). Each has a dry run and an undo. One exception: a PDF conversion puts a copy in your OneDrive for
-  a moment, then removes it.
+  ([how](write/README.md#turn-the-commands-on)). Each has a dry run, and an undo [with some limits](write/USAGE.md#dry-run-and-undo). One exception: to
+  make a PDF, it puts a copy in your OneDrive, then tries to remove it. If that fails, the
+  copy stays in the folder `.ask-marcel-temp`.
 - **It sends us nothing.** We have no server and no usage data. The programs talk to
   Microsoft, and ask npm for the latest version. Your agent sends what it reads to
   its own AI company.
