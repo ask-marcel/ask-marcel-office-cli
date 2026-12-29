@@ -5,7 +5,7 @@
 ### Microsoft 365 on the command line, for AI agents
 
 Your agent reads mail, calendar, Teams and files as clean markdown.<br>
-One sign-in in your browser. No Azure app registration.
+One sign-in in your browser, as yourself. No Azure app registration, no consent of an admin, no client secret.
 
 [Website](https://www.ask-marcel.com) · [Install](#start-in-three-steps) · [npm](https://www.npmjs.com/package/ask-marcel-office-cli) · [Guide](read/README.md) · [All commands](read/COMMANDS.md)
 
@@ -89,8 +89,8 @@ One install gives three programs. Each one is a command line and an MCP server.
 - **It never sends a mail, and it invites nobody to a meeting.** A draft waits until you send it.
 - **The read program changes nothing** in your Microsoft 365.
 - **It changes nothing before you say so.** The commands that change something are
-  off until you [turn them on](write/README.md#turn-the-commands-on). Each has a dry
-  run and an undo. One exception: a PDF conversion puts a copy in your OneDrive for
+  off until you turn them on with `ask-marcel-office-write config`
+  ([how](write/README.md#turn-the-commands-on)). Each has a dry run and an undo. One exception: a PDF conversion puts a copy in your OneDrive for
   a moment, then removes it.
 - **It sends us nothing.** We have no server and no usage data. The programs talk to
   Microsoft, and ask npm for the latest version. Your agent sends what it reads to
