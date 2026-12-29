@@ -4,6 +4,8 @@
 
 ### Microsoft 365 on the command line, for AI agents
 
+![ask-marcel-office-cli: Microsoft 365 on the command line, for AI agents. A blue Marcel with a moustache and a pencil.](docs/preview.png)
+
 Your agent reads mail, calendar, Teams and files as clean markdown.<br>
 One sign-in in your browser, as yourself. No Azure app registration, no consent of an admin, no client secret.
 
@@ -11,7 +13,31 @@ One sign-in in your browser, as yourself. No Azure app registration, no consent 
 
 </div>
 
-An invented mail, as your agent gets it:
+You ask your agent: **"What is on my calendar this week?"** It runs one command and
+gets short, clean text:
+
+```console
+$ ask-marcel-office-read list-calendar-view --start-date-time 2026-01-05 \
+    --end-date-time 2026-01-12 --select subject,start,location
+id: AAMk1
+subject: Budget for the spring launch
+start:
+  dateTime: 2026-01-06T09:00:00
+  timeZone: UTC
+location:
+  displayName: Room 2
+
+id: AAMk2
+subject: Planning with the print shop
+start:
+  dateTime: 2026-01-07T13:00:00
+  timeZone: UTC
+location:
+  displayName: Online
+```
+
+Mail, Word, Excel, PowerPoint and PDF become markdown. This command needs no sign-in,
+so you can try it with a file of yours:
 
 ```console
 $ ask-marcel-office-read convert-local-file-to-markdown --path ./mail.eml
@@ -33,7 +59,7 @@ The new total is below. Can you confirm by **Friday**?
 Jordan
 ```
 
-This command reads a file on your disk and needs no sign-in: try it with a file of yours.
+The data in both examples is invented.
 
 This is a tool for developers of AI agents: Claude Code, Cursor, any MCP client or
 your own loop. Do you want a teammate for your office work, with no terminal?
