@@ -181,6 +181,8 @@ const addHeaderlessTableRule = (td: TurndownService): void => {
       const cellsPerRow = rows.map(shallowCells);
       const width = Math.max(...cellsPerRow.map((cells) => cells.reduce((n, c) => n + spanOf(c), 0)));
       if (width <= 1) {
+        // Single-cell / single-column tables are Outlook layout scaffolding,
+        // not data: unwrap each cell as free-standing blocks.
         const blocks = cellsPerRow
           .flat()
           .map(takeText)
