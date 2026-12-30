@@ -1,6 +1,7 @@
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, map, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
+import { simplifiedField } from '../../domain/simplified-text.ts';
 import { utf8Bytes } from '../../domain/utf8-bytes.ts';
 import { docToMarkdown } from './doc-to-markdown.ts';
 import { docxToMarkdown, stripInlineImages } from './docx-to-markdown.ts';
@@ -59,10 +60,11 @@ const NESTED_HINTS: ConversionHints = {
   generic: (ext) => `${ext} is not a convertible Office/text format (images, binaries, and nested archives are not unpacked here)`,
 };
 
-const markdownEnvelope = (md: string): { contentType: 'text/markdown'; size: number; text: string } => ({
+const markdownEnvelope = (md: string): { contentType: 'text/markdown'; size: number; text: string; simplified?: true } => ({
   contentType: 'text/markdown',
   size: new TextEncoder().encode(md).byteLength,
   text: md,
+  ...simplifiedField(md),
 });
 
 const csvEnvelope = (bytes: Uint8Array, maxCells: number | undefined): Result<unknown, GraphError> =>
@@ -72,8 +74,7 @@ const csvEnvelope = (bytes: Uint8Array, maxCells: number | undefined): Result<un
 // the title as a stray first line. `[\s>]` keeps a body <header> element.
 const withoutHead = (html: string): string => html.replace(/<head[\s>][\s\S]*?<\/head>/i, '');
 
-// turndown builds a DOM of the whole page: a 1 MB table page took 4 s and half a
-// gigabyte of memory. Past this size the page is flattened to text in one pass.
+// turndown builds a DOM of the whole page, and a file can have any size. Past this size the page is flattened to text in one pass.
 const HTML_MARKDOWN_CAP = 1_000_000;
 
 // An embedded `data:` image becomes `[image: alt]`, as in a Word file, unless

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
+import { simplifiedField } from '../../domain/simplified-text.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { cidImageReferences, embedInlineImages, replaceUnresolvedCidImages } from './inline-image-embedder.ts';
@@ -286,7 +287,7 @@ const labelsByContentId = (attachments: ReadonlyArray<AttachmentMeta>): Readonly
   return labels;
 };
 
-type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean; readonly quotedBoundary: number };
+type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean; readonly quotedBoundary: number; readonly simplified?: { readonly simplified?: true } };
 
 // The removed share is measured from the boundary, never from the stripped
 // output: that output carries the strip marker, whose own text would make a
@@ -298,7 +299,7 @@ type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean;
 const renderMarkedBody = (converters: Converters, isHtml: boolean, inlined: string): Result<RenderedBody, GraphError> => {
   const marked = isHtml ? markQuotedHtml(inlined, converters.htmlToMarkdown) : ok(markQuotedPlainText(inlined));
   if (!marked.ok) return marked;
-  return ok({ bodyMd: marked.value, quotedStripped: false, quotedBoundary: -1 });
+  return ok({ bodyMd: marked.value, quotedStripped: false, quotedBoundary: -1, ...(isHtml ? { simplified: simplifiedField(marked.value) } : {}) });
 };
 
 const renderBody = (converters: Converters, isHtml: boolean, inlined: string, quoted: QuotedMode): Result<RenderedBody, GraphError> => {
@@ -311,7 +312,7 @@ const renderBody = (converters: Converters, isHtml: boolean, inlined: string, qu
     const stripped = keepQuoted ? { html: inlined, stripped: false } : stripQuotedReplies(inlined);
     const converted = converters.htmlToMarkdown(stripped.html);
     if (!converted.ok) return converted;
-    return ok({ bodyMd: converted.value, quotedStripped: stripped.stripped, quotedBoundary: findQuoteBoundary(inlined) });
+    return ok({ bodyMd: converted.value, quotedStripped: stripped.stripped, quotedBoundary: findQuoteBoundary(inlined), simplified: simplifiedField(converted.value) });
   }
   // Plain-text body: strip the quoted reply chain with the line-anchored
   // plain-text markers (Original Message / "On … wrote:" / leading `>`).
@@ -391,6 +392,7 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
     contentType: 'text/markdown',
     size: new TextEncoder().encode(text).byteLength,
     text,
+    ...body.value.simplified,
     ...missingField(missing),
   };
   const note = envelopeNote(listed.note, quotedStripped ? removedSharePercent(inlined, quotedBoundary) : undefined);
@@ -454,7 +456,7 @@ const meta: ReadCommandMeta = {
   ],
   example: "{read-bin} convert-mail-to-markdown --message-id 'AAMkAD...'",
   responseShape:
-    '`{ contentType: "text/markdown", size, text, note?, missing? }` — headers + turndown-rendered body + (when present) a file-attachments list. The optional `note` carries a partial-success hint when the attachments-metadata fetch fails after the body succeeded, and/or a flag that a quoted reply chain was stripped, carrying the share of the body\u2019s readable text that went with it (`quoted reply chain stripped (removed 62% of the body text) \u2014 pass --keep-quoted true to include it`). A share near 100% on a message that should have had a real reply above the quote is the signature of a mis-detected boundary: refetch with `--keep-quoted true` to confirm. A refused read of the attachments is also in `missing[]`, as `{ part: "attachments", reason: "refused", error }`. With `--inline-images true` each picture that the text shows and the answer does not hold is there too, as `{ part: "picture", reason, name, error? }`: `reason` is `refused`, `too-large` (over 2 MB), `not-a-picture`, or `not-found` when no inline picture of the message answers to the reference.',
+    '`{ contentType: "text/markdown", size, text, simplified?, note?, missing? }` — headers + turndown-rendered body + (when present) a file-attachments list. `simplified: true` says that the HTML was too large or too deeply nested for markdown, or could not be converted: the text is then its plain text, without links and pictures, and a note above it says so. The optional `note` carries a partial-success hint when the attachments-metadata fetch fails after the body succeeded, and/or a flag that a quoted reply chain was stripped, carrying the share of the body\u2019s readable text that went with it (`quoted reply chain stripped (removed 62% of the body text) \u2014 pass --keep-quoted true to include it`). A share near 100% on a message that should have had a real reply above the quote is the signature of a mis-detected boundary: refetch with `--keep-quoted true` to confirm. A refused read of the attachments is also in `missing[]`, as `{ part: "attachments", reason: "refused", error }`. With `--inline-images true` each picture that the text shows and the answer does not hold is there too, as `{ part: "picture", reason, name, error? }`: `reason` is `refused`, `too-large` (over 2 MB), `not-a-picture`, or `not-found` when no inline picture of the message answers to the reference.',
   producesBytes: true,
   effect: 'read',
   scopesRequired: ['Mail.Read'],
