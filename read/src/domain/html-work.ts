@@ -12,13 +12,14 @@ const MAX_WORK = 50_000_000;
 // The parser, the rules and the texts of one tag, counted in levels.
 const WORK_OF_A_TAG = 100;
 
-// Elements without an end tag, and those that the next one of their kind closes: they make no depth of their own.
+// Elements without an end tag, and those that the next one of their kind closes, such as
+// `<a name="part">`: they do not add up, so they make no depth of their own.
 const NO_DEPTH: ReadonlySet<string> = new Set(
-  'area base br col colgroup dd dt embed hr img input link li meta option p param source tbody td tfoot th thead tr track wbr body head html'.split(' ')
+  'a area base br col colgroup dd dt embed hr img input link li meta nobr option p param source tbody td tfoot th thead tr track wbr body head html'.split(' ')
 );
 
-// The parser opens each of these again in each later paragraph, until its end tag comes.
-const FORMATS: ReadonlySet<string> = new Set('a b big code em font i nobr s small strike strong tt u'.split(' '));
+// The parser opens each of these again in each later paragraph, until its end tag comes. Not `a`: only one is open.
+const FORMATS: ReadonlySet<string> = new Set('b big code em font i s small strike strong tt u'.split(' '));
 
 // The parser keeps three open formats that are written the same way, not more.
 const SAME_FORMATS = 3;

@@ -40,6 +40,13 @@ describe('the work of an HTML text', () => {
     expect(workOf('<b><b class="x">y</b></b>')).toBe(404);
   });
 
+  it('does not add up the places of links that no end tag closes, because the next one closes them', () => {
+    const line = '<p>text <b>x</b> <a href="https://example.com/q">l</a></p>'.repeat(100);
+    const parts = Array.from({ length: 90 }, (_, i) => `<h2><a name="s${i}">Part</h2>${line}`).join('');
+    expect(isTooMuchWork(parts)).toBe(false);
+    expect(workOf('<a name="1">x<nobr>y<a name="2">z<nobr>')).toBe(400);
+  });
+
   it('lets a mail of 3 MB with 30 levels of tables through, and stops at open blocks without an end', () => {
     const cells = '<table style="border:0"><tr><td style="padding:0 1px"><img src="https://example.com/a.png"></td><td>text</td></tr></table>'.repeat(24_000);
     expect(cells.length).toBeGreaterThan(2_800_000);

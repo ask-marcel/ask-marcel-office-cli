@@ -5,11 +5,11 @@
 
 const TOO_MUCH_WORK_NOTE = '> _this HTML is too large or too deeply nested for markdown; showing its plain text, without its links and pictures_';
 
-const failedConversionNote = (message: string): string => `> _markdown conversion failed: ${message}; showing stripped HTML body_`;
+const FAILED = '> _markdown conversion failed: ';
 
-// Turndown escapes a `>` that a mail writes at the start of a line, so no text of a mail looks like a note.
-const NOTE_LINE = /^> _(?:this HTML is too large or too deeply nested for markdown|markdown conversion failed:)/m;
+const failedConversionNote = (message: string): string => `${FAILED}${message}; showing stripped HTML body_`;
 
-const simplifiedField = (markdown: string): { readonly simplified?: true } => (NOTE_LINE.test(markdown) ? { simplified: true } : {});
+/** `markdown` is the text of one conversion, not a whole answer: the converter writes its note at the very start. */
+const simplifiedField = (markdown: string): { readonly simplified?: true } => (markdown.startsWith(TOO_MUCH_WORK_NOTE) || markdown.startsWith(FAILED) ? { simplified: true } : {});
 
 export { failedConversionNote, simplifiedField, TOO_MUCH_WORK_NOTE };

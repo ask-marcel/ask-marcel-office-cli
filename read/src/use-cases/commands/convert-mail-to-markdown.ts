@@ -2,7 +2,6 @@ import { z } from 'zod';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
-import { simplifiedField } from '../../domain/simplified-text.ts';
 import type { ReadGraph } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { ReadCommandMeta } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { cidImageReferences, embedInlineImages, replaceUnresolvedCidImages } from './inline-image-embedder.ts';
@@ -14,6 +13,7 @@ import { missingField } from './missing-part.ts';
 import type { MissingPart } from './missing-part.ts';
 import { findPlainTextQuoteBoundary, findQuoteBoundary } from '@ask-marcel/office-core/use-cases/commands/quote-boundary.ts';
 import type { Converters } from '../ports/converters.ts';
+import { watchSimplified } from './simplified-watch.ts';
 import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 
 // `--inline-images true` opts INTO the per-image bytes-fetch + base64
@@ -287,7 +287,7 @@ const labelsByContentId = (attachments: ReadonlyArray<AttachmentMeta>): Readonly
   return labels;
 };
 
-type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean; readonly quotedBoundary: number; readonly simplified?: { readonly simplified?: true } };
+type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean; readonly quotedBoundary: number };
 
 // The removed share is measured from the boundary, never from the stripped
 // output: that output carries the strip marker, whose own text would make a
@@ -299,7 +299,7 @@ type RenderedBody = { readonly bodyMd: string; readonly quotedStripped: boolean;
 const renderMarkedBody = (converters: Converters, isHtml: boolean, inlined: string): Result<RenderedBody, GraphError> => {
   const marked = isHtml ? markQuotedHtml(inlined, converters.htmlToMarkdown) : ok(markQuotedPlainText(inlined));
   if (!marked.ok) return marked;
-  return ok({ bodyMd: marked.value, quotedStripped: false, quotedBoundary: -1, ...(isHtml ? { simplified: simplifiedField(marked.value) } : {}) });
+  return ok({ bodyMd: marked.value, quotedStripped: false, quotedBoundary: -1 });
 };
 
 const renderBody = (converters: Converters, isHtml: boolean, inlined: string, quoted: QuotedMode): Result<RenderedBody, GraphError> => {
@@ -312,7 +312,7 @@ const renderBody = (converters: Converters, isHtml: boolean, inlined: string, qu
     const stripped = keepQuoted ? { html: inlined, stripped: false } : stripQuotedReplies(inlined);
     const converted = converters.htmlToMarkdown(stripped.html);
     if (!converted.ok) return converted;
-    return ok({ bodyMd: converted.value, quotedStripped: stripped.stripped, quotedBoundary: findQuoteBoundary(inlined), simplified: simplifiedField(converted.value) });
+    return ok({ bodyMd: converted.value, quotedStripped: stripped.stripped, quotedBoundary: findQuoteBoundary(inlined) });
   }
   // Plain-text body: strip the quoted reply chain with the line-anchored
   // plain-text markers (Original Message / "On … wrote:" / leading `>`).
@@ -380,7 +380,8 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
   // markdown never carries a broken cid: link.
   const inlined = replaceUnresolvedCidImages(embedded, labelsByContentId(attachments));
   const isHtml = m.body?.contentType === 'html';
-  const body = renderBody(converters, isHtml, inlined, quoted);
+  const watch = watchSimplified(converters);
+  const body = renderBody(watch.converters, isHtml, inlined, quoted);
   if (!body.ok) return body;
   const { bodyMd, quotedStripped, quotedBoundary } = body.value;
   const missing = missingParts(listed, embedInlineImagesEnabled, shownPart(rawHtml, isHtml, quotedStripped), embeds);
@@ -392,7 +393,7 @@ const renderMessageAsMarkdown = async (converters: Converters, graph: ReadGraph,
     contentType: 'text/markdown',
     size: new TextEncoder().encode(text).byteLength,
     text,
-    ...body.value.simplified,
+    ...watch.field(),
     ...missingField(missing),
   };
   const note = envelopeNote(listed.note, quotedStripped ? removedSharePercent(inlined, quotedBoundary) : undefined);

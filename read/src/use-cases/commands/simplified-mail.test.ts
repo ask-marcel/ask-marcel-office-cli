@@ -57,7 +57,23 @@ describe('the field `simplified`', () => {
     ]);
   });
 
+  it('is in the answer of a saved mail for a page that is attached to it', async () => {
+    const mail = (page: string): string => {
+      const parts = ['--b', '', 'Hello', '--b', 'Content-Type: text/html', 'Content-Disposition: attachment; filename="page.html"', '', page, '--b--'];
+      return ['Subject: Changes', 'Content-Type: multipart/mixed; boundary=b', '', ...parts].join('\r\n');
+    };
+    expect((await fileAnswer('mail.eml', mail(TOO_DEEP.replaceAll('<div>', '\r\n<div>')))).simplified).toBe(true);
+    expect('simplified' in (await fileAnswer('mail.eml', mail('<p>Hello</p>')))).toBe(false);
+  });
+
   it('is not there for a mail that only writes the words of the note', async () => {
+    const inCode = `<pre><code>a\n${NOTE.replace('>', '&gt;')}\n</code></pre>`;
+    for (const answer of [await mailAnswer(inCode), await fileAnswer('page.html', inCode), await fileAnswer('mail.eml', eml(inCode))]) {
+      expect([answer.text.includes(NOTE), 'simplified' in answer]).toEqual([true, false]);
+    }
+    const plain = await fileAnswer('mail.eml', `Subject: Changes\r\nContent-Type: text/plain\r\n\r\n${NOTE}\r\n`);
+    expect('simplified' in plain).toBe(false);
+
     expect('simplified' in (await mailAnswer(`<p>&gt; ${NOTE.slice(2)}</p>`))).toBe(false);
     expect('simplified' in (await mailAnswer(NOTE, 'text'))).toBe(false);
     expect('simplified' in (await mailAnswer(NOTE, 'text', { keepQuoted: 'true', markQuoted: 'true' }))).toBe(false);
