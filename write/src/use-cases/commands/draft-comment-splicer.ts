@@ -28,7 +28,11 @@ const BODY_OPEN_TAG = /<body[^>]*>/i;
 // The line that Outlook draws above a quote, when it is the last thing in the
 // text: `<hr tabindex="-1" style="display:inline-block; width:98%">`. Its
 // `tabindex` tells it from an `<hr>` that the author typed.
-const OUTLOOK_LINE_AT_END = /<hr\s[^>]*\btabindex=["']?-1\b[^>]*>\s*$/i;
+const OUTLOOK_LINE_AT_END = /<hr\s(?=[^<>]*\btabindex=["']?-1\b)[^<>]*>\s*$/i;
+
+// A quote that starts with a line of its own: the empty `appendonsend` div and
+// then an `<hr>`, or Outlook's old separator, which is an `<hr>` itself.
+const QUOTE_WITH_OWN_LINE = /^(?:<div[^<>]*>\s*<\/div>\s*)?<hr\b/i;
 
 type SpliceResult = { readonly html: string; readonly boundaryFound: boolean };
 type PlainTextSpliceResult = { readonly text: string; readonly boundaryFound: boolean };
@@ -109,10 +113,13 @@ const replaceCommentAboveQuote = (html: string, commentHtml: string): SpliceResu
   const cut = findQuoteBoundary(html);
   if (cut === -1) return { html, boundaryFound: false };
   const start = findBodyInsertStart(html);
+  const quote = html.slice(cut);
   // Without `appendonsend`, Outlook's line stands ABOVE the first quote marker,
-  // so it is not in the quote. Keep it, unless the new text brings that line itself.
-  const line = OUTLOOK_LINE_AT_END.test(commentHtml) ? '' : (OUTLOOK_LINE_AT_END.exec(html.slice(start, cut))?.[0] ?? '');
-  return { html: `${html.slice(0, start)}${commentHtml}${line}${html.slice(cut)}`, boundaryFound: true };
+  // so it is not in the quote. Keep it, unless the new text or the quote brings
+  // that line itself: then the one above is a line that the author pasted.
+  const hasLine = QUOTE_WITH_OWN_LINE.test(quote) || OUTLOOK_LINE_AT_END.test(commentHtml);
+  const line = hasLine ? '' : (OUTLOOK_LINE_AT_END.exec(html.slice(start, cut))?.[0] ?? '');
+  return { html: `${html.slice(0, start)}${commentHtml}${line}${quote}`, boundaryFound: true };
 };
 
 const replacePlainTextCommentAboveQuote = (text: string, comment: string): PlainTextSpliceResult => {

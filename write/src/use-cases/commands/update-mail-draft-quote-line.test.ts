@@ -97,6 +97,21 @@ describe('the line above the quoted mail, when the reply text is revised', () =>
     expect(await revise(mailbox, '<p>Two.</p>')).toBe(`${HEAD}<p>Two.</p>${LINE}${QUOTE}${END}`);
   });
 
+  it.each([
+    { label: 'the marker for new text and a line', quote: `<div id="appendonsend"></div>${LINE}${QUOTE}` },
+    { label: 'the marker for new text and a line, with line breaks between them', quote: `<div id="appendonsend">\r\n</div>\r\n<HR>${QUOTE}` },
+    { label: 'the old separator of Outlook', quote: '<hr id="stopSpelling"><p>The first mail.</p>' },
+  ])('drops a line of Outlook that the author pasted, with the text, when the quote starts with $label', async ({ quote }) => {
+    const mailbox = draftOf(`${HEAD}<p>Old.</p>${quote}${END}`);
+    expect(await revise(mailbox, `<p>One.</p>${LINE}`)).toBe(`${HEAD}<p>One.</p>${LINE}${quote}${END}`);
+    expect(await revise(mailbox, '<p>Two.</p>')).toBe(`${HEAD}<p>Two.</p>${quote}${END}`);
+  });
+
+  it('keeps the line above the marker for new text when the next line stands lower in the quote', async () => {
+    const quote = `<div id="appendonsend"></div>${QUOTE}<hr><p>An older mail.</p>`;
+    expect(await revise(draftOf(`${HEAD}<p>Old.</p>${LINE}${quote}${END}`), '<p>One.</p>')).toBe(`${HEAD}<p>One.</p>${LINE}${quote}${END}`);
+  });
+
   it('keeps the line for a text comment and for a file, and the undo writes the old text back', async () => {
     const old = `${HEAD}<p>Old.</p>${LINE}${QUOTE}${END}`;
     const mailbox = draftOf(old);
