@@ -240,7 +240,7 @@ const meta: WriteCommandMeta = {
       key: 'comment',
       required: false,
       description:
-        'Rewrite ONLY the reply text above the quoted history on a threaded draft, keeping the quote and its styles byte-identical. This is the flag for revising a draft made by create-reply-draft or create-forward-draft; repeated edits replace your text rather than stacking. Refused when the draft has no quoted history (use --body-content), when it is not a draft, and when HTML markup you pass carries a quote boundary marker of its own. Mutually exclusive with --body-content.',
+        'Rewrite ONLY the reply text above the quoted history on a threaded draft, keeping the quote, its styles and the line that Outlook draws above it byte-identical. This is the flag for revising a draft made by create-reply-draft or create-forward-draft; repeated edits replace your text rather than stacking. Refused when the draft has no quoted history (use --body-content), when it is not a draft, and when HTML markup you pass carries a quote boundary marker of its own. Mutually exclusive with --body-content.',
     },
     {
       name: 'comment-file',
