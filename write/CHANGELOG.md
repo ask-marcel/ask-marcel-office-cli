@@ -4,6 +4,15 @@ All notable changes to `@ask-marcel/office-write` are documented here. The histo
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: a new text in a reply draft removed the line above the quoted mail
+
+- `update-mail-draft --comment` and `--comment-file` now keep the line that Outlook draws
+  between your text and the quoted mail. After more than one change there is still one line.
+- An own line (`<hr>`) in your text stays while it is in your text, as before.
+- A draft that lost its line with an older version does not get it back.
+
 ## 1.3.0
 
 ### Fixed: the undo of a moved To Do task could make a second copy

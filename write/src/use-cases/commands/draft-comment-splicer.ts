@@ -18,11 +18,17 @@ import { findPlainTextQuoteBoundary, findQuoteBoundary } from '@ask-marcel/offic
  *     (empty comment div, `<hr>` separator, quoted history), kept verbatim, and
  *     the author's reply leads the body — above Graph's separator, not under it.
  *   - `replaceCommentAboveQuote` REPLACES everything from the body tag to the
- *     quote boundary. Used when revising an existing draft: inserting there
- *     would stack a second reply above the first on every edit.
+ *     quote boundary, except Outlook's own line directly above the quote. Used
+ *     when revising an existing draft: inserting there would stack a second
+ *     reply above the first on every edit.
  */
 
 const BODY_OPEN_TAG = /<body[^>]*>/i;
+
+// The line that Outlook draws above a quote, when it is the last thing in the
+// text: `<hr tabindex="-1" style="display:inline-block; width:98%">`. Its
+// `tabindex` tells it from an `<hr>` that the author typed.
+const OUTLOOK_LINE_AT_END = /<hr\s[^>]*\btabindex=["']?-1\b[^>]*>\s*$/i;
 
 type SpliceResult = { readonly html: string; readonly boundaryFound: boolean };
 type PlainTextSpliceResult = { readonly text: string; readonly boundaryFound: boolean };
@@ -102,7 +108,11 @@ const insertCommentAboveQuote = (html: string, commentHtml: string): SpliceResul
 const replaceCommentAboveQuote = (html: string, commentHtml: string): SpliceResult => {
   const cut = findQuoteBoundary(html);
   if (cut === -1) return { html, boundaryFound: false };
-  return { html: `${html.slice(0, findBodyInsertStart(html))}${commentHtml}${html.slice(cut)}`, boundaryFound: true };
+  const start = findBodyInsertStart(html);
+  // Without `appendonsend`, Outlook's line stands ABOVE the first quote marker,
+  // so it is not in the quote. Keep it, unless the new text brings that line itself.
+  const line = OUTLOOK_LINE_AT_END.test(commentHtml) ? '' : (OUTLOOK_LINE_AT_END.exec(html.slice(start, cut))?.[0] ?? '');
+  return { html: `${html.slice(0, start)}${commentHtml}${line}${html.slice(cut)}`, boundaryFound: true };
 };
 
 const replacePlainTextCommentAboveQuote = (text: string, comment: string): PlainTextSpliceResult => {
