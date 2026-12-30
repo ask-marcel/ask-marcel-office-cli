@@ -4,7 +4,7 @@ All notable changes to `@ask-marcel/office-write` are documented here. The histo
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
-## Unreleased
+## 1.3.1
 
 ### Fixed: a new text in a reply draft removed the line above the quoted mail
 

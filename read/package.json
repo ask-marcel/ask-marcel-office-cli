@@ -1,6 +1,6 @@
 {
   "name": "@ask-marcel/office-read",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Microsoft Graph read commands for agents: every command that changes nothing in the tenant, with on-the-fly markdown conversion.",
   "license": "MIT",
   "author": "vdelacou",
