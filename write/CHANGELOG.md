@@ -9,7 +9,7 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 ### Fixed: a new text in a reply draft removed the line above the quoted mail
 
 - `update-mail-draft --comment` and `--comment-file` now keep the line that Outlook draws
-  between your text and the quoted mail. After more than one change there is still one line.
+  between your text and the quoted mail. They add no second line, also after more changes.
 - An own line (`<hr>`) in your text stays while it is in your text, as before.
 - A draft that lost its line with an older version does not get it back.
 
