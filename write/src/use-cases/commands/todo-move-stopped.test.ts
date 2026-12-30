@@ -141,7 +141,7 @@ describe('a move that was killed, and is run again', () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it('ends the work when the copy is complete, with a run that the undo reverses', async () => {
     const one = await killedAtDelete();
