@@ -1,7 +1,7 @@
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
-import { simplifiedField } from '../../domain/simplified-text.ts';
+import { watchSimplified } from './simplified-watch.ts';
 import { renderMsg } from './msg-to-markdown.ts';
 import type { MsgAttachmentConverter, MsgToMarkdownOptions } from './msg-to-markdown.ts';
 import type { Converters } from '../ports/converters.ts';
@@ -16,8 +16,9 @@ import type { Converters } from '../ports/converters.ts';
 const emlToMarkdown = async (converters: Converters, bytes: Uint8Array, opts: MsgToMarkdownOptions, recurse: MsgAttachmentConverter): Promise<Result<unknown, GraphError>> => {
   const parsed = await converters.extractEml(bytes);
   if (!parsed.ok) return parsed;
-  const text = await renderMsg(converters, parsed.value, opts, recurse);
-  return ok({ contentType: 'text/markdown', size: new TextEncoder().encode(text).byteLength, text, ...simplifiedField(text) });
+  const watch = watchSimplified(converters);
+  const text = await renderMsg(watch.converters, parsed.value, opts, watch.recurse(recurse));
+  return ok({ contentType: 'text/markdown', size: new TextEncoder().encode(text).byteLength, text, ...watch.field() });
 };
 
 export { emlToMarkdown };
