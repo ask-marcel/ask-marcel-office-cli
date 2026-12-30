@@ -4,6 +4,41 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
+## 3.3.1 (2026-12-30)
+
+Each command and each option of 3.3.0 stays. This version repairs two faults: an automatic
+mail that kept the read program busy without an end, and the line above the quoted mail
+in a reply draft.
+
+### Upgrade from 3.3.0
+
+1. Install the new version: `npm i -g ask-marcel-office-cli@latest`. Your sign-in
+   stays, and so do the write commands that you turned on.
+2. Restart all programs that use Ask Marcel, also your AI app with its MCP servers.
+
+### Added
+
+- When the HTML of a mail or a page is too large or too deeply nested for markdown, the
+  answer has `simplified: true`. The text is then plain text with a note above it, without
+  its links and pictures. The field is also there when the conversion failed. It is in
+  `convert-mail-to-markdown`, and for an `.html`, `.eml` or `.msg` file in the commands that
+  convert one file: a local file, a mail attachment or a file of OneDrive and SharePoint.
+  When the text is full markdown, the field is left out.
+
+### Fixed
+
+- A mail with tables inside tables, such as a long automatic notice, was not ready after
+  two minutes. Invented mails of 3 MB like it now take less than a second. The text of
+  ordinary mails is the same.
+- `update-mail-draft --comment` and `--comment-file` removed the line that Outlook draws
+  above the quoted mail. The line now stays. A draft that lost its line with an older
+  version does not get it back.
+
+The full list of changes of each program:
+[read 1.2.2](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/CHANGELOG.md) and
+[write 1.3.1](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/CHANGELOG.md).
+Auth stays at 1.2.1.
+
 ## 3.3.0 (2026-12-27)
 
 Each command and each option of 3.2.0 stays. This version repairs the undo of the write
