@@ -21,6 +21,11 @@ describe('the work of an HTML text', () => {
     { html: '<p><li><td><br><img src="x"><o:p/>', work: 600 },
     { html: '<div><span><span></div><div>', work: 507 },
     { html: '</div></span><div>', work: 301 },
+    { html: '<div><div></span><div>', work: 408 },
+    { html: '<div><q></div></q><div>', work: 504 },
+    { html: '<div></div><q></div><q>', work: 505 },
+    { html: '<!DOCTYPE html><div>', work: 101 },
+    { html: 'a < b > c <div>', work: 101 },
     { html: '<!-- <div><div> --><div>', work: 101 },
     { html: '<div><!-- <div><div>', work: 101 },
     { html: '<div><div', work: 101 },
@@ -32,6 +37,7 @@ describe('the work of an HTML text', () => {
     expect(workOf('<b>'.repeat(6)) - workOf('<q>'.repeat(6))).toBe((6 * 3 ** 2) / 3);
     expect(workOf(Array.from({ length: 6 }, (_, i) => `<font size=${i}>`).join('')) - workOf('<q>'.repeat(6))).toBe((6 * 6 ** 2) / 3);
     expect(workOf('</b><b>x</b><i>y</i>')).toBe(502);
+    expect(workOf('<b><b class="x">y</b></b>')).toBe(404);
   });
 
   it('lets a mail of 3 MB with 30 levels of tables through, and stops at open blocks without an end', () => {
