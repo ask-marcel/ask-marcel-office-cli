@@ -81,9 +81,9 @@ describe('the line above the quoted mail, when the reply text is revised', () =>
     expect(await revise(mailbox, '<p>Two.</p>')).toBe(`${HEAD}<p>Two.</p>${LINE}${QUOTE}${END}`);
   });
 
-  it('drops an own line of the author that stands directly above the quote', async () => {
+  it.each(['<hr>', '<hr style="width:50%">'])('drops an own line of the author that stands directly above the quote: %s', async (own) => {
     const mailbox = draftOf(`${HEAD}<p>Old.</p>${QUOTE}${END}`);
-    await revise(mailbox, '<p>One.</p><hr>');
+    await revise(mailbox, `<p>One.</p>${own}`);
     expect(await revise(mailbox, '<p>Two.</p>')).toBe(`${HEAD}<p>Two.</p>${QUOTE}${END}`);
   });
 
