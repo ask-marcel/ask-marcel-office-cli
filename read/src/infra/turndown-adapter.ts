@@ -2,7 +2,10 @@ import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { ok } from '@ask-marcel/office-core/domain/result.ts';
+import { isTooMuchWork } from '../domain/html-work.ts';
+import { failedConversionNote, TOO_MUCH_WORK_NOTE } from '../domain/simplified-text.ts';
 import type { GraphError } from './graph-client.ts';
+import { groupLongLists, inPage } from './turndown-groups.ts';
 
 /**
  * Turn arbitrary HTML — mammoth-converted docx, Graph-converted Office
@@ -59,8 +62,8 @@ type DomNode = {
   readonly parentNode: DomNode | null;
   readonly firstChild: DomNode | null;
   readonly previousSibling: DomNode | null;
+  readonly nextSibling: DomNode | null;
   readonly textContent: string;
-  readonly rows: ArrayLike<DomNode>;
   readonly getAttribute: (name: string) => string | null;
 };
 
@@ -77,7 +80,20 @@ const isHeadingRowLike = (tr: DomNode): boolean => {
   return parent.firstChild === tr && (parent.nodeName === 'TABLE' || isFirstTbodyLike(parent)) && Array.from(tr.childNodes).every((n) => n.nodeName === 'TH');
 };
 
-const hasProperHeader = (table: DomNode): boolean => table.rows.length > 0 && isHeadingRowLike(table.rows[0]);
+// The first row below a table, found without a walk over the rest of the table.
+const firstRow = (node: DomNode): DomNode | undefined => {
+  if (node.nodeName === 'TR') return node;
+  for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+    const row = firstRow(child);
+    if (row !== undefined) return row;
+  }
+  return undefined;
+};
+
+const hasProperHeader = (table: DomNode): boolean => {
+  const row = firstRow(table);
+  return row !== undefined && isHeadingRowLike(row);
+};
 
 // Turndown's DOM (domino) implements `.rows` / `.cells` as DEEP
 // getElementsByTagName walks that include rows of tables nested inside
@@ -103,39 +119,78 @@ const spanOf = (cell: DomNode): number => {
   return Math.min(Math.max(Number.isNaN(parsed) ? 1 : parsed, 1), COLSPAN_CAP);
 };
 
+const isCell = (node: DomNode): boolean => node.nodeName === 'TD' || node.nodeName === 'TH';
+
+// The table that a cell is laid out in, or null for a cell in no row of a table.
+const tableOf = (cell: DomNode): DomNode | null => {
+  const row = cell.parentNode;
+  const parent = row?.nodeName === 'TR' ? row.parentNode : null;
+  const table = parent !== null && SECTION_TAGS.has(parent.nodeName) ? parent.parentNode : parent;
+  return table?.nodeName === 'TABLE' ? table : null;
+};
+
+const hasPreAbove = (node: DomNode): boolean => {
+  for (let above = node.parentNode; above !== null; above = above.parentNode) if (above.nodeName === 'PRE' || above.nodeName === 'CODE') return true;
+  return false;
+};
+
+const remembered = (ask: (table: DomNode) => boolean): ((table: DomNode) => boolean) => {
+  const answers = new Map<DomNode, boolean>();
+  return (table) => {
+    const answer = answers.get(table) ?? ask(table);
+    answers.set(table, answer);
+    return answer;
+  };
+};
+
 const addHeaderlessTableRule = (td: TurndownService): void => {
-  // Reentrant `td.turndown(cell)` keeps inline formatting (bold, links,
-  // entities) exactly like the plugin's own cell handling; turndown clones
-  // element inputs and holds no per-run instance state, and each reentrant
-  // call converts a strict subtree, so the recursion terminates. Pipe cells
-  // are single-line, and turndown never escapes `|` itself.
-  const convertCell = (cell: DomNode): string =>
-    td
-      .turndown(cell as unknown as HTMLElement)
-      .replaceAll(/\s+/g, ' ')
-      .replaceAll('|', '\\|')
-      .trim();
+  // Turndown converts a cell before its table. Its text is kept here until the
+  // table takes it, so each cell is converted once. A second `td.turndown(cell)`
+  // from the table doubled the work for each level of tables inside tables.
+  const texts = new Map<DomNode, string>();
+  const takeText = (cell: DomNode): string => {
+    const text = texts.get(cell) ?? '';
+    texts.delete(cell);
+    return text;
+  };
+  const isHeaderless = remembered((table) => !hasProperHeader(table));
+  const isInPre = remembered(hasPreAbove);
+  // Pipe cells are single-line, and turndown never escapes `|` itself.
+  const pipeText = (cell: DomNode): string => takeText(cell).replaceAll(/\s+/g, ' ').replaceAll('|', '\\|').trim();
+  td.addRule('headerlessCell', {
+    filter: (node) => {
+      const cell = node as unknown as DomNode;
+      if (!isCell(cell)) return false;
+      const table = tableOf(cell);
+      return table !== null && isHeaderless(table);
+    },
+    replacement: (content, node) => {
+      const cell = node as unknown as DomNode;
+      // The spaces and the signs of a cell in <pre> or <code> are not those of a
+      // text cell, so it is converted on its own. The tables in it are then not in <pre>.
+      const isPreformatted = isInPre(tableOf(cell) ?? cell);
+      texts.set(cell, (isPreformatted ? td.turndown(node) : content).trim());
+      return '';
+    },
+  });
   td.addRule('headerlessTable', {
-    filter: (node) => node.nodeName === 'TABLE' && !hasProperHeader(node as unknown as DomNode),
+    filter: (node) => node.nodeName === 'TABLE' && isHeaderless(node as unknown as DomNode),
     replacement: (_content, node) => {
       const rows = shallowRows(node as unknown as DomNode);
       if (rows.length === 0) return '';
       const cellsPerRow = rows.map(shallowCells);
       const width = Math.max(...cellsPerRow.map((cells) => cells.reduce((n, c) => n + spanOf(c), 0)));
       if (width <= 1) {
-        // Single-cell / single-column tables are Outlook layout scaffolding,
-        // not data: unwrap each cell as free-standing blocks. Nested tables
-        // recurse back through this rule.
         const blocks = cellsPerRow
           .flat()
-          .map((cell) => td.turndown(cell as unknown as HTMLElement).trim())
+          .map(takeText)
           .filter((s) => s.length > 0);
         return blocks.length === 0 ? '' : `\n\n${blocks.join('\n\n')}\n\n`;
       }
       const grid = cellsPerRow.map((cells) => {
         const out: string[] = [];
         for (const cell of cells) {
-          out.push(convertCell(cell));
+          out.push(pipeText(cell));
           for (let i = 1; i < spanOf(cell); i += 1) out.push('');
         }
         while (out.length < width) out.push('');
@@ -162,6 +217,7 @@ const buildService = (options: { readonly gfm: boolean }): TurndownService => {
     addHeaderlessTableRule(td);
   }
   td.remove(['script', 'style']);
+  groupLongLists(td);
   return td;
 };
 
@@ -195,6 +251,15 @@ const separatorFor = (rawTag: string): string => {
   return CELL_END_TAGS.has(rawTag.toLowerCase()) ? ' | ' : '';
 };
 
+const END_TAGS = { script: /<\/script>/gi, style: /<\/style>/gi } as const;
+
+// A search from `from` on. A lower-case copy of the whole page for each <style> cost 7 s for 20,000 of them.
+const indexOfEndTag = (html: string, name: keyof typeof END_TAGS, from: number): number => {
+  const endTag = END_TAGS[name];
+  endTag.lastIndex = from;
+  return endTag.exec(html)?.index ?? -1;
+};
+
 /**
  * Walk the HTML byte-by-byte and emit either the character (when outside a
  * tag) or a newline (when closing a block tag / hitting <br>). Avoids the
@@ -222,7 +287,7 @@ const stripHtmlToText = (html: string): string => {
     }
     if (lowerTag.startsWith('script') || lowerTag.startsWith('style')) {
       const tagName = lowerTag.startsWith('script') ? 'script' : 'style';
-      const closer = html.toLowerCase().indexOf(`</${tagName}>`, gt + 1);
+      const closer = indexOfEndTag(html, tagName, gt + 1);
       cursor = closer === -1 ? html.length : closer + tagName.length + 3;
       continue;
     }
@@ -253,19 +318,20 @@ const stripHtmlToText = (html: string): string => {
 const ADJACENT_BOLD_RUNS = /<\/(b|strong)><\1(?:\s[^>]*)?>/gi;
 const mergeAdjacentBoldRuns = (html: string): string => html.replace(ADJACENT_BOLD_RUNS, '');
 
+const noteAbove = (note: string, text: string): string => (text.length > 0 ? `${note}\n\n${text}` : note);
+
 const htmlToMarkdown = (html: string): Result<string, GraphError> => {
-  const merged = mergeAdjacentBoldRuns(html);
+  if (isTooMuchWork(html)) return ok(noteAbove(TOO_MUCH_WORK_NOTE, stripHtmlToText(html)));
+  const page = inPage(mergeAdjacentBoldRuns(html));
   try {
-    return ok(buildService({ gfm: true }).turndown(merged));
+    return ok(buildService({ gfm: true }).turndown(page));
   } catch (gfmError: unknown) {
     try {
-      const md = buildService({ gfm: false }).turndown(merged);
+      const md = buildService({ gfm: false }).turndown(page);
       const note = `> _GFM table conversion failed: ${errorMessageOf(gfmError)}; tables flattened to paragraphs_`;
       return ok(`${note}\n\n${md}`);
     } catch (coreError: unknown) {
-      const fallback = stripHtmlToText(html);
-      const note = `> _markdown conversion failed: ${errorMessageOf(coreError)}; showing stripped HTML body_`;
-      return ok(fallback.length > 0 ? `${note}\n\n${fallback}` : note);
+      return ok(noteAbove(failedConversionNote(errorMessageOf(coreError)), stripHtmlToText(html)));
     }
   }
 };

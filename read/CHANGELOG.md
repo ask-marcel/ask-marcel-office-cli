@@ -4,6 +4,23 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: a mail with tables inside tables did not end
+
+- The work doubled with each level of tables inside tables. An automatic mail of 2 to 3 MB
+  was not ready after two minutes. Invented mails like it now take less than a second, and
+  the text of ordinary mails is the same.
+- A page or a mail with tens of thousands of paragraphs, pictures or rows side by side is
+  also faster, and needs less memory.
+
+### Added: the answer says when a text is simplified
+
+- An HTML text that is still too large or too deeply nested comes as plain text, with a
+  note above it. The answer then has `simplified: true`. This is in
+  `convert-mail-to-markdown`, and for an HTML page or a saved mail in the commands that
+  convert a file. It is also there when the conversion failed and gave plain text.
+
 ## 1.2.1
 
 ### Fixed: get-user said "not found" when only its second search failed
