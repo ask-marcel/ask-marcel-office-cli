@@ -47,13 +47,13 @@ const meta: ReadCommandMeta = {
       key: 'companyAllowsApps',
       required: false,
       description:
-        'Give it alone. `yes` saves, for the account that is signed in, that your company allows apps to read meeting transcripts; `no` takes it back. Only the person can know this: the IT of the company sees it in the Teams admin center (Meetings > Meeting settings > Transcript API access), and by default it is off. An AI agent asks the person first, and passes `yes` only after the person said so in the chat. It writes one small file on this computer, `~/.ask-marcel/transcript-access.json`, and nothing in Microsoft 365.',
+        'Give it alone, also without an output path. `yes` saves, for the account that is signed in, that your company allows apps to read meeting transcripts; `no` takes it back. Only the person can know this: the IT of the company sees it in the Teams admin center (Meetings > Meeting settings > Transcript API access), and by default it is off. An AI agent asks the person first, and passes `yes` only after the person said so in the chat. It writes one small file on this computer, `~/.ask-marcel/transcript-access.json`, and nothing in Microsoft 365.',
       argumentHint: { kind: 'magicValue', values: ['yes', 'no'] },
     },
   ],
   example: "{read-bin} download-meeting-transcript --url 'https://contoso-my.sharepoint.com/personal/alex_contoso_com/Documents/Recordings/Weekly%20sync.mp4'",
   responseShape:
-    '`{ contentType, size, text, note? }`: `text/markdown`, `text/vtt` or `application/json`. `size` is in bytes. `note` lists the languages when there is more than one transcript, and says when a time could not be read. `--output-path` saves the text. With `--company-allows-apps`: `{ companyAllowsApps, file? }`. Error codes: `transcript_access_not_confirmed` (ask the person), `transcript_download_not_allowed` (ask the organizer; do not try another way), `no_transcript`, `transcript_not_found`, `transcript_access_denied`, `transcript_language_not_found`, `transcript_unreadable`, `transcript_holds_a_secret`, `not_a_recording`, `not_a_recording_link`, `recording_link_without_file`, `recording_in_partner_tenant`.',
+    '`{ contentType, size, text, note? }`: `text/markdown`, `text/vtt` or `application/json`. `size` is in bytes. `note` lists the languages when there is more than one transcript, and says when a time could not be read. `--output-path` saves the text. With `--company-allows-apps`: `{ companyAllowsApps, file? }`. Error codes: `transcript_access_not_confirmed` (ask the person), `transcript_download_not_allowed` (ask the organizer; do not try another way), `no_transcript`, `transcript_not_found`, `transcript_access_denied`, `sharepoint_redirect_refused`, `transcript_language_not_found`, `transcript_unreadable`, `transcript_holds_a_secret`, `not_a_recording`, `not_a_recording_link`, `recording_link_without_file`, `recording_in_partner_tenant`.',
   effect: 'read',
   scopesRequired: ['Files.Read.All', 'User.Read'],
   producesBytes: true,
