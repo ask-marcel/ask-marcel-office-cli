@@ -21,11 +21,24 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   file to read. A recording of another organization is not supported.
 - A transcript whose text holds a SharePoint download link with a secret in it
   is refused in every format.
+- Before the first use, you confirm one time that your company allows apps to
+  read meeting transcripts: `--company-allows-apps yes`. It is off by default in
+  Microsoft 365, and a program cannot see the setting. An AI agent asks you
+  first and does not confirm it by itself. The answer counts for the account
+  that is signed in, in `~/.ask-marcel/transcript-access.json`; `no` takes it
+  back. Without it, the command stops and says what to ask the IT of your company.
+- Each time, before it asks for the transcript, the command checks that you can
+  open and edit the recording, and that the normal download of the video gives
+  its first byte. When one of them is a no, fails or is not clear, it stops
+  (`transcript_download_not_allowed`) and says to ask the organizer. A person
+  with only "Can view" is always stopped. After a refusal, it tries no other
+  address and no other format.
 - It is experimental: Microsoft does not document the SharePoint route.
 - It needs a sign-in program that knows the `sharepoint` tier. An older one
   gives an error that says to update it.
 - In the library, the client of `createReadClient` has `getSharePoint`, and the
   type `SharePointTokenSource` is exported.
+- In the library, `fetchUrl` of the read graph takes `firstByteOnly`.
 - Read package now: 206 commands, 209 entries in `help-json`.
 
 ### Fixed: a refusal with the body `null` keeps its status
