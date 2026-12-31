@@ -48,7 +48,7 @@ const readGraphOf = (graph: ReadGraph): ReadGraph => ({
   post: (path, body) => postIfReadOnly((readOnly, query) => graph.post(readOnly, query), path, body),
   getBinary: (path) => graph.getBinary(path),
   getBinaryElevated: (path) => graph.getBinaryElevated(path),
-  fetchUrl: (url) => graph.fetchUrl(url),
+  fetchUrl: (url, options) => (options === undefined ? graph.fetchUrl(url) : graph.fetchUrl(url, options)),
   ...sharePointReaderOf(graph),
 });
 
