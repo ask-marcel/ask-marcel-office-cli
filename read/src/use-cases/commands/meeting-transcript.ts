@@ -33,11 +33,12 @@ import { parseRecordingLink } from './recording-link.ts';
  */
 
 // An id goes into the address of a request. Half of a character pair cannot be
-// written there (encodeURIComponent throws on it), so it is refused here.
+// written there (encodeURIComponent throws on it), and `.` or `..` alone would
+// make another address (path-id.ts), so they are refused here.
 const idOf = z
   .string()
   .min(1)
-  .regex(/^\P{Surrogate}*$/u, 'is not an id');
+  .regex(/^(?!\.{1,2}$)\P{Surrogate}*$/u, 'is not an id');
 
 const schema = z.object({
   url: z.url().optional(),

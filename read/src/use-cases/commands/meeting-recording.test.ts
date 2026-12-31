@@ -59,7 +59,17 @@ describe('the file of a recording', () => {
   });
 
   it('is refused when Graph names no drive, no id or a host that is not a SharePoint host', async () => {
-    for (const change of [{ id: 7 }, { parentReference: {} }, { parentReference: undefined }, { webUrl: undefined }, { webUrl: 'x' }, { webUrl: 'https://evil.example/x.mp4' }]) {
+    for (const change of [
+      { id: 7 },
+      { id: '..' },
+      { id: '' },
+      { parentReference: { driveId: '..' } },
+      { parentReference: {} },
+      { parentReference: undefined },
+      { webUrl: undefined },
+      { webUrl: 'x' },
+      { webUrl: 'https://evil.example/x.mp4' },
+    ]) {
       expect(await found(ok({ ...VIDEO, ...change }))).toMatchObject({
         ok: false,
         error: { type: 'api_error', status: 502, code: 'recording_not_located', message: expect.stringContaining('its drive, its id or its SharePoint host') },

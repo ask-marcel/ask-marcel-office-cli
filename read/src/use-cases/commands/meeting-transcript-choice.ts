@@ -1,6 +1,7 @@
 import type { GraphError } from '@ask-marcel/office-core/domain/graph-error.ts';
 import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
+import { isPathId } from './path-id.ts';
 
 /*
  * The transcripts that SharePoint lists for a recording, and the one to take.
@@ -25,6 +26,9 @@ const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+// An id that would lead to another address: then the whole list is not trusted.
+const hasStrangeId = (raw: unknown): boolean => isRecord(raw) && typeof raw['id'] === 'string' && !isPathId(raw['id']);
+
 const transcriptOf = (raw: unknown): ReadonlyArray<Transcript> => {
   if (!isRecord(raw) || typeof raw['id'] !== 'string') return [];
   const created = Date.parse(String(raw['createdDateTime']));
@@ -42,7 +46,9 @@ const noTranscript = (): Result<never, GraphError> =>
 
 const readTranscripts = (answer: unknown): Result<ReadonlyArray<Transcript>, GraphError> => {
   const entries = isRecord(answer) ? answer['value'] : undefined;
-  if (!Array.isArray(entries)) return err({ type: 'api_error', status: 502, code: 'transcript_unreadable', message: 'SharePoint did not answer with a list of transcripts.' });
+  if (!Array.isArray(entries) || entries.some(hasStrangeId)) {
+    return err({ type: 'api_error', status: 502, code: 'transcript_unreadable', message: 'SharePoint did not answer with a list of transcripts.' });
+  }
   const transcripts = entries.flatMap(transcriptOf);
   return transcripts.length === 0 ? noTranscript() : ok(transcripts);
 };
