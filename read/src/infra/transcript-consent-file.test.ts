@@ -15,10 +15,7 @@ const setUp = (): { readonly fs: ReturnType<typeof createFileSystemFake>; readon
   const fs = createFileSystemFake();
   return {
     fs,
-    consent: createTranscriptConsent(
-      () => '/home/alex',
-      () => fs
-    ),
+    consent: createTranscriptConsent(() => '/home/alex', fs),
   };
 };
 
@@ -64,10 +61,7 @@ describe('the word of the user on disk', () => {
     const io = err({ type: 'io_failed', message: 'EACCES' } as const);
     const missing = err({ type: 'not_found' } as const);
     const disk: ConsentDisk = { readJson: async () => io, writeTextAtomic: async () => io, deleteIfExists: async () => missing };
-    const consent = createTranscriptConsent(
-      () => '/home/alex',
-      () => disk
-    );
+    const consent = createTranscriptConsent(() => '/home/alex', disk);
     expect(await consent.accountId()).toEqual(err({ type: 'unreadable', message: `${FILE} cannot be read: EACCES` }));
     expect(await consent.give('a')).toEqual(err({ type: 'io_failed', message: `${FILE} cannot be changed: EACCES` }));
     expect(await consent.takeBack()).toEqual(err({ type: 'io_failed', message: `${FILE} cannot be changed: not found` }));
