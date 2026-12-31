@@ -65,7 +65,7 @@ const checkDownload = async (graph: ReadGraph, { driveId, itemId }: Recording): 
   const address = (content.value as { readonly '@microsoft.graph.downloadUrl'?: unknown } | null)?.['@microsoft.graph.downloadUrl'];
   if (typeof address !== 'string') return refused('Microsoft gave no download address for the video');
   const first = await graph.fetchUrl(address, { firstByteOnly: true });
-  if (!first.ok) return stopped(first.error, 'the normal download of the video was refused');
+  if (!first.ok) return stopped(first.error, 'the normal download of the video did not give its first byte');
   const came = (first.value as { readonly firstByte?: unknown } | null)?.firstByte === true;
   return came ? ok(undefined) : refused('the normal download of the video gave no clear answer');
 };

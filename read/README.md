@@ -83,8 +83,9 @@ sends a POST only to the search and free/busy endpoints, and refuses each other
 POST before it goes out. Thus an agent can explore a mailbox, and you do not
 have to review each call. The package sends no analytics. It talks only to
 Microsoft 365 and to npm. In Microsoft 365, it talks to Graph, and the chat
-commands also talk to the Teams chat and media services. It asks npm only for
-the latest version.
+commands also talk to the Teams chat and media services.
+`download-meeting-transcript` also talks to the SharePoint host of the recording,
+with a token for that host. The package asks npm only for the latest version.
 
 `download-meeting-transcript` gives a transcript only when the download is
 allowed. You confirm one time that your company allows apps to read meeting

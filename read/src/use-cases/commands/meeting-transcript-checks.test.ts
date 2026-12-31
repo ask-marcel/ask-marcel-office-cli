@@ -147,7 +147,7 @@ describe('the reason of a stop', () => {
       [{ rights: ok({ Low: '1' }) }, 'you have no edit rights on the recording'],
       [{ address: refusal }, 'the normal download of the video was refused: HTTP 403'],
       [{ address: ok({}) }, 'Microsoft gave no download address for the video'],
-      [{ byte: refusal }, 'the normal download of the video was refused: HTTP 403'],
+      [{ byte: refusal }, 'the normal download of the video did not give its first byte: HTTP 403'],
       [{ byte: ok({}) }, 'the normal download of the video gave no clear answer'],
     ] as const) {
       expect(messageOf(await run(answers))).toBe(`${BLOCKED} (${reason})`);
@@ -171,6 +171,8 @@ describe('a failure that says nothing about the rights', () => {
   });
 });
 
+// The SharePoint reader itself asks one more time after a 401, with a new token
+// and at the same address (read-graph-sharepoint.test.ts).
 describe('a refusal at the address of the transcripts', () => {
   it('ends the command: no other address and no other format', async () => {
     for (const format of ['markdown', 'vtt', 'json']) {
