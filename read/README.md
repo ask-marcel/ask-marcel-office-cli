@@ -86,6 +86,12 @@ Microsoft 365 and to npm. In Microsoft 365, it talks to Graph, and the chat
 commands also talk to the Teams chat and media services. It asks npm only for
 the latest version.
 
+`download-meeting-transcript` gives a transcript only when the download is
+allowed. You confirm one time that your company allows apps to read meeting
+transcripts (`--company-allows-apps yes`; an agent asks you first), and each time
+the command checks that you can edit and download the recording. If not, it stops
+and says who to ask.
+
 ### Answers sized for a context window
 
 Graph answers are made for backend services. These answers are made for

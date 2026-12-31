@@ -10,7 +10,10 @@ The history of 2.8.0 and before is in the
 
 - Experimental: `ask-marcel-office-read download-meeting-transcript --url <recording link>`
   gives the transcript of a recorded Teams meeting, with the name of each speaker.
-  `--language` takes another language than the first one.
+  `--language` takes another language than the first one. It works only after you
+  confirm one time that your company allows apps to read transcripts
+  (`--company-allows-apps yes`), and only for a recording that you can edit and
+  download. In each other case it stops and says who to ask.
 
 ## 3.3.1 (2026-12-30)
 
