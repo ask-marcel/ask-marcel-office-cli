@@ -135,6 +135,26 @@ describe('the normal download of the recording', () => {
   });
 });
 
+describe('the reason of a stop', () => {
+  it('is in brackets at the end, one for each check', async () => {
+    const refusal = failed(403);
+    const own: Answer = err({ type: 'validation_error', message: 'x' });
+    for (const [answers, reason] of [
+      [{ item: ok({ ...VIDEO, sharepointIds: undefined }) }, 'Microsoft did not name the place of the recording, so your rights on it are not known'],
+      [{ rights: refusal }, 'SharePoint did not say your rights on the recording: HTTP 403'],
+      [{ rights: own }, 'SharePoint did not say your rights on the recording'],
+      [{ rights: ok({}) }, 'the answer of SharePoint about your rights on the recording cannot be read'],
+      [{ rights: ok({ Low: '1' }) }, 'you have no edit rights on the recording'],
+      [{ address: refusal }, 'the normal download of the video was refused: HTTP 403'],
+      [{ address: ok({}) }, 'Microsoft gave no download address for the video'],
+      [{ byte: refusal }, 'the normal download of the video was refused: HTTP 403'],
+      [{ byte: ok({}) }, 'the normal download of the video gave no clear answer'],
+    ] as const) {
+      expect(messageOf(await run(answers))).toBe(`${BLOCKED} (${reason})`);
+    }
+  });
+});
+
 describe('a failure that says nothing about the rights', () => {
   it('stops the command too, in its own words', async () => {
     const signIn: Answer = err({ type: 'auth_failed', message: 'sign in again' });
@@ -172,6 +192,7 @@ describe('the word of the user that the company allows apps', () => {
   it('is needed before any request, and the error says what to ask the IT and that an agent asks the person', async () => {
     const stopped = await run({}, fakeTranscriptConsent());
     expect(stopped.requests).toEqual([]);
+    expect(messageOf(stopped)).toStartWith('You did not confirm yet that your company allows apps to read meeting transcripts. So nothing was asked for.');
     expect(stopped.result).toMatchObject({ ok: false, error: { type: 'validation_error', code: 'transcript_access_not_confirmed' } });
     for (const words of ['Ask the IT of your company', 'Transcript API access', '--company-allows-apps yes', 'An AI agent does not confirm this by itself']) {
       expect(messageOf(stopped)).toContain(words);
@@ -187,6 +208,7 @@ describe('the word of the user that the company allows apps', () => {
   it('counts for its own account only, and not when the account is not known', async () => {
     const other = await run({ me: ok({ id: 'account-2' }) });
     expect(messageOf(other)).toContain('another Microsoft account');
+    expect((await run({ me: lost })).result).toEqual(lost);
     const runs = [other, await run({ me: lost }), await run({ me: ok({}) }), await run({ me: ok(null) }), await run({ me: ok({ id: '' }) }, fakeTranscriptConsent(''))];
     for (const stopped of runs) {
       expect(stopped.result.ok).toBe(false);
