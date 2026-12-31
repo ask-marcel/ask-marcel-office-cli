@@ -10,6 +10,7 @@ import { createReadCommands } from '../use-cases/commands/index.ts';
  * the single package (ADR 0004): the one place that hands the commands their
  * converters, and the word of the user about meeting transcripts.
  */
-const consent = createTranscriptConsent(homedir, () => (typeof globalThis.Bun === 'undefined' ? createNodeFileSystem() : createBunFileSystem()));
+const disk = typeof globalThis.Bun === 'undefined' ? createNodeFileSystem() : createBunFileSystem();
+const consent = createTranscriptConsent(homedir, disk);
 
 export const commands = createReadCommands(CONVERTERS, consent);

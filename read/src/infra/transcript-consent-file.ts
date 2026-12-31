@@ -20,20 +20,20 @@ const accountOf = (parsed: unknown): string | undefined => {
   return version === 1 && companyAllowsApps === true && typeof accountId === 'string' && accountId !== '' ? accountId : undefined;
 };
 
-/** `home` and `disk` are asked at each call, so the registry can be built before either is known. */
-export const createTranscriptConsent = (home: () => string, disk: () => ConsentDisk): TranscriptConsent => {
+/** `home` is asked at each call: the registry is built when the module loads. */
+export const createTranscriptConsent = (home: () => string, disk: ConsentDisk): TranscriptConsent => {
   const path = (): string => join(home(), '.ask-marcel', 'transcript-access.json');
   const written = (result: Result<void, FileSystemError>): Result<void, ConsentError> =>
     result.ok ? result : err({ type: 'io_failed', message: `${path()} cannot be changed: ${wordOf(result.error)}` });
   return {
     path,
     accountId: async () => {
-      const read = await disk().readJson<unknown>(path());
+      const read = await disk.readJson<unknown>(path());
       if (!read.ok) return read.error.type === 'not_found' ? ok(undefined) : err({ type: 'unreadable', message: `${path()} cannot be read: ${read.error.message}` });
       const account = accountOf(read.value);
       return account === undefined ? err({ type: 'unreadable', message: `${path()} does not have the form that this version writes.` }) : ok(account);
     },
-    give: async (accountId) => written(await disk().writeTextAtomic(path(), `${JSON.stringify({ version: 1, companyAllowsApps: true, accountId }, null, 2)}\n`, 0o600)),
-    takeBack: async () => written(await disk().deleteIfExists(path())),
+    give: async (accountId) => written(await disk.writeTextAtomic(path(), `${JSON.stringify({ version: 1, companyAllowsApps: true, accountId }, null, 2)}\n`, 0o600)),
+    takeBack: async () => written(await disk.deleteIfExists(path())),
   };
 };
