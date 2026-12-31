@@ -5,7 +5,6 @@ import { fakeReadGraph } from '../test-helpers/read-graph-fake.ts';
 import { readGraphOf } from '../use-cases/commands/command-graph.ts';
 import type { FetchUrlOptions, ReadGraph } from '../use-cases/ports/graph.ts';
 import type { TokenError, TokenSource } from '../use-cases/ports/token-source.ts';
-import type { FetchFn } from './graph-request.ts';
 import { createReadGraph } from './read-graph.ts';
 
 // One byte of a file, to see if its download is allowed. It must never bring
@@ -18,10 +17,10 @@ const noTokens: TokenSource = { graphToken: denied, guestToken: denied, substrat
 type Sent = { readonly url: string; readonly range: string | null };
 
 const graphAnswering = (response: () => Response | Promise<Response>, sent: Sent[] = []): ReadGraph => {
-  const fetchFn = (async (url: string, init?: RequestInit) => {
+  const fetchFn = async (url: string, init?: RequestInit): Promise<Response> => {
     sent.push({ url, range: new Headers(init?.headers).get('range') });
     return response();
-  }) as unknown as FetchFn;
+  };
   return readGraphOf(createReadGraph(noTokens, fetchFn));
 };
 

@@ -11,7 +11,7 @@ const meta: ReadCommandMeta = {
   category: 'drive',
   graphMethod: 'GET',
   graphPathTemplate:
-    '/shares/(u!<base64url> of {url})/driveItem or /drives/{drive-id}/items/{item-id}, its /content (one byte), then on the SharePoint host of the file /<site>/_api/web/lists(<list>)/items(<item>)/effectiveBasePermissions, /_api/v2.1/drives/<drive>/items/<item>/media/transcripts and .../<transcript in {language}>/streamContent',
+    '/shares/(u!<base64url> of {url})/driveItem or /drives/{drive-id}/items/{item-id}, its /content (one byte), then on the SharePoint host of the file /<site>/_api/web/lists(<list>)/items(<item>)/effectiveBasePermissions, /_api/v2.1/drives/<drive>/items/<item>/media/transcripts and .../<transcript in {language}>/streamContent; with --company-allows-apps {company-allows-apps}, /me only',
   graphDocsUrl: 'https://learn.microsoft.com/en-us/graph/api/shares-get',
   options: [
     {

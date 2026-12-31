@@ -4,7 +4,6 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import { sharePointHostUnsafe } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import { fakeReadGraph } from '@ask-marcel/office-core/test-helpers/read-graph-fake.ts';
-import type { SharePointApiPath } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
 import type { Recording } from './meeting-recording.ts';
 import { findRecording } from './meeting-recording.ts';
 
@@ -34,9 +33,7 @@ const failed = (status: number, code: string): Result<never, GraphError> => err(
 describe('the file of a recording', () => {
   it('is found by its link through the share address of Graph, with its drive, its id, its own host and the place where its rights are', async () => {
     const asked: string[] = [];
-    expect(await found(ok(VIDEO), asked)).toEqual(
-      ok({ host: sharePointHostUnsafe('contoso-my.sharepoint.com'), driveId: 'b!AA/A', itemId: '01AAAA', rightsPath: RIGHTS as SharePointApiPath })
-    );
+    expect(await found(ok(VIDEO), asked)).toEqual(ok({ host: sharePointHostUnsafe('contoso-my.sharepoint.com'), driveId: 'b!AA/A', itemId: '01AAAA', rightsPath: RIGHTS }));
     expect(asked).toEqual([`/shares/u!${Buffer.from(FILE).toString('base64url')}/driveItem`, ITEM]);
   });
 
