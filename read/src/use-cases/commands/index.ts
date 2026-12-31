@@ -3,8 +3,11 @@ import { readCommandOf } from '@ask-marcel/office-core/use-cases/commands/comman
 import type { Command, ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { withUnknownParamRejection } from '@ask-marcel/office-core/use-cases/commands/reject-unknown-params.ts';
 import type { Converters } from '../ports/converters.ts';
+import type { TranscriptConsent } from '../ports/transcript-consent.ts';
 import type { CommandModule } from './converting-command.ts';
 import { withConverters } from './converting-command.ts';
+import type { ConsentCommand } from './meeting-transcript-consent.ts';
+import { withConsent } from './meeting-transcript-consent.ts';
 import * as diffDriveItemVersions from './diff-drive-item-versions.ts';
 import * as diffDriveItems from './diff-drive-items.ts';
 import * as downloadDriveItemAsMarkdown from './download-drive-item-as-markdown.ts';
@@ -212,7 +215,7 @@ import * as listRooms from './list-rooms.ts';
 import * as listRoomLists from './list-room-lists.ts';
 import * as listTrendingInsights from './list-trending-insights.ts';
 
-const modules: Record<string, CommandModule> = {
+const modules: Record<string, CommandModule | ConsentCommand> = {
   'list-drives': listDrives,
   'get-drive-root-item': getDriveRootItem,
   'list-folder-files': listFolderFiles,
@@ -433,8 +436,11 @@ const modules: Record<string, CommandModule> = {
 const registerCommands = (registered: Readonly<Record<string, ReadCommand>>): Record<string, Command<ReadGraph>> =>
   Object.fromEntries(Object.entries(registered).map(([name, command]) => [name, withUnknownParamRejection(readCommandOf(command))]));
 
-/** The registry, each command given the converters it runs (ADR 0004); the composition root passes the real ones. */
-const createReadCommands = (converters: Converters): Record<string, Command<ReadGraph>> =>
-  registerCommands(Object.fromEntries(Object.entries(modules).map(([name, module]) => [name, withConverters(module, converters)])));
+/** The registry, each command given the converters it runs (ADR 0004) and, for the transcript, the word of the user; the composition root passes the real ones. */
+const createReadCommands = (converters: Converters, consent: TranscriptConsent): Record<string, Command<ReadGraph>> => {
+  const complete = (module: CommandModule | ConsentCommand): ReadCommand =>
+    'createExecuteWithConsent' in module ? withConsent(module, consent) : withConverters(module, converters);
+  return registerCommands(Object.fromEntries(Object.entries(modules).map(([name, module]) => [name, complete(module)])));
+};
 
 export { createReadCommands, registerCommands };

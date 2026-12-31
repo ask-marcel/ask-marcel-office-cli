@@ -5,12 +5,15 @@ import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 import type { ReadCommand } from '@ask-marcel/office-core/use-cases/commands/command-types.ts';
 import { formatZodError } from '@ask-marcel/office-core/use-cases/commands/format-zod-error.ts';
 import type { ReadGraph, SharePointApiPath } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
+import type { TranscriptConsent } from '../ports/transcript-consent.ts';
 import { markdownEnvelope } from './channel-message-page.ts';
 import type { Recording } from './meeting-recording.ts';
 import { findRecording } from './meeting-recording.ts';
 import type { Choice } from './meeting-transcript-choice.ts';
 import { chooseTranscript, LANGUAGE_TAG, readTranscripts } from './meeting-transcript-choice.ts';
+import { checkConsent, saveConsent } from './meeting-transcript-consent.ts';
 import { transcriptMarkdown } from './meeting-transcript-markdown.ts';
+import { checkTranscriptPermission } from './meeting-transcript-permission.ts';
 import type { RecordingLink } from './recording-link.ts';
 import { parseRecordingLink } from './recording-link.ts';
 
@@ -21,6 +24,12 @@ import { parseRecordingLink } from './recording-link.ts';
  *
  * The content comes from `streamContent` with the bearer. The list answer also
  * has a `temporaryDownloadUrl` with a secret in it: it is never read or shown.
+ *
+ * Three things must be a clear yes before the address of the transcripts is
+ * asked: the word of the user about the company (meeting-transcript-consent.ts),
+ * the rights on the recording and its normal download
+ * (meeting-transcript-permission.ts). A refusal after that ends the command: it
+ * tries no other address and no other format.
  */
 
 // An id goes into the address of a request. Half of a character pair cannot be
@@ -35,6 +44,7 @@ const schema = z.object({
   driveId: idOf.optional(),
   itemId: idOf.optional(),
   format: z.enum(['markdown', 'vtt', 'json']).optional(),
+  companyAllowsApps: z.enum(['yes', 'no']).optional(),
   language: z.string().regex(LANGUAGE_TAG, 'is not a language tag (such as en-US or fr)').optional(),
 });
 
@@ -117,16 +127,31 @@ const transcriptOf = async (read: SharePointReader, recording: Recording, { form
   return choice.ok ? download(read, recording, choice.value, format) : choice;
 };
 
-const execute: ReadCommand['execute'] = async (graph, params) => {
-  const parsed = schema.safeParse(params);
-  if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
-  const link = linkOf(parsed.data);
+const isAlone = (params: Params): boolean => Object.values(params).filter((value) => value !== undefined).length === 1;
+
+const readTranscript = async (graph: ReadGraph, consent: TranscriptConsent, params: Params): Promise<Result<unknown, GraphError>> => {
+  const link = linkOf(params);
   if (!link.ok) return link;
   if (graph.getSharePoint === undefined) {
     return err({ type: 'auth_failed', code: 'secondary_token_unavailable', message: 'This graph has no SharePoint token source, so it cannot read a transcript.' });
   }
+  const confirmed = await checkConsent(graph, consent);
+  if (!confirmed.ok) return confirmed;
   const recording = await findRecording(graph, link.value);
-  return recording.ok ? transcriptOf(graph.getSharePoint, recording.value, parsed.data) : recording;
+  if (!recording.ok) return recording;
+  const allowed = await checkTranscriptPermission(graph, graph.getSharePoint, recording.value);
+  return allowed.ok ? transcriptOf(graph.getSharePoint, recording.value, params) : allowed;
 };
 
-export { execute, schema };
+const createExecuteWithConsent =
+  (consent: TranscriptConsent): ReadCommand['execute'] =>
+  async (graph, params) => {
+    const parsed = schema.safeParse(params);
+    if (!parsed.success) return err({ type: 'validation_error', message: formatZodError(parsed.error) });
+    const { companyAllowsApps } = parsed.data;
+    if (companyAllowsApps === undefined) return readTranscript(graph, consent, parsed.data);
+    if (isAlone(parsed.data)) return saveConsent(graph, consent, companyAllowsApps);
+    return err({ type: 'validation_error', message: 'give --company-allows-apps alone: it saves your answer and reads no transcript' });
+  };
+
+export { createExecuteWithConsent, schema };
