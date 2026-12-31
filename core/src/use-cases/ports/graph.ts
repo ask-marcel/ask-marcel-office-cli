@@ -15,8 +15,10 @@ import type { TenantId } from '../../domain/tenant-id.ts';
 
 // A path of the SharePoint REST API, and how its answer is read. The fixed
 // start keeps the host of the request the host that was checked.
-type SharePointApiPath = `/_api/${string}`;
+type SharePointApiPath = `/_api/${string}` | `/${'personal' | 'sites' | 'teams'}/${string}/_api/web/${string}`;
 type SharePointBody = 'json' | 'text';
+
+type FetchUrlOptions = { readonly firstByteOnly?: boolean };
 
 type ReadGraph = {
   /**
@@ -120,8 +122,11 @@ type ReadGraph = {
    * Microsoft allow-list. Used to follow `@microsoft.graph.downloadUrl`
    * 302 redirects (CDN-signed URLs) that the format-conversion
    * commands sometimes get back from Graph instead of inline bytes.
+   *
+   * With `firstByteOnly` it asks for one byte, to see if the download is
+   * allowed: it reads no content, and any answer but a 206 is an error.
    */
-  fetchUrl: (url: string) => Promise<Result<unknown, GraphError>>;
+  fetchUrl: (url: string, options?: FetchUrlOptions) => Promise<Result<unknown, GraphError>>;
   /**
    * GET on the REST API of one SharePoint host, signed with a token of that
    * host: for what Graph does not have (the transcripts of a recording). Its
@@ -192,4 +197,4 @@ type WriteGraph = {
   uploadAttachment: (target: AttachmentTarget, file: AttachmentFile) => Promise<Result<UploadedAttachment, GraphError>>;
 };
 
-export type { LongActionOptions, PatchOptions, ReadGraph, SharePointApiPath, SharePointBody, WriteGraph, WriteOptions };
+export type { FetchUrlOptions, LongActionOptions, PatchOptions, ReadGraph, SharePointApiPath, SharePointBody, WriteGraph, WriteOptions };

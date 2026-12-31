@@ -4,6 +4,7 @@ import type { GraphError } from '../domain/graph-error.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
 import type { TenantId } from '../domain/tenant-id.ts';
+import type { FetchUrlOptions } from '../use-cases/ports/graph.ts';
 import type { TokenError, TokenSource } from '../use-cases/ports/token-source.ts';
 import type { HttpMethod, TimeoutTier } from './network-error.ts';
 import { REQUEST_TIMEOUT_MS, networkErrorMessage, requestTarget, timeoutLabelFor, timeoutMsFor } from './network-error.ts';
@@ -49,7 +50,7 @@ type GraphRequestCore = {
   // A content GET: the redirect target, or the bytes inlined.
   readonly getBinary: (tier: GraphTier, path: string) => Promise<Result<unknown, GraphError>>;
   // An unsigned GET of a Microsoft CDN URL.
-  readonly fetchUrl: (url: string) => Promise<Result<unknown, GraphError>>;
+  readonly fetchUrl: (url: string, options?: FetchUrlOptions) => Promise<Result<unknown, GraphError>>;
 };
 
 const GRAPH_ROOT = 'https://graph.microsoft.com/v1.0';
@@ -326,7 +327,15 @@ const createGraphRequestCore = (tokens: TokenSource, fetchFn: FetchFn): GraphReq
     }
   };
 
-  const fetchUrl = async (url: string): Promise<Result<unknown, GraphError>> => {
+  // The answer to a request for one byte. The body is not read: a server that
+  // ignores the range would send the whole file.
+  const onlyFirstByte = async (res: Response, url: string): Promise<Result<unknown, GraphError>> => {
+    await res.body?.cancel();
+    if (res.status === 206) return ok({ firstByte: true });
+    return err({ type: 'api_error', status: res.status, code: 'first_byte_not_given', message: `the server did not answer with the first byte: GET ${requestTarget(url)}` });
+  };
+
+  const fetchUrl = async (url: string, options: FetchUrlOptions = {}): Promise<Result<unknown, GraphError>> => {
     let host: string;
     try {
       host = new URL(url).host;
@@ -340,9 +349,10 @@ const createGraphRequestCore = (tokens: TokenSource, fetchFn: FetchFn): GraphReq
     try {
       const res = await fetchFn(url, {
         method: 'GET',
-        headers: { accept: 'text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8' },
+        headers: { accept: 'text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8', ...(options.firstByteOnly === true ? { range: 'bytes=0-0' } : {}) },
         signal: AbortSignal.timeout(timeoutMsFor('binary')),
       });
+      if (options.firstByteOnly === true) return await onlyFirstByte(res, url);
       if (!res.ok) return err(await apiErrorFrom(res, url));
       return ok(await inlined(res));
     } catch (e: unknown) {
