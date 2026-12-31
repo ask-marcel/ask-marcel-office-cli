@@ -36,6 +36,15 @@ describe('the transcripts that SharePoint lists', () => {
     }
   });
 
+  it('are an error when an id would lead to another address, also next to a good one', () => {
+    for (const id of ['', '.', '..']) {
+      for (const value of [[{ id }], [{ id: 't-en' }, { id }]]) {
+        expect(readTranscripts({ value })).toMatchObject({ ok: false, error: { type: 'api_error', status: 502, code: 'transcript_unreadable' } });
+      }
+    }
+    expect(readTranscripts({ value: [{ id: '...' }, { id: 'a..' }, { id: '..b' }] }).ok).toBe(true);
+  });
+
   it('are an error when the answer is not a list', () => {
     for (const answer of [undefined, null, 'x', {}, { value: 'x' }]) {
       expect(readTranscripts(answer)).toMatchObject({

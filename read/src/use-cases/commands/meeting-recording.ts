@@ -5,6 +5,7 @@ import type { SharePointHost } from '@ask-marcel/office-core/domain/sharepoint-h
 import { parseSharePointHost } from '@ask-marcel/office-core/domain/sharepoint-host.ts';
 import { buildShareToken } from '@ask-marcel/office-core/use-cases/commands/share-token.ts';
 import type { ReadGraph, SharePointApiPath } from '@ask-marcel/office-core/use-cases/ports/graph.ts';
+import { isPathId } from './path-id.ts';
 import type { RecordingLink } from './recording-link.ts';
 
 /*
@@ -47,7 +48,7 @@ const notLocated = (): Result<never, GraphError> =>
 
 const idsOf = (item: DriveItem): FileIds | undefined => {
   const driveId = item.parentReference?.driveId;
-  return typeof driveId === 'string' && typeof item.id === 'string' ? { driveId, itemId: item.id } : undefined;
+  return isPathId(driveId) && isPathId(item.id) ? { driveId, itemId: item.id } : undefined;
 };
 
 // The parts go into the address of a request, so each one has a strict form.
