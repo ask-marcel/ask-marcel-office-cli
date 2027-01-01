@@ -31,6 +31,49 @@ describe('a transcript as markdown', () => {
     });
   });
 
+  it('starts a new paragraph with its time when one speaker talks on for a minute, counted from the start of the paragraph', () => {
+    const markdown = rendered(
+      entry('Room 4', '00:00:03', 'One.'),
+      entry('Room 4', '00:00:40', 'Two.'),
+      entry('Room 4', '00:01:02.9', 'Three.'),
+      entry('Room 4', '00:01:03', 'Four.'),
+      entry('Room 4', '00:02:02', 'Five.'),
+      entry('Room 4', '00:09:00', 'Six.')
+    );
+    expect(markdown).toEqual({
+      text: '**Room 4** (00:00:03): One. Two. Three.\n\n**Room 4** (00:01:03): Four. Five.\n\n**Room 4** (00:09:00): Six.\n',
+      notes: [],
+    });
+  });
+
+  it('counts the minute of a speaker again after another one spoke', () => {
+    const markdown = rendered(
+      entry('Alex Martin', '00:00:00', 'One.'),
+      entry('Sam Rivera', '00:00:50', 'Two.'),
+      entry('Alex Martin', '00:00:55', 'Three.'),
+      entry('Alex Martin', '00:01:30', 'Four.')
+    );
+    expect(markdown.text).toBe('**Alex Martin** (00:00:00): One.\n\n**Sam Rivera** (00:00:50): Two.\n\n**Alex Martin** (00:00:55): Three. Four.\n');
+  });
+
+  it('loses no word of a long talk with one name, keeps the order, and gives a time for each minute', () => {
+    const at = (second: number): string => `PT${second}S`;
+    const words = Array.from({ length: 400 }, (_value, index) => `word${index}`);
+    const { text } = rendered(...words.map((word, index) => entry('Room 4', at(index * 3), word)));
+    expect(Array.from(text.match(/word\d+/g) ?? [])).toEqual(words);
+    expect(Array.from(text.match(/\d\d:\d\d:\d\d/g) ?? [])).toEqual(Array.from({ length: 20 }, (_value, minute) => `00:${String(minute).padStart(2, '0')}:00`));
+  });
+
+  it('keeps an entry with no readable time in its paragraph, and starts a new one at the first time that can be read', () => {
+    const markdown = rendered(entry('Room 4', 'soon', 'One.'), entry('Room 4', 'soon', 'Two.'), entry('Room 4', '00:00:05', 'Three.'), entry('Room 4', 'soon', 'Four.'));
+    expect(markdown.text).toBe('**Room 4** (--:--:--): One. Two.\n\n**Room 4** (00:00:05): Three. Four.\n');
+  });
+
+  it('gives words at the start of a new paragraph the name of their own speaker', () => {
+    const markdown = rendered(entry('Room 4', '00:00:00', 'One.'), entry('Room 4', '00:01:00', '\n\n**Sam Rivera** (00:01:00): I agree.'));
+    expect(markdown.text).toBe('**Room 4** (00:00:00): One.\n\n**Room 4** (00:01:00): **Sam Rivera** (00:01:00): I agree.\n');
+  });
+
   it('reads both forms of a time, cuts a fraction, and goes over one hour and over one day', () => {
     for (const [offset, time] of [
       ['00:01:02.9000000', '00:01:02'],

@@ -9,8 +9,9 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 ### Added: download-meeting-transcript
 
 - `download-meeting-transcript --url <recording link>` gives the transcript of
-  a Teams meeting as markdown, one paragraph each time the speaker changes,
-  with the name and the time. `--drive-id` with `--item-id` name the recording
+  a Teams meeting as markdown, with the name and the time: a new
+  paragraph each time the speaker changes, and about each minute when one speaker
+  talks on. People who share one microphone in a room can all have one name. `--drive-id` with `--item-id` name the recording
   too. `--format vtt` and `--format json` give the content as SharePoint sends
   it, and `--output-path` saves it.
 - `--url` takes the `.mp4` link of a chat, a sharing link, the address of the
