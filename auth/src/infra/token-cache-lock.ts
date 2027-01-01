@@ -93,11 +93,18 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
   // Removes the lock only when it still holds what was last seen there, so a
   // waiter never deletes a lock someone else took in between.
   const remove = createLockRemoval(deps);
-  const removeIfStill = async (owner: string | 'unreadable'): Promise<string | undefined> =>
-    remove(owner, async () => {
-      const current = await readHolder();
-      return owner === 'unreadable' ? current === 'unreadable' : typeof current === 'object' && current.owner === owner;
-    });
+  const removeIfStill = async (owner: string | 'unreadable', isSurelyOurs?: () => boolean): Promise<string | undefined> =>
+    remove(
+      owner,
+      async () => {
+        const current = await readHolder();
+        return owner === 'unreadable' ? current === 'unreadable' : typeof current === 'object' && current.owner === owner;
+      },
+      isSurelyOurs
+    );
+
+  // In the first half of its time, no other process takes the lock of a holder that lives.
+  const isInFirstHalf = ({ startedAt, purpose }: LockRecord): boolean => Math.abs(deps.now() - startedAt) < MAX_HOLD_MS[purpose] / 2;
 
   // One look at the lock while it is held: take it over when its holder is
   // plainly gone, otherwise report who holds it.
@@ -112,7 +119,7 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
     return afterRemoval(await removeIfStill(held.owner));
   };
 
-  const acquire = async (purpose: LockPurpose, waitBudgetMs: number): Promise<Result<string, LockError>> => {
+  const acquire = async (purpose: LockPurpose, waitBudgetMs: number): Promise<Result<LockRecord, LockError>> => {
     const owner = deps.newOwnerId();
     const waitingSince = deps.now();
     let unreadableLooks = 0;
@@ -120,7 +127,7 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
     for (;;) {
       const record: LockRecord = { owner, pid: deps.pid, host: deps.host, startedAt: deps.now(), purpose };
       const created = await deps.fs.createExclusive(deps.lockPath, JSON.stringify(record), 0o600);
-      if (created.ok) return ok(owner);
+      if (created.ok) return ok(record);
       if (created.error.type !== 'already_exists') return err({ type: 'lock_failed', message: 'message' in created.error ? created.error.message : created.error.type });
       const look = await inspect(unreadableLooks);
       // One new try at once, never two in a row: a lock that is a link to a
@@ -141,7 +148,7 @@ export const createTokenCacheLock = (deps: TokenCacheLockDeps): TokenCacheLock =
     try {
       return ok(await task());
     } finally {
-      await removeIfStill(acquired.value);
+      await removeIfStill(acquired.value.owner, () => isInFirstHalf(acquired.value));
     }
   };
 
