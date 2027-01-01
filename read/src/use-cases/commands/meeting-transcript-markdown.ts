@@ -3,8 +3,9 @@ import type { Result } from '@ask-marcel/office-core/domain/result.ts';
 import { err, ok } from '@ask-marcel/office-core/domain/result.ts';
 
 /*
- * The json content of a transcript as markdown: one paragraph each time the
- * speaker changes, `**<speaker>** (00:03:12): <text>`. The names and the words
+ * The json content of a transcript as markdown: a paragraph for each speaker in
+ * turn, `**<speaker>** (00:03:12): <text>`, and a new one when the speaker talks
+ * on for a minute. The names and the words
  * come from the meeting, so a name cannot break the bold marker, and no text
  * can start a paragraph of its own and pass for another speaker, be a link, an
  * image or HTML, or send a control sequence to a terminal.
@@ -69,14 +70,29 @@ const entryOf = (raw: unknown): ReadonlyArray<Entry> => {
 const inOrder = (entries: ReadonlyArray<Entry>): ReadonlyArray<Entry> =>
   entries.some((entry) => entry.seconds === undefined) ? entries : entries.toSorted((a, b) => Number(a.seconds) - Number(b.seconds));
 
+// One microphone in a room gives one name for a whole meeting. Without this rule, all
+// of it was one line with one time (a real meeting, 2027-01-01). One rule is enough:
+// a pause of a minute starts a new paragraph too, and an entry is never cut.
+const PARAGRAPH_SECONDS = 60;
+
+const goesOn = (opened: Entry | undefined, next: Entry): boolean => {
+  if (opened?.speaker !== next.speaker) return false;
+  // A time that can be read is worth a paragraph after one that cannot.
+  return next.seconds === undefined || (opened.seconds !== undefined && next.seconds - opened.seconds < PARAGRAPH_SECONDS);
+};
+
 // Each entry gives the text it adds, so a meeting of many hours takes linear time.
-const paragraphs = (entries: ReadonlyArray<Entry>): string =>
-  entries
-    .map(({ speaker, seconds, text }, at) => {
-      if (entries[at - 1]?.speaker === speaker) return ` ${text}`;
-      return `${at === 0 ? '' : '\n\n'}**${speaker}** (${timeOf(seconds)}): ${text}`;
-    })
-    .join('');
+const paragraphs = (entries: ReadonlyArray<Entry>): string => {
+  const added: string[] = [];
+  let opened: Entry | undefined;
+  for (const entry of entries) {
+    const isSame = goesOn(opened, entry);
+    const before = opened === undefined ? '' : '\n\n';
+    added.push(isSame ? ` ${entry.text}` : `${before}**${entry.speaker}** (${timeOf(entry.seconds)}): ${entry.text}`);
+    if (!isSame) opened = entry;
+  }
+  return added.join('');
+};
 
 const transcriptMarkdown = (content: unknown): Result<TranscriptMarkdown, GraphError> => {
   const raw = isRecord(content) ? content['entries'] : undefined;
