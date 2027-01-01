@@ -67,11 +67,19 @@ export const createLockRemoval = (deps: LockRemovalDeps): ((owner: string, isSti
     return ended ? 'abandoned' : 'held';
   };
 
+  // A full disk has no room for the content, but mostly for an empty file. Without a
+  // claim the lock would stay, and each next call would wait for it. An empty claim is
+  // read as one in the middle of its write, so another process waits before it goes on.
+  const createClaim = async (path: string): ReturnType<AtomicFileWrites['createExclusive']> => {
+    const claim: Claim = { pid: deps.pid, host: deps.host, startedAt: deps.now() };
+    const made = await deps.fs.createExclusive(path, JSON.stringify(claim), 0o600);
+    return made.ok || made.error.type === 'already_exists' ? made : deps.fs.createExclusive(path, '', 0o600);
+  };
+
   const claimRemoval = async (owner: string): Promise<{ readonly mine?: string; readonly blockedBy?: string }> => {
     for (let step = 0; ; step += 1) {
       const path = claimPath(deps.lockPath, owner, step);
-      const claim: Claim = { pid: deps.pid, host: deps.host, startedAt: deps.now() };
-      const made = await deps.fs.createExclusive(path, JSON.stringify(claim), 0o600);
+      const made = await createClaim(path);
       if (made.ok) return { mine: path };
       if (made.error.type !== 'already_exists') return {};
       const left = await stateOf(path);
