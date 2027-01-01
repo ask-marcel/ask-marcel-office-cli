@@ -4,7 +4,7 @@ All notable changes to `@ask-marcel/office-read` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
-## Unreleased
+## 1.3.0
 
 ### Added: download-meeting-transcript
 
@@ -13,9 +13,9 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   paragraph each time the speaker changes, and about each minute when one speaker
   talks on. People who share one microphone in a room can all have one name. `--drive-id` with `--item-id` name the recording
   too. `--format vtt` and `--format json` give the content as SharePoint sends
-  it, and `--output-path` saves it.
-- `--url` takes the `.mp4` link of a chat, a sharing link, the address of the
-  Stream page, or a Teams recap link that names the file.
+  it, and `--output-path` saves it. The vtt form can have no speaker names.
+- `--url` takes the `.mp4` link of a chat, a sharing link, or the address of the
+  Stream page.
 - When the recording has more than one transcript, the command takes the
   earliest one, and the `note` lists the languages. `--language` takes another.
 - It needs the recording: a meeting with a transcript and no recording has no
