@@ -90,10 +90,14 @@ export type AtomicFileWrites = {
   readonly createExclusive: (path: string, content: string, mode: number) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
   /**
    * Fills a file beside `path` with `bytes` bytes and flushes it to disk, so a later save
-   * of `path` cannot fail on a full disk. It has one name for each path, so the caller
-   * holds the lock of `path`, and the file of a killed process is used again.
+   * of `path` cannot fail on a full disk. Each hold has a file of its own.
    */
   readonly holdRoom: (path: string, bytes: number, mode: number) => Promise<Result<HeldRoom, FileSystemError>>;
+  /**
+   * Deletes the temp files that a killed process left beside `path`: all of them, or only
+   * those older than `olderThanMs`. What cannot be deleted stays, and is no error.
+   */
+  readonly deleteLeftTemps: (path: string, olderThanMs?: number) => Promise<void>;
 };
 
 /** The way to give a file its name only when its content is there. */
