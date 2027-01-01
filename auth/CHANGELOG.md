@@ -12,8 +12,8 @@ before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
   saved: it holds room on the disk, and the save can use it. With no room, Microsoft is
   not asked, the sign-in stays as it was, and the error is `token_cache_unwritable`.
 - `login` opens no browser window when the new sign-in could not be saved.
-- A full disk leaves no lock behind, so the next call does not wait for a process that is
-  not there.
+- A full disk normally leaves no lock behind, so the next call does not wait for a process
+  that is not there.
 - `logout` also removes the temporary files that a killed program left beside the sign-in.
 
 ## 1.2.1
