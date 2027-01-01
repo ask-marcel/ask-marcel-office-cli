@@ -4,16 +4,59 @@ All notable changes to `ask-marcel-office-cli` from 3.0.0 are documented here.
 The history of 2.8.0 and before is in the
 [root changelog](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 3.4.0 (2027-01-01)
 
-### Added
+**Your agent now reads the transcript of a recorded Teams meeting, with the times and the speaker
+names that Teams gives.**
 
-- Experimental: `ask-marcel-office-read download-meeting-transcript --url <recording link>`
-  gives the transcript of a recorded Teams meeting, with the name of each speaker.
-  `--language` takes another language than the first one. It works only after you
-  confirm one time that your company allows apps to read transcripts
-  (`--company-allows-apps yes`), and only for a recording that you can edit and
-  download. In each other case it stops and says who to ask.
+### What you get
+
+- **The words of a meeting, ready for your agent.** Give the link of the recording to the new
+  command `download-meeting-transcript`. The answer is markdown, with the time and the
+  speaker name that Teams gives at each paragraph. So your agent can write the summary, list the
+  decisions, or find the moment when somebody promised something.
+- **Easy to read, also when one person talks for a long time.** A new paragraph starts when the
+  speaker changes, and about each minute when one person talks on.
+- **The usual links work.** The command takes the link from the chat, a sharing link
+  or the address of the recording in Stream. `--language` takes another language. `--format vtt`
+  gives a subtitle file, which can come without speaker names.
+- **Your company stays in control.** You confirm one time that your company allows apps to read
+  transcripts. The command gives a transcript only when you may also edit and download the
+  recording. If not, it says who to ask.
+- **A full disk no longer costs you the sign-in.** The program makes sure that it can save a new
+  sign-in before it asks Microsoft for it. When there is no room, your sign-in stays as it was,
+  and the message says that Microsoft was not asked for a new one.
+- **Clearer errors.** Some refusals of Microsoft looked like a network error. They now show their
+  real status.
+
+Each command and each option of 3.3.1 stays.
+
+### How to update
+
+1. Install the new version: `npm i -g ask-marcel-office-cli@latest`. Your sign-in stays, and so
+   do the write commands that you turned on.
+2. Restart all programs that use Ask Marcel, also your AI app with its MCP servers.
+
+Then try it:
+
+```sh
+ask-marcel-office-read download-meeting-transcript --url "<link of the recording>"
+```
+
+The first time, it tells you what to ask the IT team of your company, and how to confirm it.
+
+### Good to know
+
+- The meeting needs a recording with a transcript, in your own organization.
+- People who share one microphone in a room can all have one name, as in Teams.
+- The command is experimental, because it uses an address that Microsoft does not document.
+  [All details of the command](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/CHANGELOG.md)
+- Your AI agent sends the text that it reads to the company behind its AI model. We receive
+  nothing.
+
+All changes: [read 1.3.0](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/read/CHANGELOG.md),
+[auth 1.2.2](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/CHANGELOG.md) and
+[write 1.3.2](https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/write/CHANGELOG.md).
 
 ## 3.3.1 (2026-12-30)
 
