@@ -7,11 +7,12 @@ const isMissingError = (e: unknown): boolean => e instanceof Error && (e as { co
 
 export const createBunFileSystem = (): FileSystem & AtomicFileWrites & FileExistence & FileStat & FolderListing & FolderSize & NewFileClaims => ({
   // Bun has neither a rename nor an exclusive create; both live on node:fs, so
-  // these three delegate to the Node adapter, lazily (the same Rule-20 boundary
+  // these delegate to the Node adapter, lazily (the same Rule-20 boundary
   // exception as chmod and the recursive delete below).
   writeTextAtomic: async (path, content, mode) => (await import('./filesystem-node.ts')).writeTextAtomic(path, content, mode),
   createExclusive: async (path, content, mode) => (await import('./filesystem-node.ts')).createExclusive(path, content, mode),
   holdRoom: async (path, bytes, mode) => (await import('./filesystem-node.ts')).holdRoom(path, bytes, mode),
+  deleteLeftTemps: async (path, olderThanMs) => (await import('./filesystem-node.ts')).deleteLeftTemps(path, olderThanMs),
   claimNew: async (path) => (await import('./filesystem-node.ts')).claimNew(path),
   links: {
     tempBeside: (path) => join(dirname(path), `.${crypto.randomUUID()}.tmp`),

@@ -57,6 +57,7 @@ export const createFileSystemFake = (): FileSystemFake => {
     },
     // The fake disk is never full, so its room saves nothing that the atomic write could not.
     holdRoom: async () => ok({ save: async () => err({ type: 'io_failed', message: 'the fake holds no room' }), release: async () => undefined }),
+    deleteLeftTemps: async () => undefined,
     writeBytes: async (path, bytes) => {
       bytesStore.set(path, bytes);
       store.delete(path);

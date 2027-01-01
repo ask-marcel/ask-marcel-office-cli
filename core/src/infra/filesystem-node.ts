@@ -38,12 +38,16 @@ import { renameWithRetry } from './rename-with-retry.ts';
 const isNodeError = (e: unknown): e is NodeJS.ErrnoException => e instanceof Error && 'code' in e;
 
 // Creates `path`, which must not exist, with `mode` set at creation, writes
-// `content` and flushes it to disk before closing.
+// `content` and flushes it to disk before closing. On a full disk the file is made and
+// its content is not: this call made it, so this call removes it.
 const writeNewFile = async (path: string, content: string | Uint8Array, mode: number): Promise<void> => {
   const handle = await open(path, 'wx', mode);
   try {
     await handle.writeFile(content, 'utf-8');
     await handle.sync();
+  } catch (e) {
+    await removeTemp(path);
+    throw e;
   } finally {
     await handle.close();
   }
@@ -87,8 +91,8 @@ const writeOver = async (path: string, content: string): Promise<void> => {
   }
 };
 
-// Some disks (Btrfs, ZFS) write over a file in a new place, so the write can fail
-// there. Then the held file is removed first, and a normal write takes its room.
+// A disk may write over a file in a new place, and then the write can fail. Then the
+// held file is removed first, and a normal write can take its room.
 const saveInHeld = async (held: string, path: string, content: string, mode: number): Promise<Result<void, FileSystemError>> => {
   try {
     await writeOver(held, content);
@@ -103,16 +107,32 @@ const saveInHeld = async (held: string, path: string, content: string, mode: num
 // Random bytes, because a disk that compresses would hold no room for zeros.
 // Exported for the Bun adapter, which delegates to it.
 export const holdRoom: AtomicFileWrites['holdRoom'] = async (path, bytes, mode) => {
-  const held = join(dirname(path), `.${basename(path)}.room.tmp`);
+  const held = join(dirname(path), `.${basename(path)}.${crypto.randomUUID()}.room.tmp`);
   const room: HeldRoom = { save: async (content) => saveInHeld(held, path, content, mode), release: async () => removeTemp(held) };
   try {
     await mkdir(dirname(path), { recursive: true });
-    await removeTemp(held);
     await writeNewFile(held, randomBytes(bytes), mode);
     return ok(room);
   } catch (e) {
-    await removeTemp(held);
     return err({ type: 'io_failed', message: formatError(e) });
+  }
+};
+
+const isOlder = async (path: string, ms: number): Promise<boolean> => {
+  try {
+    return Date.now() - (await stat(path)).mtimeMs > ms;
+  } catch {
+    return false;
+  }
+};
+
+// Exported for the Bun adapter, which delegates to it.
+export const deleteLeftTemps: AtomicFileWrites['deleteLeftTemps'] = async (path, olderThanMs) => {
+  const listed = await listFolder(dirname(path));
+  const names = listed.ok ? listed.value.filter((name) => name.startsWith(`.${basename(path)}.`) && name.endsWith('.tmp')) : [];
+  for (const name of names) {
+    const left = join(dirname(path), name);
+    if (olderThanMs === undefined || (await isOlder(left, olderThanMs))) await removeTemp(left);
   }
 };
 
@@ -271,6 +291,7 @@ export const createNodeFileSystem = (): FileSystem & AtomicFileWrites & FileExis
   links: { tempBeside, linkNew },
   writeTextAtomic,
   holdRoom,
+  deleteLeftTemps,
   list: listFolder,
   createExclusive,
   exists,
