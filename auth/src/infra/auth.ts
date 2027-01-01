@@ -8,7 +8,7 @@ import { parseSharePointHost } from '@ask-marcel/office-core/domain/sharepoint-h
 import type { TenantId } from '@ask-marcel/office-core/domain/tenant-id.ts';
 import type { TokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
 import { tokenFingerprint } from '@ask-marcel/office-core/domain/token-fingerprint.ts';
-import type { AtomicFileWrites, FileSystem } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
+import type { AtomicFileWrites, FileSystem, FileSystemError, HeldRoom } from '@ask-marcel/office-core/use-cases/ports/filesystem.ts';
 import type { Logger } from '@ask-marcel/office-core/use-cases/ports/logger.ts';
 import type { AuthError, AuthFailureCause, CachedTierInfo, KeepAlive, SessionEnd, SilentTry } from '../use-cases/ports/auth-session.ts';
 import { SIGN_IN_NOT_RENEWED_CODE } from '../use-cases/ports/auth-session.ts';
@@ -413,6 +413,11 @@ const NO_CACHED_SESSION_MESSAGE = 'Not signed in: there is no cached token to in
 // command dead-ends in a login unless this one says why.
 const CACHE_UNWRITABLE_CODE = 'token_cache_unwritable';
 
+// The room held for the next save, above the size of the cache as it is: for the
+// new tokens of one answer, which are a few KB each.
+const ROOM_FOR_NEW_TOKENS = 64 * 1024;
+const detailOf = (error: FileSystemError): string => ('message' in error ? error.message : error.type);
+
 // Another process holds the token-cache lock (signing in, refreshing, signing
 // out) past this call's wait budget. Reported as itself too: "run login" would
 // start a second sign-in on top of the one in progress.
@@ -420,8 +425,8 @@ const SIGN_IN_IN_PROGRESS_CODE = 'sign_in_in_progress';
 
 // The two failures a caller reports as they are, rather than trying the next
 // rung of the ladder (a browser, or the generic "run login" message).
-const mustReportAsIs = (r: Result<unknown, AuthError>): boolean =>
-  !r.ok && r.error.type === 'auth_failed' && (r.error.code === CACHE_UNWRITABLE_CODE || r.error.code === SIGN_IN_IN_PROGRESS_CODE);
+const isReportedAsIs = (error: AuthError): boolean => error.type === 'auth_failed' && (error.code === CACHE_UNWRITABLE_CODE || error.code === SIGN_IN_IN_PROGRESS_CODE);
+const mustReportAsIs = (r: Result<unknown, AuthError>): boolean => !r.ok && isReportedAsIs(r.error);
 
 // A result that ends the call: a token, or one of the two failures above. Any
 // other failure goes on to the next rung, or to the fail-fast of its tier.
@@ -608,6 +613,7 @@ type BrowserRungs = {
 // the machine-wide lock.
 type TokenCacheAccess = {
   readonly underLock: <T>(purpose: LockPurpose, task: () => Promise<Result<T, AuthError>>) => Promise<Result<T, AuthError>>;
+  readonly holdRoomToSave: () => Promise<Result<void, AuthError>>;
   readonly persistTeams: (access: AccessToken, refresh: string | null, elevated?: AccessToken | null) => Promise<Result<void, AuthError>>;
   readonly persistElevated: (elevated: AccessToken) => Promise<Result<void, AuthError>>;
   readonly persistChatsvcagg: (chatsvcagg: AccessToken, region: string) => Promise<Result<void, AuthError>>;
@@ -648,8 +654,19 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const fetchFn = deps.fetchFn ?? globalThis.fetch;
   const lock = deps.lock ?? createSystemTokenCacheLock(fs, `${cachePath}.lock`);
   const lockWaitMs = deps.interactive ? LOCK_WAIT_INTERACTIVE_MS : LOCK_WAIT_UNATTENDED_MS;
+  // The room is held and given back under the lock, so one process holds it at a time.
+  let room: HeldRoom | undefined;
+  const givingRoomBack = async <T>(task: () => Promise<T>): Promise<T> => {
+    try {
+      return await task();
+    } finally {
+      await room?.release();
+      room = undefined;
+    }
+  };
+
   const underLock = async <T>(purpose: LockPurpose, task: () => Promise<Result<T, AuthError>>): Promise<Result<T, AuthError>> => {
-    const locked = await lock.withLock(purpose, lockWaitMs, task);
+    const locked = await lock.withLock(purpose, lockWaitMs, async () => givingRoomBack(task));
     if (locked.ok) return locked.value;
     if (locked.error.type === 'lock_failed') {
       return err({ type: 'auth_failed', message: `the token-cache lock could not be taken (${locked.error.message})`, code: CACHE_UNWRITABLE_CODE });
@@ -693,10 +710,23 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   // a concurrent reader never sees half a file, and owner-only from the first
   // byte. A failed save is an error the caller reports (see CACHE_UNWRITABLE_CODE).
   const writeCache = async (next: CachedToken): Promise<Result<void, AuthError>> => {
-    const written = await fs.writeTextAtomic(cachePath, JSON.stringify(next), 0o600);
-    if (written.ok) return ok(undefined);
-    const detail = 'message' in written.error ? written.error.message : written.error.type;
-    return err({ type: 'auth_failed', message: `the token cache could not be saved (${detail})`, code: CACHE_UNWRITABLE_CODE });
+    const content = JSON.stringify(next);
+    const written = await fs.writeTextAtomic(cachePath, content, 0o600);
+    if (written.ok || (await room?.save(content))?.ok === true) return ok(undefined);
+    return err({ type: 'auth_failed', message: `the token cache could not be saved (${detailOf(written.error)})`, code: CACHE_UNWRITABLE_CODE });
+  };
+
+  // Microsoft is asked for a new refresh token only when there is room to save it:
+  // with a full disk the answer would be lost, and the old refresh token is spent.
+  const holdRoomToSave = async (): Promise<Result<void, AuthError>> => {
+    const size = Buffer.byteLength(JSON.stringify(await readCache()));
+    const held = await fs.holdRoom(cachePath, size + ROOM_FOR_NEW_TOKENS, 0o600);
+    if (!held.ok) {
+      const message = `the token cache could not be saved (${detailOf(held.error)}), so Microsoft was not asked for a new token. The sign-in stays as it was.`;
+      return err({ type: 'auth_failed', message, code: CACHE_UNWRITABLE_CODE });
+    }
+    room = held.value;
+    return ok(undefined);
   };
 
   // Entra single-uses the refresh token, so this process redeems it one call at
@@ -813,6 +843,8 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     scope: string,
     tier: RedemptionTier
   ): Promise<Result<{ readonly accessToken: string; readonly expiresIn: number; readonly refreshToken: string | undefined }, AuthError>> => {
+    const held = await holdRoomToSave();
+    if (!held.ok) return held;
     const body = new URLSearchParams({ client_id: CLIENT_ID, grant_type: 'refresh_token', refresh_token: refreshTokenValue, scope });
     let res: Response;
     try {
@@ -917,6 +949,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     rung: string
   ): Promise<Result<AccessToken, AuthError>> => {
     const redeemed = await redeemRefreshToken(cached.refresh_token, 'common', `${resource}/.default offline_access`, substrateTierOf(resource));
+    if (!redeemed.ok && mustReportAsIs(redeemed)) return redeemed;
     if (!redeemed.ok)
       return err({ type: 'auth_failed', message: `${rung}: ${redeemed.error.type === 'auth_failed' ? redeemed.error.message : 'cancelled'}`, ...causeOf(redeemed.error) });
     const savedRefresh = await saveRotatedRefreshToken(cached.refresh_token, redeemed.value.refreshToken);
@@ -995,7 +1028,17 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   };
 
   // The rungs that need a browser, when this session may open one.
-  const browser = deps.browserRungs?.({ underLock, persistTeams, persistElevated, persistChatsvcagg, persistIc3, redeemMissedSubstrateAtLogin, readSignInMarks, persistSilentTry });
+  const browser = deps.browserRungs?.({
+    underLock,
+    holdRoomToSave,
+    persistTeams,
+    persistElevated,
+    persistChatsvcagg,
+    persistIc3,
+    redeemMissedSubstrateAtLogin,
+    readSignInMarks,
+    persistSilentTry,
+  });
 
   // The cache rung, then the refresh rung: the token, or the failed redemption.
   // Undefined when there is nothing to redeem.
@@ -1135,6 +1178,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   // The status and the codes of the refusal, as the redemption names them. A
   // refresh token past the end of its sign-in session is said as such.
   const sharePointRefusal = (error: AuthError): Result<never, AuthError> => {
+    if (isReportedAsIs(error)) return err(error);
     const detail = error.type === 'auth_failed' ? error.message : 'cancelled';
     if (error.type === 'auth_failed' && error.cause === 'session_ended') {
       return err({ type: 'auth_failed', message: sessionEndedMessage(`the SharePoint token (${detail})`), code: SECONDARY_TOKEN_UNAVAILABLE_CODE, cause: 'session_ended' });
@@ -1212,6 +1256,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   // "a refresh failed". A partner tenant refuses when the user is not a guest
   // there, or when the Teams client is not consented in it (AADSTS65001).
   const guestRefusal = (tenant: TenantId, error: AuthError): Result<never, AuthError> => {
+    if (isReportedAsIs(error)) return err(error);
     const detail = error.type === 'auth_failed' ? error.message : 'cancelled';
     if (error.type === 'auth_failed' && error.cause === 'session_ended') {
       return err({

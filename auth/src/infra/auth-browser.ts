@@ -124,7 +124,7 @@ type BrowserRungsDeps = {
 // through the ladder's cache access. A rung this session may not use is left out.
 const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): BrowserRungs => {
   const { browserAuth, logger, secondaryTokenCommands } = deps;
-  const { underLock, persistTeams, persistElevated, persistChatsvcagg, persistIc3, redeemMissedSubstrateAtLogin, readSignInMarks, persistSilentTry } = cache;
+  const { underLock, holdRoomToSave, persistTeams, persistElevated, persistChatsvcagg, persistIc3, redeemMissedSubstrateAtLogin, readSignInMarks, persistSilentTry } = cache;
 
   // Track the elevated-capture outcome from the most recent
   // browser-acquired session so the login command can surface it to the
@@ -206,10 +206,16 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
     }
   };
 
+  // No window opens, and nobody is asked, for a sign-in that could not be saved.
+  const withRoomToSave = async (signIn: () => Promise<Result<SignedIn, AuthError>>): Promise<Result<SignedIn, AuthError>> => {
+    const held = await holdRoomToSave();
+    return held.ok ? signIn() : held;
+  };
+
   // A forced or renewed login redeems the substrate tokens the browser missed
   // AFTER the sign-in released the lock: the redemptions take the lock themselves.
   const acquireViaBrowser = async (mode: SignInMode): Promise<Result<AccessToken, AuthError>> => {
-    const signedIn = await underLock('browser', async () => signInViaBrowser(mode));
+    const signedIn = await underLock('browser', async () => withRoomToSave(async () => signInViaBrowser(mode)));
     if (!signedIn.ok) return signedIn;
     const captured = signedIn.value.substrateCaptured;
     if (mode !== 'cached' && captured !== null) await redeemMissedSubstrateAtLogin(captured.chatsvcagg, captured.ic3);
@@ -263,7 +269,7 @@ const createBrowserRungs = (deps: BrowserRungsDeps, cache: TokenCacheAccess): Br
       const marks = await readSignInMarks();
       const changed = changedMeanwhile(judged, marks);
       if (changed !== undefined) return changed;
-      return pauseAfter(marks.lastTry) ?? captureSilently(marks.lastTry);
+      return pauseAfter(marks.lastTry) ?? withRoomToSave(async () => captureSilently(marks.lastTry));
     });
     if (!signedIn.ok) return withoutHomeIn(signedIn);
     const captured = signedIn.value?.substrateCaptured;
