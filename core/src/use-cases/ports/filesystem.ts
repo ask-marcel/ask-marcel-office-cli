@@ -66,6 +66,14 @@ export type FolderSize = {
   readonly sizeOf: (folder: string) => Promise<Result<number, FileSystemError>>;
 };
 
+/** Room on the disk, held for the next write of one file. */
+export type HeldRoom = {
+  /** Writes `content` in the held file, which needs no new room, and renames it over the path. Then the room is given back. */
+  readonly save: (content: string) => Promise<Result<void, FileSystemError>>;
+  /** Gives the room back. After a save there is nothing left to give back. */
+  readonly release: () => Promise<void>;
+};
+
 /**
  * Writes that other processes race on: the token cache, replaced whole so a
  * reader never sees half a file, and its lock, created only when absent. Kept
@@ -80,6 +88,12 @@ export type AtomicFileWrites = {
   readonly writeTextAtomic: (path: string, content: string, mode: number) => Promise<Result<void, FileSystemError>>;
   /** Creates `path` with `content` and `mode` only when nothing is there; answers `already_exists` otherwise. */
   readonly createExclusive: (path: string, content: string, mode: number) => Promise<Result<void, FileSystemError | { readonly type: 'already_exists' }>>;
+  /**
+   * Fills a file beside `path` with `bytes` bytes and flushes it to disk, so a later save
+   * of `path` cannot fail on a full disk. It has one name for each path, so the caller
+   * holds the lock of `path`, and the file of a killed process is used again.
+   */
+  readonly holdRoom: (path: string, bytes: number, mode: number) => Promise<Result<HeldRoom, FileSystemError>>;
 };
 
 /** The way to give a file its name only when its content is there. */
