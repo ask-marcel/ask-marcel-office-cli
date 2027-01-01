@@ -27,17 +27,27 @@ const jwt = (aud: string): AccessToken => {
 };
 const GRAPH = jwt('https://graph.microsoft.com');
 
-type World = { readonly fs: FileSystemFake; readonly steps: string[]; readonly rooms: Array<readonly [string, number, number]>; readonly lock: TokenCacheLock };
+type World = {
+  readonly fs: FileSystemFake;
+  readonly steps: string[];
+  readonly rooms: Array<readonly [string, number, number]>;
+  readonly lock: TokenCacheLock;
+  readonly temps: Array<readonly [string, number | undefined]>;
+};
 type Disk = { readonly noRoom?: boolean; readonly fullForSaves?: boolean };
 
 // A disk that writes down each step. With `fullForSaves`, only the held room can save.
 const worldOf = ({ noRoom = false, fullForSaves = false }: Disk = {}): World => {
   const inner = createFileSystemFake();
   inner.seed(CACHE_PATH, OLD);
+  const temps: Array<readonly [string, number | undefined]> = [];
   const steps: string[] = [];
   const rooms: Array<readonly [string, number, number]> = [];
   const fs: FileSystemFake = {
     ...inner,
+    deleteLeftTemps: async (path, olderThanMs) => {
+      temps.push([path, olderThanMs]);
+    },
     writeTextAtomic: async (path, content, mode) => {
       steps.push('save');
       return fullForSaves ? FULL : inner.writeTextAtomic(path, content, mode);
@@ -64,7 +74,7 @@ const worldOf = ({ noRoom = false, fullForSaves = false }: Disk = {}): World => 
       return ok(done);
     },
   };
-  return { fs, steps, rooms, lock };
+  return { fs, steps, rooms, lock, temps };
 };
 
 type Ladder = ReturnType<typeof createAuthLadder>;
@@ -165,6 +175,28 @@ const managerOn = ({ fs, steps, lock }: World): ReturnType<typeof createAuthMana
   return createAuthManagerFromApi(browser, CACHE_PATH, '/virtual/profile', createLoggerFake(), fs, true, undefined, true, true, fetchFn, lock);
 };
 
+describe('the temp files that a killed process left', () => {
+  it('go away before a renewal when they are older than the longest lock, 7 minutes', async () => {
+    const world = worldOf();
+    await ladderOn(world, giving(GRAPH)).getAccessToken();
+    expect(world.temps).toEqual([[CACHE_PATH, 420_000]]);
+  });
+
+  it('go away at a logout, whatever their age', async () => {
+    const world = worldOf();
+    await ladderOn(world, giving(GRAPH)).logout();
+    expect(world.temps).toEqual([[CACHE_PATH, undefined]]);
+  });
+});
+
+it('says that Microsoft was not asked when a full disk stops the lock', async () => {
+  const world = worldOf();
+  const lock: TokenCacheLock = { withLock: async () => err({ type: 'lock_failed', message: 'ENOSPC' }) };
+  const message = 'the token-cache lock could not be taken (ENOSPC), so Microsoft was not asked for a new token. The sign-in stays as it was.';
+  expect(await ladderOn({ ...world, lock }, giving(GRAPH)).getAccessToken()).toEqual(err({ type: 'auth_failed', message, code: 'token_cache_unwritable' }));
+  expect(world.steps).toEqual([]);
+});
+
 describe('a sign-in with the browser on a full disk', () => {
   it('opens no window, and keeps the old sign-in', async () => {
     const world = worldOf({ noRoom: true });
@@ -179,6 +211,13 @@ describe('a sign-in with the browser on a full disk', () => {
     expect(tried).toMatchObject({ ok: false, error: { code: 'token_cache_unwritable' } });
     expect(world.steps).toEqual(['lock', 'hold', 'unlock']);
     expect(world.fs.snapshot(CACHE_PATH)).toBe(OLD);
+  });
+
+  it('does not use the room for the pause mark, and opens no window when that mark cannot be saved', async () => {
+    const world = worldOf({ fullForSaves: true });
+    const tried = await managerOn(world).keepAlive?.signInSilently({ judged: undefined, pauseAfter: () => undefined });
+    expect(tried).toMatchObject({ ok: false, error: { code: 'token_cache_unwritable' } });
+    expect(world.steps).toEqual(['lock', 'hold', 'save', 'release', 'unlock']);
   });
 
   it('saves the new sign-in in the held room', async () => {

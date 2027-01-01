@@ -18,7 +18,7 @@ import type { ElevatedFailureReason } from './browser-auth.ts';
 import { REQUEST_TIMEOUT_LABEL, REQUEST_TIMEOUT_MS } from '@ask-marcel/office-core/infra/network-error.ts';
 import type { LockPurpose, TokenCacheLock } from './token-cache-lock.ts';
 import { CLAIM_LIMIT_MS } from './token-lock-removal.ts';
-import { createSystemTokenCacheLock } from './token-cache-lock.ts';
+import { createSystemTokenCacheLock, MAX_HOLD_MS } from './token-cache-lock.ts';
 import type { SecondaryTokenCommands } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 import { neededByNote, NO_SECONDARY_TOKEN_COMMANDS } from '@ask-marcel/office-core/infra/token-source-needed-by.ts';
 
@@ -416,6 +416,10 @@ const CACHE_UNWRITABLE_CODE = 'token_cache_unwritable';
 // The room held for the next save, above the size of the cache as it is: for the
 // new tokens of one answer, which are a few KB each.
 const ROOM_FOR_NEW_TOKENS = 64 * 1024;
+// The longest time that a lock counts. An older temp file is of a process that ended, or
+// of one that slept: that one saves with a normal write.
+const LEFT_TEMP_AGE_MS = Math.max(...Object.values(MAX_HOLD_MS));
+const NOTHING_ASKED = 'Microsoft was not asked for a new token. The sign-in stays as it was.';
 const detailOf = (error: FileSystemError): string => ('message' in error ? error.message : error.type);
 
 // Another process holds the token-cache lock (signing in, refreshing, signing
@@ -669,7 +673,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
     const locked = await lock.withLock(purpose, lockWaitMs, async () => givingRoomBack(task));
     if (locked.ok) return locked.value;
     if (locked.error.type === 'lock_failed') {
-      return err({ type: 'auth_failed', message: `the token-cache lock could not be taken (${locked.error.message})`, code: CACHE_UNWRITABLE_CODE });
+      return err({ type: 'auth_failed', message: `the token-cache lock could not be taken (${locked.error.message}), so ${NOTHING_ASKED}`, code: CACHE_UNWRITABLE_CODE });
     }
     const waited = Math.round(lockWaitMs / 1000);
     const { claim, purpose: held } = locked.error;
@@ -710,19 +714,25 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   // a concurrent reader never sees half a file, and owner-only from the first
   // byte. A failed save is an error the caller reports (see CACHE_UNWRITABLE_CODE).
   const writeCache = async (next: CachedToken): Promise<Result<void, AuthError>> => {
-    const content = JSON.stringify(next);
-    const written = await fs.writeTextAtomic(cachePath, content, 0o600);
-    if (written.ok || (await room?.save(content))?.ok === true) return ok(undefined);
+    const written = await writeWithoutRoom(next);
+    return written.ok || (await room?.save(JSON.stringify(next)))?.ok !== true ? written : ok(undefined);
+  };
+
+  // For a save that holds no new key: it leaves the held room for the one that does.
+  const writeWithoutRoom = async (next: CachedToken): Promise<Result<void, AuthError>> => {
+    const written = await fs.writeTextAtomic(cachePath, JSON.stringify(next), 0o600);
+    if (written.ok) return ok(undefined);
     return err({ type: 'auth_failed', message: `the token cache could not be saved (${detailOf(written.error)})`, code: CACHE_UNWRITABLE_CODE });
   };
 
   // Microsoft is asked for a new refresh token only when there is room to save it:
   // with a full disk the answer would be lost, and the old refresh token is spent.
   const holdRoomToSave = async (): Promise<Result<void, AuthError>> => {
+    await fs.deleteLeftTemps(cachePath, LEFT_TEMP_AGE_MS);
     const size = Buffer.byteLength(JSON.stringify(await readCache()));
     const held = await fs.holdRoom(cachePath, size + ROOM_FOR_NEW_TOKENS, 0o600);
     if (!held.ok) {
-      const message = `the token cache could not be saved (${detailOf(held.error)}), so Microsoft was not asked for a new token. The sign-in stays as it was.`;
+      const message = `the token cache could not be saved (${detailOf(held.error)}), so ${NOTHING_ASKED}`;
       return err({ type: 'auth_failed', message, code: CACHE_UNWRITABLE_CODE });
     }
     room = held.value;
@@ -780,7 +790,7 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const persistSilentTry = async (outcome: SilentOutcome): Promise<Result<void, AuthError>> => {
     const existing = await readCache();
     if (existing === null) return ok(undefined);
-    return writeCache({ ...existing, silent_try: { at: Math.floor(Date.now() / 1000), ...outcome } });
+    return writeWithoutRoom({ ...existing, silent_try: { at: Math.floor(Date.now() / 1000), ...outcome } });
   };
 
   const persistElevated = async (elevated: AccessToken): Promise<Result<void, AuthError>> => {
@@ -1586,6 +1596,8 @@ const createAuthLadder = (deps: AuthLadderDeps): TokenLadder => {
   const logoutHoldingLock = async (): Promise<Result<void, AuthError>> => {
     try {
       await fs.deleteIfExists(cachePath);
+      // A process killed during a save can leave a temp file with tokens in it.
+      await fs.deleteLeftTemps(cachePath);
       // Wipe the Playwright persistent browser profile too. Previously
       // `logout` only cleared the token cache, leaving stale auth cookies
       // behind — so the documented remediation
