@@ -383,7 +383,7 @@ The read and write packages also read `ASKMARCEL_TOKEN_COMMAND` and the
 | `browser_missing` | The computer has no browser that the sign-in can start, or Linux libraries are missing. Run the command that the message names: `ask-marcel-office-auth install-browser`, with `--with-deps` for the libraries. |
 | `install_failed` | `install-browser` could not download the browser. The lines above the error tell why, for example no network or a proxy. Run it again. |
 | `sign_in_in_progress` | Another process signs in or refreshes. Wait, then ask again. `ask-marcel-office-auth status` shows the tokens when it is done. |
-| `token_cache_unwritable` | Make `~/.ask-marcel` writable by this user, then run `ask-marcel-office-auth login`. |
+| `token_cache_unwritable` | The sign-in could not be saved, for example on a full disk. Free some space, and make `~/.ask-marcel` writable by this user. Then ask again. When the message says that Microsoft was not asked, the sign-in is still good. If a sign-in is needed, run `ask-marcel-office-auth login`. |
 | `session_cannot_renew` | `login` signed you in, but the token cache holds no refresh token, so no token renews itself. Run `ask-marcel-office-auth login --force`. |
 | `invalid_arguments` | The token helper refused the call. The remedy gives the correct call. |
 | `token_helper_unavailable` | The read or write package found no token helper (see [The npx cache](#the-npx-cache)). Run `ask-marcel-office-auth status` one time to record it. |
