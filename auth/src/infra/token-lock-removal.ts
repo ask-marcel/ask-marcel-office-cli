@@ -11,7 +11,10 @@
  * deletes that lock, and it reads the lock again after the claim. An owner is
  * new for each hold, so from the claim to the delete the lock at the path stays
  * the lock of that owner, or it is gone and the claimant deletes nothing. The
- * holder releases its lock in the same way.
+ * holder releases its lock in the same way. Only when a full disk has no room for
+ * its claim, and it is in the first half of its time, it deletes its lock with no
+ * claim: until the end of that time, no other process claims the lock of a holder
+ * that lives.
  *
  * A claimant that ended before its delete leaves its claim. Nobody deletes the
  * claim of another process (that would be the same gap again): the next one
@@ -48,7 +51,10 @@ const isClaim = (value: unknown): value is Claim => {
 // The owner comes from the content of a file: only letters, digits and `-` go into a path.
 const claimPath = (lockPath: string, owner: string, step: number): string => `${lockPath}.${owner.replaceAll(/[^A-Za-z0-9-]/g, '_').slice(0, 64)}.${step}`;
 
-export const createLockRemoval = (deps: LockRemovalDeps): ((owner: string, isStillThere: () => Promise<boolean>) => Promise<string | undefined>) => {
+// `isSurelyOurs` is only for the holder itself: nobody else can claim its lock now.
+type LockRemoval = (owner: string, isStillThere: () => Promise<boolean>, isSurelyOurs?: () => boolean) => Promise<string | undefined>;
+
+export const createLockRemoval = (deps: LockRemovalDeps): LockRemoval => {
   const readClaim = async (path: string): Promise<Claim | 'gone' | 'unreadable'> => {
     const read = await deps.fs.readJson<unknown>(path);
     if (!read.ok) return read.error.type === 'not_found' ? 'gone' : 'unreadable';
@@ -67,21 +73,13 @@ export const createLockRemoval = (deps: LockRemovalDeps): ((owner: string, isSti
     return ended ? 'abandoned' : 'held';
   };
 
-  // A full disk has no room for the content, but mostly for an empty file. Without a
-  // claim the lock would stay, and each next call would wait for it. An empty claim is
-  // read as one in the middle of its write, so another process waits before it goes on.
-  const createClaim = async (path: string): ReturnType<AtomicFileWrites['createExclusive']> => {
-    const claim: Claim = { pid: deps.pid, host: deps.host, startedAt: deps.now() };
-    const made = await deps.fs.createExclusive(path, JSON.stringify(claim), 0o600);
-    return made.ok || made.error.type === 'already_exists' ? made : deps.fs.createExclusive(path, '', 0o600);
-  };
-
-  const claimRemoval = async (owner: string): Promise<{ readonly mine?: string; readonly blockedBy?: string }> => {
+  const claimRemoval = async (owner: string): Promise<{ readonly mine?: string; readonly blockedBy?: string; readonly nobodyClaimed?: boolean }> => {
     for (let step = 0; ; step += 1) {
       const path = claimPath(deps.lockPath, owner, step);
-      const made = await createClaim(path);
+      const claim: Claim = { pid: deps.pid, host: deps.host, startedAt: deps.now() };
+      const made = await deps.fs.createExclusive(path, JSON.stringify(claim), 0o600);
       if (made.ok) return { mine: path };
-      if (made.error.type !== 'already_exists') return {};
+      if (made.error.type !== 'already_exists') return { nobodyClaimed: step === 0 };
       const left = await stateOf(path);
       if (left !== 'abandoned') return left === 'held' ? { blockedBy: path } : {};
     }
@@ -89,9 +87,13 @@ export const createLockRemoval = (deps: LockRemovalDeps): ((owner: string, isSti
 
   // Deletes the lock of `owner`, unless another process has its removal: then it
   // answers the path of the claim of that process.
-  return async (owner, isStillThere) => {
-    const { mine, blockedBy } = await claimRemoval(owner);
-    if (mine === undefined) return blockedBy;
+  return async (owner, isStillThere, isSurelyOurs = (): boolean => false) => {
+    const { mine, blockedBy, nobodyClaimed = false } = await claimRemoval(owner);
+    if (mine === undefined) {
+      // The time is looked at last, right before the delete: the computer can sleep during the read.
+      if (nobodyClaimed && (await isStillThere()) && isSurelyOurs()) await deps.fs.deleteIfExists(deps.lockPath);
+      return blockedBy;
+    }
     if (await isStillThere()) await deps.fs.deleteIfExists(deps.lockPath);
     await deps.fs.deleteIfExists(mine);
     return undefined;
