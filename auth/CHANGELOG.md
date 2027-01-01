@@ -4,6 +4,15 @@ All notable changes to `@ask-marcel/office-auth` are documented here. The histor
 before the package split is in the root `CHANGELOG.md` (`ask-marcel-office-cli`
 2.8.0 and before).
 
+## Unreleased
+
+### Fixed: a full disk does not end the sign-in
+
+- Before the program asks Microsoft for a new token, it makes sure that the sign-in can be
+  saved: it holds room on the disk, and the save can use it. With no room, Microsoft is
+  not asked, the sign-in stays as it was, and the error is `token_cache_unwritable`.
+- `login` opens no browser window when the new sign-in could not be saved.
+
 ## 1.2.1
 
 ### Fixed: settings files in your folder do not count for a child program

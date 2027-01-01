@@ -34,7 +34,8 @@ const REMEDY: Readonly<Record<Exclude<FailureCode, 'secondary_token_unavailable'
   not_authenticated: SIGN_IN,
   auth_cancelled: 'Ask again and finish the sign-in in the browser window, or run `{auth-bin} login` in a terminal. Check with `{auth-bin} status`.',
   sign_in_in_progress: 'Wait for the other {auth-bin} process to finish signing in or refreshing, then ask again; `{auth-bin} status` shows the tokens once it is done.',
-  token_cache_unwritable: 'Make the folder `~/.ask-marcel` writable by this user, then run `{auth-bin} login`. Check with `{auth-bin} status`.',
+  token_cache_unwritable:
+    'Free some space on the disk, and make the folder `~/.ask-marcel` writable by this user. Then ask again. If a sign-in is needed, run `{auth-bin} login`. Check with `{auth-bin} status`.',
 };
 
 // The message of an ended session already tells to run a plain `login`, so its
