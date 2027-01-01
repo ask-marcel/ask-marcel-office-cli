@@ -60,7 +60,7 @@
     "prepublishOnly": "bun run build && bun run lint:strict && bun run typecheck && bun run coverage && bun run check:packed"
   },
   "dependencies": {
-    "playwright": "^1.59.1"
+    "playwright": "^1.66.1"
   },
   "devDependencies": {
     "@ask-marcel/office-core": "workspace:*"
